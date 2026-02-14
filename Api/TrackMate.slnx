@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="TrackMate.Api/TrackMate.Api.csproj" />
+  <Project Path="TrackMate.Application/TrackMate.Application.csproj" />
+  <Project Path="TrackMate.Domain/TrackMate.Domain.csproj" />
+  <Project Path="TrackMate.Infrastructure/TrackMate.Infrastructure.csproj" />
+</Solution>
