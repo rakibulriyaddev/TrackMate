@@ -1,23 +1,36 @@
+using TrackMate.Api.Extensions;
+using Scalar.AspNetCore;
+
+// Create Host
+// Read Environment Variables
+// Load Configuration
+// Initialize DI Container
+// Configure Logging (console, debug etc.)
+
+// Config Priority: appsettings -> Environment Variables -> Command-line args
+
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
+builder.AddAuthentication();
+builder.AddAuthorization();
+builder.AddRateLimiting();
+builder.AddApplicationServices();
 
-builder.Services.AddControllers();
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
+
+// freezes the configuration 
+// compile and lock DI container
+// All registered services are validated
+// The IConfiguration, IWebHostEnvironment, ILogger etc. are now fully resolved
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
+    app.MapScalarApiReference(); // Swagger-like UI
 }
 
-app.UseHttpsRedirection();
-
-app.UseAuthorization();
-
-app.MapControllers();
+app.UseApplicationServices();
 
 app.Run();

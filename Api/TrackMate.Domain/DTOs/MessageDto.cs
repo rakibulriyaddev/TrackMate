@@ -1,0 +1,13 @@
+namespace TrackMate.Domain.DTOs
+{
+    public class MessageDto
+    {
+        public required string Id { get; set; }
+        public required string ConversationId { get; set; }
+        public required string SenderId { get; set; }
+        public int Order { get; set; }
+        public string? Text { get; set; }
+        public DateTime SentAt { get; set; }
+    }
+}
+

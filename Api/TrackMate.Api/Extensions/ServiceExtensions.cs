@@ -1,0 +1,111 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.IdentityModel.Tokens;
+using System.Text;
+using System.Threading.RateLimiting;
+using TrackMate.Api.Middleware;
+using TrackMate.Application.Interfaces;
+using TrackMate.Infrastructure.MongoDB;
+using TrackMate.Infrastructure.Services;
+
+namespace TrackMate.Api.Extensions
+{
+    public static class ServiceExtensions
+    {
+        public static void AddApplicationServices(this WebApplicationBuilder builder)
+        {
+            builder.Services.AddControllers();
+            builder.Services.AddCors(options =>
+            {
+                options.AddDefaultPolicy(policy =>
+                {
+                    policy.AllowAnyOrigin()
+                          .AllowAnyMethod()
+                          .AllowAnyHeader();
+                });
+            });
+            builder.Services.AddSingleton<MongoClientFactory>();
+
+            builder.Services.AddSingleton<ITokenService, TokenService>();
+            builder.Services.AddSingleton<IAuthService, AuthService>();
+            builder.Services.AddSingleton<IDatabaseContext, MongoDbContext>();
+        }
+        public static void AddAuthentication(this WebApplicationBuilder builder)
+        {
+            // ─── Read JWT config from appsettings / env vars ───
+            var jwtSettings = builder.Configuration.GetSection("Jwt");
+            var secret = jwtSettings["Secret"];
+            var issuer = jwtSettings["Issuer"];
+            var audience = jwtSettings["Audience"];
+
+            // ─── Authentication ────────────────────────────────
+            builder.Services
+                .AddAuthentication(options =>
+                {
+                    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+                    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+                })
+                .AddJwtBearer(options =>
+                {
+                    options.TokenValidationParameters = new TokenValidationParameters
+                    {
+                        // What to validate
+                        ValidateIssuer = true,
+                        ValidateAudience = true,
+                        ValidateLifetime = true,
+                        ValidateIssuerSigningKey = true,
+
+                        // Expected values
+                        ValidIssuer = issuer,
+                        ValidAudience = audience,
+                        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret)),
+
+                        // No clock skew tolerance (strict expiry)
+                        ClockSkew = TimeSpan.Zero
+                    };
+                });
+
+        }
+        public static void AddAuthorization(this WebApplicationBuilder builder)
+        {
+            // ─── Authorization ─────────────────────────────────
+            builder.Services.AddAuthorization(options =>
+            {
+                // Policy examples
+                options.AddPolicy("AdminOnly", policy => policy.RequireRole("Admin"));
+            });
+        }
+
+        public static void AddRateLimiting(this WebApplicationBuilder builder)
+        {
+            // ─── Rate Limiting ─────────────────────────────────
+            // 5 login attempts per minute, partitioned per IP address
+            builder.Services.AddRateLimiter(options =>
+            {
+                options.AddPolicy("login", context =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                        factory: _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = 5,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                            QueueLimit = 0
+                        }));
+
+                options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            });
+        }
+
+        public static void UseApplicationServices(this WebApplication app)
+        {
+            app.UseCors();
+            // app.UseHttpsRedirection();
+            app.UseRateLimiter();                            // 0th - rate limit before anything else
+            app.UseAuthentication();                         // 1st - who are you?
+            app.UseMiddleware<RequestContextMiddleware>();   // 2nd - populate TellMe.*
+            app.UseAuthorization();                          // 3rd - what are you allowed to do?
+            app.MapControllers();
+        }
+    }
+}

@@ -1,0 +1,671 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../../features/auth/auth_routes.dart';
+import '../../../../features/auth/presentation/providers/auth_provider.dart';
+import '../../data/social_data_provider.dart';
+import '../../domain/models/conversation_item.dart';
+import '../../home_routes.dart';
+
+// ─────────────────────────────────────────────
+//  Design tokens
+// ─────────────────────────────────────────────
+class _AppColors {
+  static const bg           = Color(0xFFF0F2F5);
+  static const surface      = Color(0xFFFFFFFF);
+  static const surface2     = Color(0xFFE8ECF2);
+  static const border       = Color(0xFFD4DAE6);
+  static const accent       = Color(0xFF2C4A8F);
+  static const accentAmber  = Color(0xFF4A6080);
+  static const textPrimary  = Color(0xFF0F1F3D);
+  static const textSub      = Color(0xFF5A6A85);
+  static const textMuted    = Color(0xFFAAB4C8);
+  static const danger       = Color(0xFFC0392B);
+}
+
+// ─────────────────────────────────────────────
+//  HomeScreen
+// ─────────────────────────────────────────────
+class HomeScreen extends ConsumerStatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen>
+    with SingleTickerProviderStateMixin {
+  final _searchController = TextEditingController();
+  String _searchQuery = '';
+  late final TabController _tabController;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 2, vsync: this);
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  void _openCreateGroupDialog() {
+    final nameController = TextEditingController();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => _CreateGroupSheet(
+        nameController: nameController,
+        onConfirm: () => _createGroup(ctx, nameController),
+      ),
+    );
+  }
+
+  Future<void> _createGroup(
+      BuildContext context, TextEditingController nameController) async {
+    final name = nameController.text.trim();
+    if (name.isEmpty) return;
+    if (!context.mounted) return;
+    try {
+      final client = ref.read(socialApiClientProvider);
+      await client.createGroup(name: name);
+      ref.invalidate(conversationListProvider);
+      if (context.mounted) Navigator.of(context).pop();
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Failed to create group'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
+  }
+
+  List<Conversation> _filterItems(List<Conversation> items,
+      {bool unreadOnly = false}) {
+    var filtered = unreadOnly ? items.where((c) => c.hasUnread).toList() : items;
+    if (_searchQuery.isEmpty) return filtered;
+    final q = _searchQuery.toLowerCase();
+    return filtered.where((c) => c.title.toLowerCase().contains(q)).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final asyncItems = ref.watch(conversationListProvider);
+
+    return Scaffold(
+      backgroundColor: _AppColors.bg,
+      appBar: AppBar(
+        backgroundColor: _AppColors.bg,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        titleSpacing: 20,
+        title: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF2C4A8F), Color(0xFF1A306B)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(10),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF2C4A8F).withOpacity(0.3),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: const Center(
+                child: Text('📍', style: TextStyle(fontSize: 17)),
+              ),
+            ),
+            const SizedBox(width: 10),
+            const Text(
+              'TrackMate',
+              style: TextStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.5,
+                color: _AppColors.textPrimary,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          _AppBarIconButton(
+            icon: Icons.person_add_alt_1_outlined,
+            tooltip: 'New message',
+            onPressed: () => context.push(HomeRoutes.addConversation),
+          ),
+          _AppBarIconButton(
+            icon: Icons.group_add_outlined,
+            tooltip: 'Create group',
+            onPressed: _openCreateGroupDialog,
+          ),
+          _AppBarIconButton(
+            icon: Icons.logout_rounded,
+            tooltip: 'Logout',
+            onPressed: () async {
+              await ref.read(authStateProvider.notifier).logout();
+              if (context.mounted) context.go(AuthRoutes.login);
+            },
+          ),
+          const SizedBox(width: 8),
+        ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(height: 1, color: _AppColors.border),
+        ),
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: _SearchBar(
+              controller: _searchController,
+              onChanged: (v) => setState(() => _searchQuery = v),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+            child: _SegmentedTabBar(controller: _tabController),
+          ),
+          Expanded(
+            child: asyncItems.when(
+              loading: () => const Center(
+                child: CircularProgressIndicator(
+                  color: _AppColors.accent,
+                  strokeWidth: 2,
+                ),
+              ),
+              error: (err, _) => _ErrorState(
+                onRetry: () => ref.invalidate(conversationListProvider),
+              ),
+              data: (items) => TabBarView(
+                controller: _tabController,
+                children: [
+                  _ConversationList(
+                    items: _filterItems(items),
+                    onRefresh: () async =>
+                        ref.invalidate(conversationListProvider),
+                    onTap: (c) => context.push(
+                      HomeRoutes.conversationPath(c.conversationId),
+                      extra: c,
+                    ),
+                  ),
+                  _ConversationList(
+                    items: _filterItems(items, unreadOnly: true),
+                    onRefresh: () async =>
+                        ref.invalidate(conversationListProvider),
+                    onTap: (c) => context.push(
+                      HomeRoutes.conversationPath(c.conversationId),
+                      extra: c,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
+//  Segmented Tab Bar
+// ─────────────────────────────────────────────
+class _SegmentedTabBar extends StatelessWidget {
+  const _SegmentedTabBar({required this.controller});
+  final TabController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 38,
+      decoration: BoxDecoration(
+        color: _AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _AppColors.border),
+      ),
+      child: TabBar(
+        controller: controller,
+        indicator: BoxDecoration(
+          color: _AppColors.surface2,
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(color: _AppColors.border),
+        ),
+        indicatorSize: TabBarIndicatorSize.tab,
+        indicatorPadding: const EdgeInsets.all(3),
+        dividerColor: Colors.transparent,
+        labelColor: _AppColors.textPrimary,
+        unselectedLabelColor: _AppColors.textMuted,
+        labelStyle: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.2,
+        ),
+        unselectedLabelStyle: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+        ),
+        tabs: const [
+          Tab(text: 'All'),
+          Tab(text: 'Unread'),
+        ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
+//  Search Bar
+// ─────────────────────────────────────────────
+class _SearchBar extends StatelessWidget {
+  const _SearchBar({required this.controller, required this.onChanged});
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: controller,
+      onChanged: onChanged,
+      style: const TextStyle(color: _AppColors.textPrimary, fontSize: 14),
+      decoration: InputDecoration(
+        hintText: 'Search conversations...',
+        hintStyle: const TextStyle(color: _AppColors.textMuted, fontSize: 14),
+        prefixIcon: const Icon(Icons.search_rounded,
+            color: _AppColors.textMuted, size: 20),
+        filled: true,
+        fillColor: _AppColors.surface,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: _AppColors.border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide:
+              BorderSide(color: _AppColors.accent.withOpacity(0.5), width: 1.5),
+        ),
+      ),
+      cursorColor: _AppColors.accent,
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
+//  AppBar icon button
+// ─────────────────────────────────────────────
+class _AppBarIconButton extends StatelessWidget {
+  const _AppBarIconButton({
+    required this.icon,
+    required this.onPressed,
+    this.tooltip = '',
+  });
+  final IconData icon;
+  final VoidCallback onPressed;
+  final String tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Tooltip(
+        message: tooltip,
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: _AppColors.surface,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: _AppColors.border),
+            ),
+            child: Icon(icon, size: 18, color: _AppColors.textSub),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
+//  Conversation List
+// ─────────────────────────────────────────────
+class _ConversationList extends StatelessWidget {
+  const _ConversationList({
+    required this.items,
+    required this.onTap,
+    this.onRefresh,
+  });
+  final List<Conversation> items;
+  final void Function(Conversation) onTap;
+  final Future<void> Function()? onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    if (items.isEmpty) {
+      return const Center(
+        child: Text('Nothing here yet',
+            style: TextStyle(color: _AppColors.textMuted, fontSize: 14)),
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: onRefresh ?? () async {},
+      color: _AppColors.accent,
+      child: ListView.builder(
+        padding: EdgeInsets.zero,
+        itemCount: items.length,
+        itemBuilder: (context, index) {
+          final item = items[index];
+          return _ConversationTile(
+            conversation: item,
+            onTap: () => onTap(item),
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
+//  Conversation Tile
+// ─────────────────────────────────────────────
+class _ConversationTile extends StatelessWidget {
+  const _ConversationTile({required this.conversation, required this.onTap});
+  final Conversation conversation;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+        child: Container(
+          decoration: const BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: _AppColors.border, width: 1),
+            ),
+          ),
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Row(
+            children: [
+              // Avatar
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  color: _AppColors.accent.withOpacity(0.1),
+                  border: Border.all(
+                      color: _AppColors.accent.withOpacity(0.2)),
+                ),
+                child: Center(
+                  child: Text(
+                    conversation.avatarInitial,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: _AppColors.accent,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              // Info
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      conversation.title,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: conversation.hasUnread
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                        color: _AppColors.textPrimary,
+                        letterSpacing: -0.2,
+                      ),
+                    ),
+                    if (conversation.lastMessagePreview != null) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        conversation.lastMessagePreview!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: conversation.hasUnread
+                              ? _AppColors.textSub
+                              : _AppColors.textMuted,
+                          fontWeight: conversation.hasUnread
+                              ? FontWeight.w500
+                              : FontWeight.w400,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              // Unread badge
+              if (conversation.hasUnread)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: _AppColors.danger,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '${conversation.unreadCount}',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                )
+              else
+                const Icon(Icons.chevron_right_rounded,
+                    color: _AppColors.textMuted, size: 18),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
+//  Error state
+// ─────────────────────────────────────────────
+class _ErrorState extends StatelessWidget {
+  const _ErrorState({required this.onRetry});
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(Icons.wifi_off_rounded,
+              color: _AppColors.textMuted, size: 40),
+          const SizedBox(height: 12),
+          const Text('Failed to load',
+              style: TextStyle(
+                  color: _AppColors.textSub,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500)),
+          const SizedBox(height: 12),
+          OutlinedButton(
+            onPressed: onRetry,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: _AppColors.accent,
+              side: const BorderSide(color: _AppColors.accent, width: 1),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+            ),
+            child: const Text('Retry'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
+//  Create Group Bottom Sheet
+// ─────────────────────────────────────────────
+class _CreateGroupSheet extends StatelessWidget {
+  const _CreateGroupSheet({
+    required this.nameController,
+    required this.onConfirm,
+  });
+  final TextEditingController nameController;
+  final VoidCallback onConfirm;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: _AppColors.surface,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        border: Border(top: BorderSide(color: _AppColors.border)),
+      ),
+      padding: EdgeInsets.only(
+        left: 24,
+        right: 24,
+        top: 16,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 36,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: _AppColors.border,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          const Text(
+            'Create a group',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: _AppColors.textPrimary,
+              letterSpacing: -0.3,
+            ),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: nameController,
+            autofocus: true,
+            style: const TextStyle(color: _AppColors.textPrimary, fontSize: 14),
+            onSubmitted: (_) => onConfirm(),
+            decoration: InputDecoration(
+              hintText: 'e.g. Weekend Hikers',
+              hintStyle: const TextStyle(color: _AppColors.textMuted),
+              filled: true,
+              fillColor: _AppColors.surface2,
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: _AppColors.border),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(
+                    color: _AppColors.accent.withOpacity(0.5), width: 1.5),
+              ),
+            ),
+            cursorColor: _AppColors.accent,
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _AppColors.textSub,
+                    side: const BorderSide(color: _AppColors.border),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  child: const Text('Cancel'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 2,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF2C4A8F), Color(0xFF1A306B)],
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF2C4A8F).withOpacity(0.35),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: ElevatedButton(
+                    onPressed: onConfirm,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.transparent,
+                      shadowColor: Colors.transparent,
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                    child: const Text(
+                      'Create Group',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
