@@ -1,0 +1,78 @@
+---
+title: home_screen.dart
+type: file
+dart_path: lib/features/home/presentation/screens/home_screen.dart
+---
+
+# home_screen.dart
+
+## Purpose
+
+The root screen of the app. Shows the user's conversation list with All/Unread tabs, a local search bar, and appbar actions for starting a DM, creating a group, and logging out.
+
+## Key Class
+
+**`HomeScreen`** — `ConsumerStatefulWidget`, no params.
+
+## State (`_HomeScreenState`)
+
+| Field | Purpose |
+|-------|---------|
+| `_searchController` | Filters conversation titles client-side |
+| `_searchQuery` | Current search string |
+| `_tabController` | 2-tab controller (All / Unread) |
+
+## Key Methods
+
+### `_createGroup(context, nameController)`
+1. Reads name from `nameController`.
+2. Calls `client.createGroup(name: name)`.
+3. Invalidates `conversationListProvider`.
+4. Pops the bottom sheet modal.
+
+### `_filterItems(items, {unreadOnly})`
+Applies two filters in order:
+1. If `unreadOnly`, keeps only `hasUnread` items.
+2. If `_searchQuery` is non-empty, filters by `title.toLowerCase().contains(q)`.
+
+## Layout
+
+```
+Scaffold
+  AppBar
+    ├─ TrackMate logo + title
+    └─ Actions: [Add DM] [Create Group] [Logout]
+  Body Column
+    ├─ _SearchBar (onChanged → setState _searchQuery)
+    ├─ _SegmentedTabBar (All / Unread)
+    └─ Expanded → asyncItems.when(...)
+         └─ TabBarView
+              ├─ _ConversationList(all items, filtered)
+              └─ _ConversationList(unread only, filtered)
+```
+
+## Sub-Widgets
+
+| Widget | Purpose |
+|--------|---------|
+| `_SegmentedTabBar` | Pill-style `TabBar` inside a rounded container |
+| `_SearchBar` | `TextField` with search icon prefix |
+| `_AppBarIconButton` | 36×36 bordered icon button |
+| `_ConversationList` | `RefreshIndicator` + `ListView` of tiles |
+| `_ConversationTile` | Single row: avatar, title, preview, unread badge |
+| `_ErrorState` | wifi_off icon + Retry button |
+| `_CreateGroupSheet` | Modal bottom sheet with group name input |
+
+## Navigation
+
+- Tap conversation tile → `context.push(conversationPath(id), extra: conversation)`
+- Add DM → `context.push(HomeRoutes.addConversation)`
+- Logout → `authStateProvider.notifier.logout()` then `context.go(AuthRoutes.login)`
+
+## Dependencies
+
+- [[../../data/social_data_provider]] — `socialApiClientProvider`, `conversationListProvider`
+- [[../../domain/models/conversation_item]] — `Conversation`
+- [[../../home_routes]] — `HomeRoutes`
+- [[../../../../features/auth/presentation/providers/auth_provider]] — `authStateProvider`
+- [[../../../../features/auth/auth_routes]] — `AuthRoutes`

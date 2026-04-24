@@ -1,0 +1,47 @@
+---
+title: conversation_item.dart
+type: file
+dart_path: lib/features/home/domain/models/conversation_item.dart
+---
+
+# conversation_item.dart
+
+## Purpose
+
+Value object representing a single row in the home conversation list, as returned by `GET /api/social/conversations`.
+
+## Key Class
+
+**`Conversation`** — `const` constructor, all fields final.
+
+## Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `conversationId` | `String` | MongoDB conversation ID |
+| `title` | `String` | Display name (DM: other user's name; Group: group name) |
+| `lastMessagePreview` | `String?` | Truncated text of the last message |
+| `unreadCount` | `int` | Number of unread messages for this user |
+| `totalMessages` | `int` | Total message count in the conversation |
+| `updatedAt` | `DateTime` | Timestamp of last activity |
+| `isMuted` | `bool` | Whether notifications are muted |
+| `isPinned` | `bool` | Whether pinned to top of list |
+| `isArchived` | `bool` | Whether archived |
+| `isGroup` | `bool` | `true` for group conversations; `false` for DMs |
+| `groupId` | `String?` | The MongoDB group ID (only set when `isGroup == true`) |
+
+## Computed Properties
+
+| Property | Returns | Description |
+|----------|---------|-------------|
+| `hasUnread` | `bool` | `unreadCount > 0` |
+| `avatarInitial` | `String` | First character of `title`, uppercased. Used for the initials avatar. |
+
+## Factory
+
+`Conversation.fromJson(Map<String, dynamic>)` — null-safe; defaults `unreadCount`/`totalMessages` to 0, `updatedAt` to `DateTime.now()`, booleans to `false`.
+
+## Dependencies
+
+- Created by [[../../data/social_api_client]]
+- Consumed by [[../../../presentation/screens/home_screen]], [[../../../../../../features/chat/presentation/screens/conversation_screen]]

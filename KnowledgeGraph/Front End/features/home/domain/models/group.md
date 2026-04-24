@@ -1,0 +1,81 @@
+---
+title: group.dart
+type: file
+dart_path: lib/features/home/domain/models/group.dart
+---
+
+# group.dart
+
+## Purpose
+
+Domain models for groups and their members, including location data. Used by both the home feature (group management) and the chat feature (map tab).
+
+## Classes
+
+### `MemberLocation`
+
+A member's last known GPS position.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `latitude` | `double` | WGS-84 latitude |
+| `longitude` | `double` | WGS-84 longitude |
+| `updatedAt` | `DateTime?` | When the location was last uploaded |
+
+**Computed:** `latLng` → `LatLng(latitude, longitude)` for use with `flutter_map`.
+
+**`isRecent({Duration threshold})`** — returns true if `updatedAt` is within `threshold` (default: 5 minutes).
+
+---
+
+### `GroupRole`
+
+```dart
+enum GroupRole { member, moderator, admin }
+```
+
+Integer indices (0, 1, 2) match the API's `role` field. `GroupMember.roleFromString` parses both string names and numeric strings.
+
+---
+
+### `GroupMember`
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `userId` | `String` | The member's username / user ID |
+| `role` | `GroupRole` | Their role in the group |
+| `location` | `MemberLocation?` | Last known location; null if never shared |
+
+**Computed properties:**
+
+| Property | Returns | Description |
+|----------|---------|-------------|
+| `hasLocation` | `bool` | `location != null` |
+| `roleLabel` | `String` | "Admin" / "Moderator" / "Member" |
+| `initials` | `String` | 1-2 uppercase chars from `userId`. Splits on `_`, `-`, or spaces; takes first char of first two segments. |
+
+**`copyWithLocation(MemberLocation?)`** — returns a new `GroupMember` with a replaced location.
+
+**`roleFromString(String?)`** — static parser: handles `"admin"`, `"2"`, `"moderator"`, `"1"`, defaults to `member`.
+
+---
+
+### `Group`
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `id` | `String` | MongoDB group ID |
+| `name` | `String` | Group display name |
+| `members` | `List<GroupMember>` | All members with roles and optional locations |
+| `avatarUrl` | `String?` | Not currently used in UI |
+
+**Computed:**
+- `memberIds` → `List<String>` of userIds.
+- `membersWithLocation` → filtered list of members where `hasLocation == true`.
+
+**`applyLocations(Map<String, MemberLocation>)`** — returns a new `Group` with locations merged from the map, useful for merging a location poll response into existing group data.
+
+## Dependencies
+
+- `package:latlong2/latlong2.dart` — `LatLng` (used by `MemberLocation.latLng`)
+- Consumed by [[../../../data/social_api_client]], [[../../../../../chat/presentation/screens/conversation_screen]], [[../../../../../chat/presentation/screens/tabs/map_tab]]

@@ -1,0 +1,45 @@
+---
+title: chat_api_client.dart
+type: file
+dart_path: lib/features/chat/data/chat_api_client.dart
+---
+
+# chat_api_client.dart
+
+## Purpose
+
+Dio-based HTTP client for chat message operations. Receives an already-authenticated `Dio` instance (from `authApiClientProvider`) so it inherits the `Authorization` header and 401 auto-refresh interceptor.
+
+## Key Class
+
+**`ChatApiClient`**
+
+### Constructor
+
+```dart
+ChatApiClient(this._dio)
+```
+
+Takes the shared `Dio` from `AuthApiClient` — no authentication setup needed here.
+
+### Methods
+
+| Method | HTTP | Endpoint | Description |
+|--------|------|----------|-------------|
+| `getMessages(conversationId)` | GET | `/api/chat/{id}/messages` | Returns `List<ChatMessage>` sorted by `order` |
+| `sendMessage(conversationId, text)` | POST | `/api/chat/{id}/messages` | Returns newly created `ChatMessage` |
+| `markAsRead(conversationId)` | PUT | `/api/chat/{id}/read` | Sets `LastReadMessageOrder` server-side |
+
+### `_parseMessage(d)` — private
+
+Maps raw `Map<String, dynamic>` → `ChatMessage`. Handles null-safety for all fields.
+
+### `_parseDate(v)` — private
+
+Converts string ISO dates (or null) to `DateTime`. Falls back to `DateTime.now()`.
+
+## Dependencies
+
+- [[../domain/chat_message]] — `ChatMessage` entity
+- [[../../../core/constants/api_constants]] — endpoint paths
+- Wired up by [[chat_messages_provider]] using the Dio from [[../../auth/data/auth_api_client]]

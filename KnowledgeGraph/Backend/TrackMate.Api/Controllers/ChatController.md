@@ -1,0 +1,56 @@
+---
+title: ChatController.cs
+type: file
+cs_path: TrackMate.Api/Controllers/ChatController.cs
+---
+
+# ChatController.cs
+
+## Purpose
+
+Manages chat messages within a conversation. Uses `IDatabaseContext` directly (no service layer). Caller identity comes from `TellMe.UserId` (populated by `RequestContextMiddleware`).
+
+## Route
+
+`api/chat` (`[Route("api/[controller]")]`)
+
+## Endpoints
+
+| Method | Route | Auth | Description |
+|--------|-------|------|-------------|
+| `GET` | `{conversationId}/messages` | None | All messages for a conversation, sorted by `Order` |
+| `POST` | `{conversationId}/messages` | `[Authorize]` | Send a message |
+| `PUT` | `{conversationId}/read` | `[Authorize]` | Mark all messages as read |
+
+### `GET {conversationId}/messages`
+Returns all non-deleted `MessageModel` records for the conversation, ordered by `Order` ascending, mapped to `MessageDto`.
+
+### `POST {conversationId}/messages`
+Body: `SendMessageRequest` (`Text`)
+1. Reads `senderId = TellMe.UserId`.
+2. Loads `Conversation` by ID; returns `404` if missing.
+3. Increments `conversation.MessageCnt` — this becomes the message's `Order`.
+4. Updates `LastMessagePreview` (truncated to 100 chars + "…").
+5. Creates `MessageModel` with `Order = MessageCnt`.
+6. Saves both `message` and `conversation` (upsert).
+7. Returns the new `MessageDto`.
+
+### `PUT {conversationId}/read`
+1. Loads `Conversation` (for its `MessageCnt`).
+2. Derives `UserConversation` ID: `$"userconversation/{userId}/{conversationId}".ChecksumId()`.
+3. Sets `userConversation.LastReadMessageOrder = conversation.MessageCnt`.
+4. Saves and returns `204 No Content`.
+
+## Unread Count Formula
+
+```
+UnreadCount = Conversation.MessageCnt - UserConversation.LastReadMessageOrder
+```
+
+## Dependencies
+
+- [[../../TrackMate.Application/Interfaces/IDatabaseContext]]
+- [[../../TrackMate.Domain/Context/TellMe]]
+- [[../../TrackMate.Domain/Models/MessageModel]] — `MessageModel`, `Conversation`, `UserConversation`, `MessageType`
+- [[../../TrackMate.Domain/DTOs/MessageDto]], [[../../TrackMate.Domain/DTOs/SendMessageRequest]]
+- [[../../TrackMate.Domain/Extensions/ChecksumExtension]] — `ChecksumId()`

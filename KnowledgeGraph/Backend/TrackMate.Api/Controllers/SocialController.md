@@ -1,0 +1,93 @@
+---
+title: SocialController.cs
+type: file
+cs_path: TrackMate.Api/Controllers/SocialController.cs
+---
+
+# SocialController.cs
+
+## Purpose
+
+All social operations: user search, DM creation, conversation list, location updates, and group CRUD + member management.
+
+## Route
+
+`api/social` (`[Route("api/[controller]")]`)
+
+## Endpoints
+
+### User Search
+
+| Method | Route | Auth | Description |
+|--------|-------|------|-------------|
+| `GET` | `users/search?q=` | `[Authorize]` | Prefix search on username. Excludes caller. |
+
+Searches `AuthModel` where `Type == UsernamePassword` and `Identifier.Contains(q, OrdinalIgnoreCase)`. Joins with `AccountModel` to return `FriendDto` (id, name, fullName, photoUrl).
+
+---
+
+### Conversations
+
+| Method | Route | Auth | Description |
+|--------|-------|------|-------------|
+| `POST` | `conversations/dm` | `[Authorize]` | Get or create a DM conversation |
+| `GET` | `conversations` | *(no [Authorize])* | Caller's conversation list |
+
+**`POST conversations/dm`**
+- Sorts `[callerId, targetUserId]` lexicographically and hashes: `$"dm/{ids[0]}/{ids[1]}".ChecksumId()` → deterministic conversation ID.
+- If conversation already exists: returns the caller's existing `UserConversation`.
+- If new: creates `Conversation` + two `UserConversation` records (each user's title = the other's username).
+
+**`GET conversations`**
+- Reads `TellMe.UserId` (no `[Authorize]` attribute, but uses the ambient context — fails with `401` if unauthenticated since `UserId` will be null).
+- Returns all non-deleted `UserConversation` records for the caller.
+- `UnreadCount = Conversation.MessageCnt - UserConversation.LastReadMessageOrder`.
+- Sorted by `UpdatedAt` descending.
+
+---
+
+### Location
+
+| Method | Route | Auth | Description |
+|--------|-------|------|-------------|
+| `PUT` | `location` | `[Authorize]` | Upsert caller's location |
+
+Saves a `UserLocation` with `Id = userId` (upsert — overwrites previous location).
+
+---
+
+### Groups
+
+| Method | Route | Auth | Description |
+|--------|-------|------|-------------|
+| `GET` | `groups` | `[Authorize]` | All groups the caller belongs to (with locations) |
+| `GET` | `groups/{id}` | `[Authorize]` | Single group with member locations |
+| `POST` | `groups` | `[Authorize]` | Create a group; caller becomes Admin |
+| `GET` | `groups/{id}/members` | None | Member list (no locations) |
+| `POST` | `groups/{id}/members` | None | Bulk-add members; skips duplicates |
+| `PUT` | `groups/{id}/members/{userId}` | None | Update a member's role |
+| `DELETE` | `groups/{id}/members/{userId}` | None | Remove a member |
+
+**Create group** side effects:
+- Creates a `Conversation` with `Id = group.Id`.
+- Creates a `UserConversation` per member (IsGroup=true, Title=group name).
+
+**Bulk add** side effects:
+- For each new member, creates a `UserConversation` so the group appears in their list.
+
+## Private Helpers
+
+- `ToGroupDto(GroupModel, locationMap?)` — maps group + optional location dictionary → `GroupDto`.
+- `GetLocationMapAsync(userIds)` — loads all `UserLocation` records and returns a `Dictionary<string, UserLocation>` filtered to the given userIds.
+- `ToUserConversationDto(UserConversation, Conversation)` — maps the combined data → `UserConversationDto`.
+
+## Dependencies
+
+- [[../../TrackMate.Application/Interfaces/IDatabaseContext]]
+- [[../../TrackMate.Domain/Context/TellMe]]
+- [[../../TrackMate.Domain/Models/AccountModel]] — `AuthModel`, `AccountModel`, `AuthType`
+- [[../../TrackMate.Domain/Models/GroupModel]] — `GroupModel`, `GroupMember`, `GroupMemberRole`
+- [[../../TrackMate.Domain/Models/MessageModel]] — `Conversation`, `UserConversation`
+- [[../../TrackMate.Domain/Models/UserLocation]] — `UserLocation`
+- [[../../TrackMate.Domain/DTOs/GroupDto]], [[../../TrackMate.Domain/DTOs/FriendDto]], [[../../TrackMate.Domain/DTOs/UserConversationDto]]
+- [[../../TrackMate.Domain/Extensions/ChecksumExtension]] — `ChecksumId()`
