@@ -60,10 +60,17 @@ Only after the user explicitly approves, proceed to update the notes:
 | `Api/TrackMate.Domain/Extensions/StringExtension.cs` | `KnowledgeGraph/_Shared/backend/StringExtension.md` |
 | `Api/TrackMate.Domain/Helpers/AuthHelper.cs` | `KnowledgeGraph/03_Entry/backend/AuthHelper.md` |
 | `Api/TrackMate.Domain/Models/AccountModel.cs` | `KnowledgeGraph/03_Entry/backend/AccountModel.md` |
+| `Api/TrackMate.Domain/Models/AuthType.cs` | `KnowledgeGraph/03_Entry/backend/AuthType.md` |
+| `Api/TrackMate.Domain/Models/AuthModel.cs` | `KnowledgeGraph/03_Entry/backend/AuthModel.md` |
 | `Api/TrackMate.Domain/Models/RefreshTokenModel.cs` | `KnowledgeGraph/03_Entry/backend/RefreshTokenModel.md` |
 | `Api/TrackMate.Domain/Models/RepositoryItem.cs` | `KnowledgeGraph/_Shared/backend/RepositoryItem.md` |
 | `Api/TrackMate.Domain/Models/GroupModel.cs` | `KnowledgeGraph/04_Home/backend/GroupModel.md` |
-| `Api/TrackMate.Domain/Models/MessageModel.cs` | `KnowledgeGraph/04_Home/backend/MessageModel.md` |
+| `Api/TrackMate.Domain/Models/GroupMember.cs` | `KnowledgeGraph/04_Home/backend/GroupMember.md` |
+| `Api/TrackMate.Domain/Models/GroupMemberRole.cs` | `KnowledgeGraph/04_Home/backend/GroupMemberRole.md` |
+| `Api/TrackMate.Domain/Models/MessageModel.cs` | `KnowledgeGraph/05_Conversation/backend/MessageModel.md` |
+| `Api/TrackMate.Domain/Models/MessageType.cs` | `KnowledgeGraph/05_Conversation/backend/MessageType.md` |
+| `Api/TrackMate.Domain/Models/Conversation.cs` | `KnowledgeGraph/05_Conversation/backend/Conversation.md` |
+| `Api/TrackMate.Domain/Models/UserConversation.cs` | `KnowledgeGraph/05_Conversation/backend/UserConversation.md` |
 | `Api/TrackMate.Domain/Models/UserLocation.cs` | `KnowledgeGraph/06_Map/backend/UserLocation.md` |
 | `Api/TrackMate.Domain/DTOs/LoginModel.cs` | `KnowledgeGraph/03_Entry/backend/LoginModel.md` |
 | `Api/TrackMate.Domain/DTOs/RegisterModel.cs` | `KnowledgeGraph/03_Entry/backend/RegisterModel.md` |
@@ -82,6 +89,7 @@ Only after the user explicitly approves, proceed to update the notes:
 | `Api/TrackMate.Domain/DTOs/MessageDto.cs` | `KnowledgeGraph/05_Conversation/backend/MessageDto.md` |
 | `Api/TrackMate.Domain/DTOs/SendMessageRequest.cs` | `KnowledgeGraph/05_Conversation/backend/SendMessageRequest.md` |
 | `Api/TrackMate.Domain/DTOs/LocationDto.cs` | `KnowledgeGraph/06_Map/backend/LocationDto.md` |
+| `Api/TrackMate.Domain/DTOs/UpdateLocationRequest.cs` | `KnowledgeGraph/06_Map/backend/UpdateLocationRequest.md` |
 | `Api/TrackMate.Infrastructure/MongoDB/MongoClientFactory.cs` | `KnowledgeGraph/_Shared/backend/MongoClientFactory.md` |
 | `Api/TrackMate.Infrastructure/MongoDB/MongoDbContext.cs` | `KnowledgeGraph/_Shared/backend/MongoDbContext.md` |
 | `Api/TrackMate.Infrastructure/Services/AuthService.cs` | `KnowledgeGraph/03_Entry/backend/AuthService.md` |

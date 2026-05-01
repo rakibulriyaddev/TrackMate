@@ -18,6 +18,8 @@ Authentication surface: register, login, and token refresh. All endpoints are un
 | [[TokenService]] | JWT signing (HS256, 1 h expiry) and cryptographically random refresh tokens |
 | [[AuthHelper]] | Static helpers: extract `userId` claim from `HttpContext.User` |
 | [[AccountModel]] | MongoDB document: `userId`, `fullName`, `photoUrl` |
+| [[AuthModel]] | MongoDB document: per-method credential (PBKDF2 hash, OAuth subject, etc.) |
+| [[AuthType]] | Enum: `UsernamePassword`, `EmailOtp`, `OAuthGoogle`, … |
 | [[RefreshTokenModel]] | MongoDB document: single-use token with `IsRevoked` + `ExpiresAt` |
 | [[LoginModel]] | Request DTO: `username`, `password` |
 | [[RegisterModel]] | Request DTO: `fullName`, `username`, `password` |

@@ -12,6 +12,10 @@ Message read/write API. All endpoints are under `/api/chat`.
 | Name | Purpose |
 |------|---------|
 | [[ChatController]] | `POST /send`, `GET /messages`, `POST /mark-read` endpoints |
+| [[MessageModel]] | MongoDB document: individual message with `order`, `type`, `textContent` |
+| [[MessageType]] | Enum: `Text`, `Image`, `Video`, `Audio`, `Document`, `Location` |
+| [[Conversation]] | MongoDB document: conversation root — holds `MessageCnt` counter |
+| [[UserConversation]] | MongoDB document: per-user inbox entry — read position, mute/pin/archive |
 | [[MessageDto]] | Response DTO: `id`, `conversationId`, `senderId`, `order`, `text`, `sentAt`, `isSystem` |
 | [[SendMessageRequest]] | Request DTO: `conversationId`, `text` |
 
@@ -19,4 +23,4 @@ Message read/write API. All endpoints are under `/api/chat`.
 - Message IDs are deterministic MD5 of `"{conversationId}:{order}"` — prevents duplicate inserts on retry (see [[_Shared/backend/ChecksumExtension|ChecksumExtension]])
 - `order` is an atomic counter on the `Conversation` document; unread count = `totalMessages - userLastReadOrder`
 - System messages (e.g. "Alice added Bob") are posted by `SocialController` (see [[04_Home/backend/SocialController|SocialController]]) using the same `ChatController` message path
-- `Conversation` and `UserConversation` documents are defined in [[04_Home/backend/MessageModel|MessageModel]] (owned by the social/home layer)
+- `Conversation` and `UserConversation` documents are defined in [[Conversation]] and [[UserConversation]] respectively; `MessageModel` (the message document) lives alongside them in this feature folder

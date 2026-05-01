@@ -12,8 +12,9 @@ Social graph API: friend search, friend requests, direct message creation, group
 | Name | Purpose |
 |------|---------|
 | [[SocialController]] | All social endpoints — friends, DMs, groups, members, conversations |
-| [[GroupModel]] | MongoDB document: group name, avatarUrl, embedded `members[]` list |
-| [[MessageModel]] | MongoDB documents: `Conversation`, `UserConversation`, `MessageModel` (shared with Conversation feature) |
+| [[GroupModel]] | MongoDB document: group name, embedded `members[]` list |
+| [[GroupMember]] | Embedded value object: `userId` + `GroupMemberRole` |
+| [[GroupMemberRole]] | Enum: `Member` (0), `Moderator` (1), `Admin` (2) |
 | [[FriendDto]] | Response: friend's `id`, `name`, `fullName`, `photoUrl` |
 | [[FriendRequestDto]] | Response: pending friend request details |
 | [[SendFriendRequestDto]] | Request: `targetUsername` to send a friend request to |

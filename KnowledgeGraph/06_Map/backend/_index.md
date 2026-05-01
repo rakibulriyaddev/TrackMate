@@ -12,7 +12,8 @@ Location storage and retrieval. Location update endpoints live on `SocialControl
 | Name | Purpose |
 |------|---------|
 | [[UserLocation]] | MongoDB document: one document per user — `Id = userId`, `Latitude`, `Longitude`, `UpdatedAt` |
-| [[LocationDto]] | DTO used in both request (update) and response (member location in `GroupMemberDto`) |
+| [[LocationDto]] | Response DTO: location snapshot embedded in `GroupMemberDto` |
+| [[UpdateLocationRequest]] | Request DTO: `PUT /api/social/groups/{id}/location` body |
 
 ## Key Design Decisions
 - `UserLocation.Id = userId` — upsert by primary key means one document per user, zero index overhead
