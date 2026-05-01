@@ -1,4 +1,5 @@
 @echo off
+title Api
 cd /d "%~dp0Api"
 
 echo [TrackMate] Restoring NuGet packages...
