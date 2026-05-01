@@ -1,7 +1,7 @@
 ---
 title: MessageType.cs
 type: file
-cs_path: TrackMate.Domain/Models/MessageType.cs
+cs_path: TrackMate.Domain/Models/Enums/MessageType.cs
 ---
 
 # MessageType.cs

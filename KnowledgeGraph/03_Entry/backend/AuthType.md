@@ -1,7 +1,7 @@
 ---
 title: AuthType.cs
 type: file
-cs_path: TrackMate.Domain/Models/AuthType.cs
+cs_path: TrackMate.Domain/Models/Enums/AuthType.cs
 ---
 
 # AuthType.cs

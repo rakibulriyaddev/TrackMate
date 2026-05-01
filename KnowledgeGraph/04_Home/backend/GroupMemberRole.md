@@ -1,7 +1,7 @@
 ---
 title: GroupMemberRole.cs
 type: file
-cs_path: TrackMate.Domain/Models/GroupMemberRole.cs
+cs_path: TrackMate.Domain/Models/Enums/GroupMemberRole.cs
 ---
 
 # GroupMemberRole.cs
