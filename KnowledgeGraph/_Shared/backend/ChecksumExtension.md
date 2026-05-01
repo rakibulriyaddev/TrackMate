@@ -15,8 +15,7 @@ Provides MD5-based checksum helpers used to generate deterministic IDs for conve
 | Method | Input | Returns | Description |
 |--------|-------|---------|-------------|
 | `Checksum(byte[])` | raw bytes | uppercase hex string (32 chars) | MD5 hash of bytes |
-| `Checksum(string)` | string | uppercase hex string | Converts string → bytes, then hashes |
-| `ChecksumId(string)` | string | lowercase hex string | Same as `Checksum(string)` but `.ToLower()` |
+| `ChecksumId(string)` | string | lowercase hex string | Converts string → bytes via `GetBytes()`, MD5 hashes, lowercases |
 
 ## Usage Patterns
 

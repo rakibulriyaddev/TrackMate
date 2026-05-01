@@ -19,10 +19,6 @@ namespace TrackMate.Domain.Extesnsions
             md5.Clear();
             return sbuilder.ToString();
         }
-        public static string Checksum(this string source)
-        {
-            return Checksum(source.GetBytes());
-        }
 
         public static string ChecksumId(this string source)
         {
