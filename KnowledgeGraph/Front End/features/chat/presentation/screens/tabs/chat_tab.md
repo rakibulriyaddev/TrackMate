@@ -56,11 +56,16 @@ Messages are grouped into visual "runs" — consecutive messages from the same s
 
 `_TimestampDivider` is injected before the first message of each new day. Labels: "Today", "Yesterday", or `dd/mm/yyyy`.
 
+## System Messages
+
+When `m.isSystem == true`, `itemBuilder` skips the run-grouping logic entirely and returns a `_SystemMessageRow` instead of a `_MessageRow`. System messages are rendered centered, italic, muted color (`_C.textTertiary`), with no avatar or sender label.
+
 ## Sub-Widgets
 
 | Widget | Purpose |
 |--------|---------|
 | `_InputBar` | Text field + animated send button; listens for text changes to show/hide send |
+| `_SystemMessageRow` | Centered, italic, muted-text row for system events (group created, member added) |
 | `_MessageRow` | Lays out a bubble left (others) or right (me) with avatar |
 | `_Bubble` | Message bubble with asymmetric border-radius based on run position |
 | `_Avatar` | 28×28 circle — photo URL or initials fallback |

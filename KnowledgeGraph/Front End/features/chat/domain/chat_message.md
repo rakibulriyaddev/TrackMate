@@ -20,14 +20,17 @@ Immutable value object representing a single chat message as returned by the API
 |-------|------|-------------|
 | `id` | `String` | Message ID (MD5 of `conversationId/order`) |
 | `conversationId` | `String` | Which conversation this message belongs to |
-| `senderId` | `String` | User ID of the sender |
+| `senderId` | `String` | User ID of the sender, or `"system"` for automated messages |
 | `order` | `int` | Sequential position within the conversation — used for sorting and unread count calculation |
 | `text` | `String?` | Message content (null for non-text message types, not yet used) |
 | `sentAt` | `DateTime` | Server-assigned send timestamp |
+| `isSystem` | `bool` | `true` when `senderId == "system"` — derived client-side, not from the API |
 
 ## Notes
 
 `order` is the critical field — it's a monotonically incrementing counter per conversation. The unread count is computed as `Conversation.MessageCnt - UserConversation.LastReadMessageOrder`.
+
+`isSystem` is set by `ChatApiClient._parseMessage` by checking whether `senderId == "system"`. System messages are posted automatically by the backend on group creation and member addition events.
 
 ## Dependencies
 

@@ -71,9 +71,15 @@ Saves a `UserLocation` with `Id = userId` (upsert — overwrites previous locati
 **Create group** side effects:
 - Creates a `Conversation` with `Id = group.Id`.
 - Creates a `UserConversation` per member (IsGroup=true, Title=group name).
+- Sets `Conversation.MessageCnt = 1`, `LastMessagePreview = "You created this group."`, and saves a system `MessageModel` (`SenderId = "system"`, `Order = 1`).
 
 **Bulk add** side effects:
 - For each new member, creates a `UserConversation` so the group appears in their list.
+- Fetches `AuthModel.Identifier` (username) for newly added users and composes a preview:
+  - 1 user → `"{Name} added."`
+  - 2 users → `"{A} and {B} added."`
+  - 3+ users → `"{A}, {B} and {N-2} others added."`
+- Increments `Conversation.MessageCnt`, sets `LastMessagePreview` to the preview string, and saves a system `MessageModel`. Visible to all existing group members since `LastMessagePreview` is on the shared `Conversation` document.
 
 ## Private Helpers
 

@@ -32,7 +32,7 @@ Takes the shared `Dio` from `AuthApiClient` — no authentication setup needed h
 
 ### `_parseMessage(d)` — private
 
-Maps raw `Map<String, dynamic>` → `ChatMessage`. Handles null-safety for all fields.
+Maps raw `Map<String, dynamic>` → `ChatMessage`. Handles null-safety for all fields. Sets `ChatMessage.isSystem = true` when `senderId == "system"` (used for group lifecycle events such as "You created this group." or "{Name} added.").
 
 ### `_parseDate(v)` — private
 
