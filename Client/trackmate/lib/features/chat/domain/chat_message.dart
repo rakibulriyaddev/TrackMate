@@ -7,6 +7,7 @@ class ChatMessage {
     required this.order,
     this.text,
     required this.sentAt,
+    this.isSystem = false,
   });
 
   final String id;
@@ -15,4 +16,5 @@ class ChatMessage {
   final int order;
   final String? text;
   final DateTime sentAt;
+  final bool isSystem;
 }

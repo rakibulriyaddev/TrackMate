@@ -35,13 +35,15 @@ class ChatApiClient {
   }
 
   ChatMessage _parseMessage(Map<String, dynamic> d) {
+    final senderId = d['senderId'] as String? ?? '';
     return ChatMessage(
       id: d['id'] as String? ?? '',
       conversationId: d['conversationId'] as String? ?? '',
-      senderId: d['senderId'] as String? ?? '',
+      senderId: senderId,
       order: d['order'] as int? ?? 0,
       text: d['text'] as String?,
       sentAt: _parseDate(d['sentAt']),
+      isSystem: senderId == 'system',
     );
   }
 

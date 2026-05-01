@@ -244,16 +244,25 @@ class _ChatTabState extends ConsumerState<ChatTab> {
                     itemCount: messages.length,
                     itemBuilder: (context, i) {
                       final m = messages[i];
-                      final isMe = m.senderId == currentUserId;
 
+                      final showTimestamp = i == 0 ||
+                          !_sameDay(messages[i - 1].sentAt, m.sentAt);
+
+                      if (m.isSystem) {
+                        return Column(
+                          children: [
+                            if (showTimestamp)
+                              _TimestampDivider(date: m.sentAt),
+                            _SystemMessageRow(text: m.text ?? ''),
+                          ],
+                        );
+                      }
+
+                      final isMe = m.senderId == currentUserId;
                       final isFirstInRun = i == 0 ||
                           messages[i - 1].senderId != m.senderId;
                       final isLastInRun = i == messages.length - 1 ||
                           messages[i + 1].senderId != m.senderId;
-
-                      // Show timestamp at start of each day or every 30 messages.
-                      final showTimestamp = i == 0 ||
-                          !_sameDay(messages[i - 1].sentAt, m.sentAt);
 
                       return Column(
                         children: [
@@ -458,6 +467,34 @@ class _InputBarState extends State<_InputBar> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
+//  System Message Row
+// ─────────────────────────────────────────────
+class _SystemMessageRow extends StatelessWidget {
+  const _SystemMessageRow({required this.text});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 24),
+      child: Center(
+        child: Text(
+          text,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: 12,
+            fontStyle: FontStyle.italic,
+            color: _C.textTertiary,
+            letterSpacing: 0.1,
+            height: 1.4,
+          ),
         ),
       ),
     );
