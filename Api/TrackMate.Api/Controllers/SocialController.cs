@@ -354,6 +354,21 @@ public class SocialController : ControllerBase
             await _databaseContext.SaveItemAsync(uc);
         }
 
+        const string createdMsg = "You created this group.";
+        conversation.MessageCnt = 1;
+        conversation.LastMessagePreview = createdMsg;
+        conversation.UpdatedAt = DateTime.UtcNow;
+        await _databaseContext.SaveItemAsync(conversation);
+
+        await _databaseContext.SaveItemAsync(new MessageModel
+        {
+            ConversationId = conversation.Id,
+            SenderId = "system",
+            Type = MessageType.Text,
+            Order = 1,
+            TextContent = createdMsg
+        });
+
         return Ok(ToGroupDto(group));
     }
 
@@ -409,6 +424,40 @@ public class SocialController : ControllerBase
                 GroupId = group.Id
             };
             await _databaseContext.SaveItemAsync(uc);
+        }
+
+        if (newUserIds.Count > 0)
+        {
+            var allAuth = await _databaseContext.GetItemsAsync<AuthModel>();
+            var names = newUserIds
+                .Select(uid => allAuth.FirstOrDefault(a =>
+                    a.UserId == uid && a.Type == AuthType.UsernamePassword)?.Identifier ?? uid)
+                .ToList();
+
+            var preview = names.Count switch
+            {
+                1 => $"{names[0]} added.",
+                2 => $"{names[0]} and {names[1]} added.",
+                _ => $"{names[0]}, {names[1]} and {names.Count - 2} others added."
+            };
+
+            var conv = await _databaseContext.GetItemByIdAsync<Conversation>(group.Id);
+            if (conv != null)
+            {
+                conv.MessageCnt++;
+                conv.LastMessagePreview = preview;
+                conv.UpdatedAt = DateTime.UtcNow;
+                await _databaseContext.SaveItemAsync(conv);
+
+                await _databaseContext.SaveItemAsync(new MessageModel
+                {
+                    ConversationId = conv.Id,
+                    SenderId = "system",
+                    Type = MessageType.Text,
+                    Order = conv.MessageCnt,
+                    TextContent = preview
+                });
+            }
         }
 
         return Ok(ToGroupDto(group));
