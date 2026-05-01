@@ -1,25 +1,47 @@
 ---
-title: KnowledgeGraph — TrackMate
+title: TrackMate Knowledge Graph
 type: index
 ---
 
-# KnowledgeGraph — TrackMate
+# TrackMate
 
-This Obsidian vault documents the TrackMate codebase. Each note corresponds to a source file and explains its purpose, classes, data flow, and connections to other files.
+A real-time location-sharing and group chat mobile app.
 
-## Structure
+- **Backend**: ASP.NET Core 8, MongoDB, JWT auth
+- **Frontend**: Flutter 3, Riverpod, GoRouter, Dio
 
-- [[Front End/_index|Front End]] — Flutter client (`lib/`)
-- [[Backend/_index|Backend]] — Server-side (coming soon)
+Notes are organized **by feature** — each folder contains both the backend and frontend notes for that feature, so you can understand a full user flow without switching technology folders.
 
-## App Overview
+---
 
-TrackMate is a real-time location-sharing app. Users can send direct messages or create groups. Inside a group conversation, members can share their GPS location and see each other on a live map.
+## Feature Map
 
-### Key Flows
+| # | Feature | User Journey |
+|---|---------|-------------|
+| [[01_Startup/_index\|01_Startup]] | App bootstrap | Native splash → Flutter init → DI wiring |
+| [[02_LocationPermission/_index\|02_LocationPermission]] | Location gate | Grant permission or block app with prompt |
+| [[03_Entry/_index\|03_Entry]] | Login / Register | Authenticate; JWT + refresh token issued |
+| [[04_Home/_index\|04_Home]] | Home | Conversation list, friend management, groups |
+| [[05_Conversation/_index\|05_Conversation]] | Chat | Direct & group messaging with 5 s polling |
+| [[06_Map/_index\|06_Map]] | Live Map | Member locations; 10 s fetch / 15 s push |
+| [[_Shared/_index\|_Shared]] | Infrastructure | DI, MongoDB, GoRouter, Dio, theme, utils |
 
-1. **App Start** → [[Front End/main|main]] → [[Front End/splash_screen|SplashScreen]] → [[Front End/location_gate|LocationGate]] → [[Front End/app|App]]
-2. **Auth** → [[Front End/features/auth/presentation/screens/login_screen|LoginScreen]] / [[Front End/features/auth/presentation/screens/register_screen|RegisterScreen]] → [[Front End/features/auth/presentation/providers/auth_provider|AuthProvider]]
-3. **Home** → [[Front End/features/home/presentation/screens/home_screen|HomeScreen]] → conversation list
-4. **Conversation** → [[Front End/features/chat/presentation/screens/conversation_screen|ConversationScreen]] → Chat + Map tabs
-5. **Group Management** → [[Front End/features/home/presentation/screens/group_manage_screen|GroupManageScreen]]
+---
+
+## Architecture Summary
+
+```
+Flutter Client (Riverpod + GoRouter + Dio)
+        │  HTTPS/REST
+        ▼
+ASP.NET Core 8 API (JWT Bearer)
+        │
+        ▼
+MongoDB (upsert-first, deterministic MD5 IDs)
+```
+
+### Key Cross-Cutting Patterns
+- **Deterministic IDs**: MD5 checksums eliminate secondary indexes — see [[_Shared/backend/ChecksumExtension|ChecksumExtension]]
+- **Ambient Request Context**: `TellMe` static accessor provides caller identity — see [[_Shared/backend/TellMe|TellMe]]
+- **Shared Dio Instance**: All API clients inherit JWT headers + 401 auto-refresh from `auth_api_client` — see [[_Shared/frontend/app_router|app_router]]
+- **Upsert-First Persistence**: All MongoDB writes use `ReplaceOne(IsUpsert=true)` — no separate insert/update distinction

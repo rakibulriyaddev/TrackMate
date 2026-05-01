@@ -1,0 +1,38 @@
+---
+title: _Shared/frontend/
+type: index
+---
+
+# _Shared / frontend
+
+Flutter infrastructure: the root `App` widget, GoRouter, shared Dio instance chain, theme, form utilities, and reusable widgets. Every feature depends on some subset of these files.
+
+## Files
+
+| Name | Purpose |
+|------|---------|
+| [[app]] | Root `MaterialApp.router` widget — wires `GoRouter` and `AppTheme` |
+| [[app_router]] | GoRouter configuration; auth-redirect guard watching `authStateProvider` |
+| [[api_constants]] | Base URL and all endpoint path constants |
+| [[app_theme]] | Material 3 `ThemeData` — light theme only |
+| [[error_utils]] | Extracts user-friendly error messages from `DioException` and server responses |
+| [[validators]] | Form field validators: required, email, min-length, password match |
+| [[app_scaffold]] | Shared `Scaffold` wrapper with consistent `AppBar` styling |
+| [[loading_button]] | `ElevatedButton` that shows a `CircularProgressIndicator` while `isLoading` |
+| [[app_providers]] | Root-level Riverpod `ProviderScope` overrides (used in tests and `main()`) |
+
+## Shared Dio Instance Chain
+```
+AuthApiClient.dio   ← one Dio instance with base URL + JWT interceptor
+        ↓ shared
+SocialApiClient (04_Home)   uses same Dio → inherits headers + 401 auto-refresh
+ChatApiClient (05_Conversation)   uses same Dio → inherits headers + 401 auto-refresh
+```
+
+## GoRouter Guard
+```
+app_router
+    ↓ watches authStateProvider
+    ├─ unauthenticated → redirect to /login
+    └─ authenticated   → allow through to /home, /conversation/:id, etc.
+```
