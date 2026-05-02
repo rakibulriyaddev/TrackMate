@@ -18,7 +18,7 @@ Account creation form. Collects full name, username, and password; validates; ca
 
 ## Key Method: `_submit()`
 
-Mirrors `LoginScreen._submit()` but calls `register(fullName, username, password)`.
+Mirrors `LoginScreen._submit()` but calls `register(fullName, username, password)`. Errors are surfaced automatically by the global error interceptor — no local error handling.
 
 ## UI Structure
 
@@ -40,5 +40,4 @@ Scaffold
 - [[../providers/auth_provider]] — `authStateProvider`
 - [[../widgets/auth_text_field]] — `AuthTextField`
 - [[../../../../core/utils/validators]] — `isValidName`, `isValidUsername`, `isValidPassword`
-- [[../../../../core/utils/error_utils]] — `getUserFriendlyErrorMessage`
-- [[../../auth_routes]] — `AuthRoutes.login`, `AuthRoutes.home`
+- [[auth_routes]] — `AuthRoutes.login`, `AuthRoutes.home`

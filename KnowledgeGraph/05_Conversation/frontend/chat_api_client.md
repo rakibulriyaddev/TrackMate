@@ -26,9 +26,9 @@ Takes the shared `Dio` from `AuthApiClient` — no authentication setup needed h
 
 | Method | HTTP | Endpoint | Description |
 |--------|------|----------|-------------|
-| `getMessages(conversationId)` | GET | `/api/chat/{id}/messages` | Returns `List<ChatMessage>` sorted by `order` |
+| `getMessages(conversationId)` | GET | `/api/chat/{id}/messages` | Returns `List<ChatMessage>` sorted by `order`; marked `silent` — no error SnackBar |
 | `sendMessage(conversationId, text)` | POST | `/api/chat/{id}/messages` | Returns newly created `ChatMessage` |
-| `markAsRead(conversationId)` | PUT | `/api/chat/{id}/read` | Sets `LastReadMessageOrder` server-side |
+| `markAsRead(conversationId)` | PUT | `/api/chat/{id}/read` | Sets `LastReadMessageOrder` server-side; marked `silent` |
 
 ### `_parseMessage(d)` — private
 

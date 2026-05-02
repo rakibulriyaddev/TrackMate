@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../core/utils/error_utils.dart';
 import '../../../../core/utils/validators.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/auth_text_field.dart';
@@ -59,21 +58,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       final state = ref.read(authStateProvider);
       if (state.hasValue && state.value != null) {
         context.go(AuthRoutes.home);
-      } else if (state.hasError) {
-        final message = getUserFriendlyErrorMessage(
-          state.error!,
-          fallback: 'Invalid username or password',
-        );
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(message),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: const Color(0xFF1A1A2E),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-          ),
-        );
+        // Error SnackBar is shown by the global error interceptor.
       }
     }
   }

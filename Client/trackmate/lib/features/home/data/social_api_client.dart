@@ -14,7 +14,10 @@ class SocialApiClient {
   // ─── Conversations ─────────────────────────────────────────────────────────
 
   Future<List<Conversation>> getConversations() async {
-    final response = await _dio.get(ApiConstants.conversationsPath);
+    final response = await _dio.get(
+      ApiConstants.conversationsPath,
+      options: Options(extra: {'silent': true}),
+    );
     final list = response.data as List<dynamic>? ?? [];
     return list
         .map((e) => Conversation.fromJson(e as Map<String, dynamic>))
@@ -46,7 +49,10 @@ class SocialApiClient {
   // ─── Member management ─────────────────────────────────────────────────────
 
   Future<List<GroupMember>> getGroupMembers(String groupId) async {
-    final response = await _dio.get(ApiConstants.groupMembersPath(groupId));
+    final response = await _dio.get(
+      ApiConstants.groupMembersPath(groupId),
+      options: Options(extra: {'silent': true}),
+    );
     final list = response.data as List<dynamic>? ?? [];
     return list.map(_parseMember).toList();
   }
@@ -118,7 +124,10 @@ class SocialApiClient {
   // ─── Single group ──────────────────────────────────────────────────────────
 
   Future<Group> getGroup(String groupId) async {
-    final response = await _dio.get(ApiConstants.groupPath(groupId));
+    final response = await _dio.get(
+      ApiConstants.groupPath(groupId),
+      options: Options(extra: {'silent': true}),
+    );
     return _parseGroup(response.data as Map<String, dynamic>);
   }
 

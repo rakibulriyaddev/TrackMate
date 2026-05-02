@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../../core/constants/api_constants.dart';
+import '../../../app.dart';
 import '../domain/models/auth_user.dart';
 import 'auth_api_client.dart';
 
@@ -18,6 +19,7 @@ class AuthRepository {
       onRefresh: _performRefresh,
       onRefreshFailed: _clearStoredTokens,
     );
+    _apiClient.setupErrorInterceptor(scaffoldMessengerKey);
   }
 
   final AuthApiClient _apiClient;

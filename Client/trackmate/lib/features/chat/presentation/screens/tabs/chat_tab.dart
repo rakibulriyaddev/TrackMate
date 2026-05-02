@@ -122,13 +122,11 @@ class _ChatTabState extends ConsumerState<ChatTab> {
   final Map<int, GlobalKey> _messageKeys = {};
   bool _sending = false;
   bool _didInitialScroll = false;
-  bool _hasReachedBottom = false;
   Timer? _pollTimer;
 
   @override
   void initState() {
     super.initState();
-    _scrollController.addListener(_onScroll);
     // Poll for new messages every 5 seconds.
     _pollTimer = Timer.periodic(
       const Duration(seconds: 5),
@@ -161,18 +159,6 @@ class _ChatTabState extends ConsumerState<ChatTab> {
     }
   }
 
-  // ── Scroll listener ────────────────────────────
-
-  void _onScroll() {
-    if (_hasReachedBottom) return;
-    if (!_scrollController.hasClients) return;
-    final pos = _scrollController.position;
-    if (pos.pixels >= pos.maxScrollExtent - 40) {
-      _hasReachedBottom = true;
-      _markAsRead();
-    }
-  }
-
   // ── Mark as read ───────────────────────────────
 
   Future<void> _markAsRead() async {
@@ -202,25 +188,11 @@ class _ChatTabState extends ConsumerState<ChatTab> {
         text: text,
       );
       ref.invalidate(messagesProvider(widget.conversationId));
+      ref.invalidate(conversationListProvider);
       await Future<void>.delayed(const Duration(milliseconds: 100));
       if (mounted) _scrollToBottom();
     } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text(
-              'Failed to send message',
-              style: TextStyle(fontSize: 13, color: Colors.white),
-            ),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: _C.textPrimary,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-            margin: const EdgeInsets.all(16),
-          ),
-        );
-      }
+      // Error SnackBar is shown by the global error interceptor.
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -252,7 +224,6 @@ class _ChatTabState extends ConsumerState<ChatTab> {
                   WidgetsBinding.instance.addPostFrameCallback((_) {
                     if (!hasUnread) {
                       _scrollToBottom(animated: false);
-                      _hasReachedBottom = true;
                       _markAsRead();
                       return;
                     }
@@ -267,7 +238,7 @@ class _ChatTabState extends ConsumerState<ChatTab> {
                     _scrollController
                         .jumpTo(approxOffset.clamp(0.0, maxExtent));
 
-                    // Step B: after the target item renders, align it to the top.
+                    // Step B: align the first unread item to the top, then mark as read.
                     WidgetsBinding.instance.addPostFrameCallback((_) {
                       final targetOrder = widget.lastReadMessageOrder + 1;
                       final key = _messageKeys[targetOrder];
@@ -278,6 +249,7 @@ class _ChatTabState extends ConsumerState<ChatTab> {
                           duration: Duration.zero,
                         );
                       }
+                      _markAsRead();
                     });
                   });
                 }

@@ -1,6 +1,8 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
 
 import '../../../core/constants/api_constants.dart';
+import '../../../core/utils/error_utils.dart';
 
 /// Dio-based HTTP client for auth API calls.
 class AuthApiClient {
@@ -63,6 +65,40 @@ class AuthApiClient {
           } finally {
             _isRefreshing = false;
           }
+        },
+      ),
+    );
+  }
+
+  /// Add a global error interceptor that shows a SnackBar for every non-2xx
+  /// response unless the request is marked silent or it's a 401 (handled by
+  /// the refresh interceptor).
+  void setupErrorInterceptor(GlobalKey<ScaffoldMessengerState> messengerKey) {
+    _dio.interceptors.add(
+      InterceptorsWrapper(
+        onError: (DioException error, ErrorInterceptorHandler handler) {
+          final silent = error.requestOptions.extra['silent'] == true;
+          final is401 = error.response?.statusCode == 401;
+
+          if (!silent && !is401) {
+            final message = getUserFriendlyErrorMessage(error);
+            messengerKey.currentState?.showSnackBar(
+              SnackBar(
+                content: Text(
+                  message,
+                  style: const TextStyle(fontSize: 13, color: Colors.white),
+                ),
+                behavior: SnackBarBehavior.floating,
+                backgroundColor: const Color(0xFF111111),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                margin: const EdgeInsets.all(16),
+              ),
+            );
+          }
+
+          handler.next(error);
         },
       ),
     );

@@ -28,7 +28,8 @@ Creates a `Dio` with `baseUrl` (defaults to `ApiConstants.baseUrl`). Sets JSON `
 |--------|------|-------------|
 | `setAuthToken(token)` | — | Sets `Authorization: Bearer {token}` on the Dio instance |
 | `clearAuthToken()` | — | Removes the authorization header |
-| `setupRefreshInterceptor(...)` | — | Adds an `InterceptorsWrapper` that catches 401 responses |
+| `setupRefreshInterceptor(...)` | — | Adds an `InterceptorsWrapper` that catches 401 responses and silently refreshes |
+| `setupErrorInterceptor(messengerKey)` | — | Adds an interceptor that shows a SnackBar for every non-2xx, non-401, non-silent error |
 | `register(fullName, username, password)` | `POST /api/auth/register/…` | Returns raw `Map<String, dynamic>` |
 | `login(username, password)` | `POST /api/auth/login/…` | Returns raw `Map<String, dynamic>` |
 | `refresh(refreshToken)` | `POST /api/auth/refresh` | Uses a **separate** `_refreshDio` to avoid interceptor loop |
@@ -45,12 +46,24 @@ Request gets 401
 
 `_isRefreshing` flag prevents concurrent refresh races.
 
+### Error Interceptor Logic
+
+```
+Request fails (non-2xx)
+  └─ request.extra['silent'] == true?  → pass through (no SnackBar)
+  └─ statusCode == 401?                → pass through (handled by refresh interceptor)
+  └─ otherwise → getUserFriendlyErrorMessage(error) → show SnackBar via messengerKey
+```
+
+Requests opt out of the SnackBar by setting `Options(extra: {'silent': true})`.
+
 ## Notes
 
 `_refreshDio` is a separate `Dio` instance that bypasses the interceptor. Without it, a 401 on the refresh endpoint itself would trigger another refresh, causing an infinite loop.
 
 ## Dependencies
 
-- [[../../../core/constants/api_constants]] — endpoint paths
-- Exposes `dio` getter used by [[../../home/data/social_api_client]] and [[../../chat/data/chat_api_client]]
-- Wired up by [[../presentation/providers/auth_provider]]
+- [[api_constants]] — endpoint paths
+- [[error_utils]] — `getUserFriendlyErrorMessage` used in `setupErrorInterceptor`
+- Exposes `dio` getter used by [[social_api_client]] and [[chat_api_client]]
+- Wired up by [[auth_repository]] which calls both `setupRefreshInterceptor` and `setupErrorInterceptor`

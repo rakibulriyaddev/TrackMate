@@ -3,33 +3,32 @@ import 'package:dio/dio.dart';
 /// Extracts a user-friendly error message from API/network errors.
 String getUserFriendlyErrorMessage(Object error, {String fallback = 'Something went wrong'}) {
   if (error is DioException) {
-    final response = error.response;
-    if (response?.data is Map) {
-      final data = response!.data as Map<dynamic, dynamic>;
+    final data = error.response?.data;
+
+    if (data is String && data.isNotEmpty) return data;
+
+    if (data is Map) {
       final message = data['message'] ?? data['Message'] ?? data['error'] ?? data['Error'];
-      if (message != null && message.toString().isNotEmpty) {
-        return message.toString();
-      }
+      if (message != null && message.toString().isNotEmpty) return message.toString();
     }
-    if (response?.statusCode == 401) {
-      return 'Invalid username or password';
-    }
-    if (response?.statusCode == 400) {
-      return 'Invalid request. Please check your input.';
-    }
+
+    final status = error.response?.statusCode;
+    if (status == 401) return 'Session expired. Please sign in again.';
+    if (status == 403) return 'You don\'t have permission to do this.';
+    if (status == 404) return 'Not found.';
+    if (status != null && status >= 500) return 'Server error. Please try again.';
+
     if (error.type == DioExceptionType.connectionTimeout ||
         error.type == DioExceptionType.receiveTimeout ||
         error.type == DioExceptionType.sendTimeout) {
-      return 'Connection timeout. Please try again.';
+      return 'Request timed out. Check your connection.';
     }
     if (error.type == DioExceptionType.connectionError) {
-      return 'Could not connect. Check your internet connection.';
+      return 'No internet connection.';
     }
+
     return error.message ?? fallback;
   }
   final msg = error.toString();
-  if (msg.length > 100) {
-    return msg.substring(0, 100);
-  }
-  return msg.isNotEmpty ? msg : fallback;
+  return msg.isNotEmpty ? msg.substring(0, msg.length.clamp(0, 120)) : fallback;
 }

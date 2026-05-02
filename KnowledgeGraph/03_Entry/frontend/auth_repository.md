@@ -20,7 +20,7 @@ The single source of truth for authentication state on disk. Orchestrates API ca
 AuthRepository({required AuthApiClient apiClient, FlutterSecureStorage? secureStorage})
 ```
 
-Immediately calls `apiClient.setupRefreshInterceptor(onRefresh: _performRefresh, onRefreshFailed: _clearStoredTokens)`.
+Immediately calls `apiClient.setupRefreshInterceptor(onRefresh: _performRefresh, onRefreshFailed: _clearStoredTokens)` and `apiClient.setupErrorInterceptor(scaffoldMessengerKey)` (imported from `app.dart`) to activate global SnackBar error reporting.
 
 ### Public Methods
 
@@ -49,5 +49,6 @@ Immediately calls `apiClient.setupRefreshInterceptor(onRefresh: _performRefresh,
 ## Dependencies
 
 - [[auth_api_client]] — HTTP calls
-- [[../domain/models/auth_user]] — `AuthUser` value object
-- [[../../../core/constants/api_constants]] — storage key constants
+- [[auth_user]] — `AuthUser` value object
+- [[api_constants]] — storage key constants
+- [[app]] — imports `scaffoldMessengerKey` for the global error interceptor

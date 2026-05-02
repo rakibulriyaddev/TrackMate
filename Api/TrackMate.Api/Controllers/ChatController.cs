@@ -89,7 +89,7 @@ public class ChatController : ControllerBase
         await _databaseContext.SaveItemAsync(message);
         await _databaseContext.SaveItemAsync(conversation);
 
-        var senderUcId = $"userconversation/{senderId}/{conversationId}".ChecksumId();
+        var senderUcId = $"{senderId}/{conversationId}".ChecksumId();
         var senderUc = await _databaseContext.GetItemByIdAsync<UserConversation>(senderUcId);
         if (senderUc != null)
         {
@@ -128,7 +128,7 @@ public class ChatController : ControllerBase
         if (conversation == null)
             return NotFound("Conversation not found.");
 
-        var userConversationId = $"userconversation/{userId}/{conversationId}".ChecksumId();
+        var userConversationId = $"{userId}/{conversationId}".ChecksumId();
         var userConversation = await _databaseContext.GetItemByIdAsync<UserConversation>(userConversationId);
 
         if (userConversation == null)

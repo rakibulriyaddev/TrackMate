@@ -23,7 +23,7 @@ validate form fields
   → authStateProvider.notifier.login(username, password)
   → read state
     ├─ hasValue && value != null → context.go(AuthRoutes.home)
-    └─ hasError → getUserFriendlyErrorMessage() → SnackBar
+    └─ hasError → SnackBar shown automatically by global error interceptor
 ```
 
 ## UI Structure
@@ -45,5 +45,4 @@ Scaffold
 - [[../providers/auth_provider]] — `authStateProvider`
 - [[../widgets/auth_text_field]] — `AuthTextField`
 - [[../../../../core/utils/validators]] — `isValidUsername`, `isValidPassword`
-- [[../../../../core/utils/error_utils]] — `getUserFriendlyErrorMessage`
-- [[../../auth_routes]] — `AuthRoutes.home`, `AuthRoutes.register`
+- [[auth_routes]] — `AuthRoutes.home`, `AuthRoutes.register`

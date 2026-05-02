@@ -11,7 +11,7 @@ Message read/write API. All endpoints are under `/api/chat`.
 
 | Name | Purpose |
 |------|---------|
-| [[ChatController]] | `POST /send`, `GET /messages`, `POST /mark-read` endpoints |
+| [[ChatController]] | `GET /messages`, `POST /messages` (send), `PUT /read` (mark as read) |
 | [[MessageModel]] | MongoDB document: individual message with `order`, `type`, `textContent` |
 | [[MessageType]] | Enum: `Text`, `Image`, `Video`, `Audio`, `Document`, `Location` |
 | [[Conversation]] | MongoDB document: conversation root — holds `MessageCnt` counter |

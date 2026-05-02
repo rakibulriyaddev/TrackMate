@@ -10,24 +10,27 @@ dart_path: lib/app.dart
 
 The root `MaterialApp.router` widget. Wires together the GoRouter and the app theme. Acts as the single point where routing and theming are composed.
 
-## Key Classes
+## Key Classes / Functions
 
-- **`App`** (`ConsumerWidget`) — Watches `goRouterProvider` to get the configured `GoRouter` instance, then renders `MaterialApp.router` with `AppTheme.lightTheme` and the router.
+- **`scaffoldMessengerKey`** — module-level `GlobalKey<ScaffoldMessengerState>` passed into `MaterialApp.router` and referenced by the error interceptor to show global SnackBars without a `BuildContext`
+- **`App`** (`ConsumerWidget`) — Watches `goRouterProvider` to get the configured `GoRouter` instance, then renders `MaterialApp.router` with `AppTheme.lightTheme`, the router, and `scaffoldMessengerKey`
 
 ## Dependencies
 
-- [[core/router/app_router]] — provides `goRouterProvider`
-- [[core/theme/app_theme]] — provides `AppTheme.lightTheme`
+- [[app_router]] — provides `goRouterProvider`
+- [[app_theme]] — provides `AppTheme.lightTheme`
+- Used by [[auth_repository]] — imports `scaffoldMessengerKey` to wire the global error interceptor
 
 ## Data Flow
 
 ```
 goRouterProvider (Riverpod) → GoRouter instance
 AppTheme.lightTheme         → ThemeData
+scaffoldMessengerKey        → GlobalKey (SnackBar bridge)
      ↓
-MaterialApp.router(theme, routerConfig)
+MaterialApp.router(scaffoldMessengerKey, theme, routerConfig)
 ```
 
 ## Notes
 
-`App` is a `ConsumerWidget` (not `StatelessWidget`) only because it needs to `ref.watch(goRouterProvider)`. The router rebuilds automatically when `authStateProvider` changes (login/logout), handled inside `app_router.dart`.
+`App` is a `ConsumerWidget` (not `StatelessWidget`) only because it needs to `ref.watch(goRouterProvider)`. The router rebuilds automatically when `authStateProvider` changes (login/logout), handled inside `app_router.dart`. `scaffoldMessengerKey` is declared at module level (not inside the widget) so it can be imported by data-layer classes like `AuthRepository`.

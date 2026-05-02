@@ -18,14 +18,18 @@ String getUserFriendlyErrorMessage(Object error, {String fallback = 'Something w
 
 ### Resolution Priority
 
-1. **DioException with response body** — checks `data['message']`, `data['Message']`, `data['error']`, `data['Error']` (case-insensitive fallback for inconsistent backend casing).
-2. **HTTP status 401** → `"Invalid username or password"`
-3. **HTTP status 400** → `"Invalid request. Please check your input."`
-4. **Timeout** (`connectionTimeout / receiveTimeout / sendTimeout`) → `"Connection timeout. Please try again."`
-5. **Connection error** → `"Could not connect. Check your internet connection."`
-6. **Other Dio errors** → `error.message ?? fallback`
-7. **Non-Dio errors** — truncates `error.toString()` to 100 characters.
+1. **DioException — String response body** → returns the string directly
+2. **DioException — Map response body** → checks `data['message']`, `data['Message']`, `data['error']`, `data['Error']`
+3. **HTTP status 401** → `"Session expired. Please sign in again."`
+4. **HTTP status 403** → `"You don't have permission to do this."`
+5. **HTTP status 404** → `"Not found."`
+6. **HTTP status ≥ 500** → `"Server error. Please try again."`
+7. **Timeout** (`connectionTimeout / receiveTimeout / sendTimeout`) → `"Request timed out. Check your connection."`
+8. **Connection error** → `"No internet connection."`
+9. **Other Dio errors** → `error.message ?? fallback`
+10. **Non-Dio errors** — truncates `error.toString()` to 120 characters.
 
 ## Dependencies
 
-- Used by [[../../features/auth/presentation/screens/login_screen]] and [[../../features/auth/presentation/screens/register_screen]]
+- Used by [[auth_api_client]] — `setupErrorInterceptor` calls this to format SnackBar messages
+- Transitively affects all screens via the global error interceptor

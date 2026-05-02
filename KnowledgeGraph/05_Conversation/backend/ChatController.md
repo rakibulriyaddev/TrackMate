@@ -38,8 +38,8 @@ Body: `SendMessageRequest` (`Text`)
 
 ### `PUT {conversationId}/read`
 1. Loads `Conversation` (for its `MessageCnt`).
-2. Derives `UserConversation` ID: `$"userconversation/{userId}/{conversationId}".ChecksumId()`.
-3. Sets `userConversation.LastReadMessageOrder = conversation.MessageCnt`.
+2. Derives `UserConversation` ID: `$"{userId}/{conversationId}".ChecksumId()`.
+3. Sets `userConversation.LastReadMessageOrder = conversation.MessageCnt` and `LastReadAt = UtcNow`.
 4. Saves and returns `204 No Content`.
 
 ## Unread Count Formula

@@ -12,6 +12,7 @@ class ChatApiClient {
   Future<List<ChatMessage>> getMessages(String conversationId) async {
     final response = await _dio.get(
       ApiConstants.messagesPath(conversationId),
+      options: Options(extra: {'silent': true}),
     );
     final list = response.data as List<dynamic>? ?? [];
     return list
@@ -31,7 +32,10 @@ class ChatApiClient {
   }
 
   Future<void> markAsRead(String conversationId) async {
-    await _dio.put(ApiConstants.markAsReadPath(conversationId));
+    await _dio.put(
+      ApiConstants.markAsReadPath(conversationId),
+      options: Options(extra: {'silent': true}),
+    );
   }
 
   ChatMessage _parseMessage(Map<String, dynamic> d) {

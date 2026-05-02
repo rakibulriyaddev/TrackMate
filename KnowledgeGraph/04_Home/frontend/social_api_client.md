@@ -22,16 +22,16 @@ SocialApiClient(this._dio)
 
 | Method | HTTP | Endpoint | Returns | Description |
 |--------|------|----------|---------|-------------|
-| `getConversations()` | GET | `/api/social/conversations` | `List<Conversation>` | All conversations for the current user |
+| `getConversations()` | GET | `/api/social/conversations` | `List<Conversation>` | All conversations for the current user; `silent` |
 | `getGroups()` | GET | `/api/social/groups` | `List<Group>` | All groups the user belongs to |
 | `createGroup(name, memberUserIds?)` | POST | `/api/social/groups` | `Group` | Creates a group with optional initial members |
-| `getGroupMembers(groupId)` | GET | `/api/social/groups/{id}/members` | `List<GroupMember>` | Members of a specific group |
+| `getGroupMembers(groupId)` | GET | `/api/social/groups/{id}/members` | `List<GroupMember>` | Members of a specific group; `silent` |
 | `bulkAddMembers(groupId, userIds, role)` | POST | `/api/social/groups/{id}/members` | `Group` | Adds multiple members at once; `role` defaults to `GroupRole.member` |
 | `updateMemberRole(groupId, userId, role)` | PUT | `/api/social/groups/{id}/members/{userId}` | `GroupMember` | Changes a single member's role |
 | `removeMember(groupId, userId)` | DELETE | `/api/social/groups/{id}/members/{userId}` | `void` | Removes a member from the group |
 | `searchUsers(q)` | GET | `/api/social/users/search?q={q}` | `List<Friend>` | Prefix username search |
 | `updateLocation(latitude, longitude, accuracy)` | PUT | `/api/social/location` | `void` | Updates the current user's location in the server |
-| `getGroup(groupId)` | GET | `/api/social/groups/{id}` | `Group` | Fetches a single group with members and locations |
+| `getGroup(groupId)` | GET | `/api/social/groups/{id}` | `Group` | Fetches a single group with members and locations; `silent` |
 | `startDm(targetUserId)` | POST | `/api/social/dm` | `Conversation` | Opens (or returns existing) DM with a user |
 
 ### Private Helpers
