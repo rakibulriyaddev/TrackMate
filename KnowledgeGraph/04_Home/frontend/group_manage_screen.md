@@ -74,17 +74,19 @@ A `StatelessWidget` card receiving all state as props:
 | `onRemoveUser` | `ValueChanged<Friend>` | Removes a chip |
 
 Layout (top to bottom):
-1. Selected user `Chip` row (shown when `selectedUsers.isNotEmpty`)
-2. Search text field (`onChanged: onSearch`)
-3. Suggestion dropdown (shown when `searchResults.isNotEmpty` or `searchLoading`)
-4. Role dropdown + Add button row
+1. Card header (icon + title)
+2. Selected user `Chip` row (shown when `selectedUsers.isNotEmpty`)
+3. Search text field (`onChanged: onSearch`)
+4. Suggestion dropdown (shown when `searchResults.isNotEmpty`)
+5. Role selector — three animated toggle buttons (Member / Moderator / Admin)
+6. Add Members button (gradient when active, disabled when `_selectedUsers` is empty or adding)
 
 ## Other Widgets
 
 | Widget | Purpose |
 |--------|---------|
-| `_MemberTile` | Row: initials avatar, userId, role badge, role-change dropdown, remove button |
-| `_ConfirmRemoveDialog` | `AlertDialog` asking for remove confirmation |
+| `_MemberCard` | Card: colour-coded initials avatar, `member.name` (display name), role badge with icon, `PopupMenuButton` for role change and remove (shown when `canManage`) |
+| `_ConfirmRemoveDialog` | `Dialog` asking for remove confirmation with Cancel / Remove buttons |
 | `_ErrorView` | Error state with retry button |
 
 ## Dependencies

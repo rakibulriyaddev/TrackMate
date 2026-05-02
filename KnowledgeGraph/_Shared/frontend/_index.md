@@ -20,6 +20,9 @@ Flutter infrastructure: the root `App` widget, GoRouter, shared Dio instance cha
 | [[app_scaffold]] | Shared `Scaffold` wrapper with consistent `AppBar` styling |
 | [[loading_button]] | `ElevatedButton` that shows a `CircularProgressIndicator` while `isLoading` |
 | [[app_providers]] | Root-level Riverpod `ProviderScope` overrides (used in tests and `main()`) |
+| [[signal_r_service]] | Wraps `signalr_netcore` `HubConnection`; exposes `Stream<ChatMessage>` for real-time messages |
+| [[signal_r_provider]] | Riverpod providers that manage `SignalRService` lifecycle and auto-connect on auth state |
+| [[location_upload_service]] | Periodic 30-s background GPS upload service; started by `HomeScreen` on mount |
 
 ## Shared Dio Instance Chain
 ```
@@ -27,6 +30,17 @@ AuthApiClient.dio   ← one Dio instance with base URL + JWT interceptor
         ↓ shared
 SocialApiClient (04_Home)   uses same Dio → inherits headers + 401 auto-refresh
 ChatApiClient (05_Conversation)   uses same Dio → inherits headers + 401 auto-refresh
+```
+
+## Real-Time & Background Services
+```
+signal_r_provider
+    ↓ signalRServiceProvider    singleton HubConnection
+    ↓ signalRConnectionProvider watches authStateProvider → connect/disconnect
+
+location_upload_service
+    ↓ locationUploadServiceProvider   Timer.periodic(30s) → PUT /api/social/location
+    └─ started by HomeScreen.initState
 ```
 
 ## GoRouter Guard

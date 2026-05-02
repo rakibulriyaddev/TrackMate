@@ -21,6 +21,16 @@ The root screen of the app. Shows the user's conversation list with All/Unread t
 | `_searchController` | Filters conversation titles client-side |
 | `_searchQuery` | Current search string |
 | `_tabController` | 2-tab controller (All / Unread) |
+| `_signalRSub` | `StreamSubscription<dynamic>?` — listens to `SignalRService.onNewMessage`; on each message, invalidates `conversationListProvider` so the conversation list updates in real time |
+
+## initState Responsibilities
+
+On mount, `_HomeScreenState.initState` performs three one-time setup tasks:
+1. **Location upload** — `ref.read(locationUploadServiceProvider).start()` — begins the 30-second background GPS upload loop.
+2. **SignalR connect** — `ref.read(signalRConnectionProvider)` — triggers the `FutureProvider` that connects the hub with the current user's token.
+3. **Live conversation refresh** — subscribes to `signalRServiceProvider.onNewMessage` and calls `ref.invalidate(conversationListProvider)` on every incoming message so the conversation list's unread count and preview update without a manual refresh.
+
+`_signalRSub` is cancelled in `dispose()`.
 
 ## Key Methods
 
@@ -76,3 +86,5 @@ Scaffold
 - [[../../home_routes]] — `HomeRoutes`
 - [[../../../../features/auth/presentation/providers/auth_provider]] — `authStateProvider`
 - [[../../../../features/auth/auth_routes]] — `AuthRoutes`
+- [[../../../../core/providers/signal_r_provider]] — `signalRConnectionProvider`, `signalRServiceProvider`
+- [[../../../../core/services/location_upload_service]] — `locationUploadServiceProvider`

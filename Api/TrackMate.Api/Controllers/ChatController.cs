@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
+using TrackMate.Api.Hubs;
 using TrackMate.Application.Interfaces;
 using TrackMate.Domain.Context;
 using TrackMate.Domain.DTOs;
@@ -13,10 +15,12 @@ namespace TrackMate.Api.Controllers;
 public class ChatController : ControllerBase
 {
     private readonly IDatabaseContext _databaseContext;
+    private readonly IHubContext<ChatHub> _hubContext;
 
-    public ChatController(IDatabaseContext databaseContext)
+    public ChatController(IDatabaseContext databaseContext, IHubContext<ChatHub> hubContext)
     {
         _databaseContext = databaseContext;
+        _hubContext = hubContext;
     }
 
     /// <summary>
@@ -29,20 +33,24 @@ public class ChatController : ControllerBase
             return BadRequest("ConversationId is required.");
 
         var allMessages = await _databaseContext.GetItemsAsync<MessageModel>();
-        var messages = allMessages
+        var filtered = allMessages
             .Where(m => string.Equals(m.ConversationId, conversationId, StringComparison.OrdinalIgnoreCase))
             .Where(m => !m.IsDeleted)
             .OrderBy(m => m.Order)
-            .Select(m => new MessageDto
-            {
-                Id = m.Id,
-                ConversationId = m.ConversationId,
-                SenderId = m.SenderId,
-                Order = m.Order,
-                Text = m.TextContent,
-                SentAt = m.SentAt
-            })
             .ToList();
+
+        var nameMap = await GetNameMapAsync(filtered.Select(m => m.SenderId).Distinct());
+
+        var messages = filtered.Select(m => new MessageDto
+        {
+            Id = m.Id,
+            ConversationId = m.ConversationId,
+            SenderId = m.SenderId,
+            SenderName = nameMap.GetValueOrDefault(m.SenderId, m.SenderId),
+            Order = m.Order,
+            Text = m.TextContent,
+            SentAt = m.SentAt
+        }).ToList();
 
         return Ok(messages);
     }
@@ -97,15 +105,21 @@ public class ChatController : ControllerBase
             await _databaseContext.SaveItemAsync(senderUc);
         }
 
-        return Ok(new MessageDto
+        var nameMap = await GetNameMapAsync(new[] { senderId });
+        var dto = new MessageDto
         {
             Id = message.Id,
             ConversationId = message.ConversationId,
             SenderId = message.SenderId,
+            SenderName = nameMap.GetValueOrDefault(senderId, senderId),
             Order = message.Order,
             Text = message.TextContent,
             SentAt = message.SentAt
-        });
+        };
+
+        await _hubContext.Clients.Group(conversationId).SendAsync("NewMessage", dto);
+
+        return Ok(dto);
     }
 
     /// <summary>
@@ -140,5 +154,19 @@ public class ChatController : ControllerBase
         await _databaseContext.SaveItemAsync(userConversation);
 
         return NoContent();
+    }
+
+    private async Task<Dictionary<string, string>> GetNameMapAsync(IEnumerable<string> userIds)
+    {
+        var ids = userIds.ToHashSet();
+        var accounts = await _databaseContext.GetItemsAsync<AccountModel>();
+        var auths = await _databaseContext.GetItemsAsync<AuthModel>();
+
+        return ids.ToDictionary(
+            id => id,
+            id => accounts.FirstOrDefault(a => a.Id == id)?.FullName?.Trim() is { Length: > 0 } fn
+                  ? fn
+                  : auths.FirstOrDefault(a => a.UserId == id && a.Type == AuthType.UsernamePassword)?.Identifier
+                    ?? id);
     }
 }

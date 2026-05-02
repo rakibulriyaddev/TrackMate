@@ -22,7 +22,8 @@ public class SocialController : ControllerBase
     // ─── Helpers ──────────────────────────────────────────────────────────────
 
     private static GroupDto ToGroupDto(GroupModel g,
-        Dictionary<string, UserLocation>? locationMap = null) => new()
+        Dictionary<string, UserLocation>? locationMap = null,
+        Dictionary<string, string>? nameMap = null) => new()
     {
         Id = g.Id,
         Name = g.GroupName ?? string.Empty,
@@ -31,6 +32,7 @@ public class SocialController : ControllerBase
             var groupMemberDto = new GroupMemberDto
             {
                 UserId = m.UserId,
+                Name = nameMap?.GetValueOrDefault(m.UserId),
                 Role = m.Role
             };
             if (locationMap is null)
@@ -59,6 +61,20 @@ public class SocialController : ControllerBase
         return allLocations
             .Where(l => userIds.Contains(l.Id))
             .ToDictionary(l => l.Id);
+    }
+
+    private async Task<Dictionary<string, string>> GetNameMapAsync(IEnumerable<string> userIds)
+    {
+        var ids = userIds.ToHashSet();
+        var accounts = await _databaseContext.GetItemsAsync<AccountModel>();
+        var auths = await _databaseContext.GetItemsAsync<AuthModel>();
+
+        return ids.ToDictionary(
+            id => id,
+            id => accounts.FirstOrDefault(a => a.Id == id)?.FullName?.Trim() is { Length: > 0 } fn
+                  ? fn
+                  : auths.FirstOrDefault(a => a.UserId == id && a.Type == AuthType.UsernamePassword)?.Identifier
+                    ?? id);
     }
 
     // ─── User search ──────────────────────────────────────────────────────────
@@ -285,8 +301,9 @@ public class SocialController : ControllerBase
 
         var memberIds = myGroups.SelectMany(g => g.Members.Select(m => m.UserId)).Distinct();
         var locationMap = await GetLocationMapAsync(memberIds);
+        var nameMap = await GetNameMapAsync(memberIds);
 
-        return Ok(myGroups.Select(g => ToGroupDto(g, locationMap)).ToList());
+        return Ok(myGroups.Select(g => ToGroupDto(g, locationMap, nameMap)).ToList());
     }
 
     /// <summary>Returns a single group by ID, including member locations.</summary>
@@ -299,8 +316,9 @@ public class SocialController : ControllerBase
 
         var memberIds = group.Members.Select(m => m.UserId);
         var locationMap = await GetLocationMapAsync(memberIds);
+        var nameMap = await GetNameMapAsync(memberIds);
 
-        return Ok(ToGroupDto(group, locationMap));
+        return Ok(ToGroupDto(group, locationMap, nameMap));
     }
 
     /// <summary>Creates a new group. Caller is automatically assigned the Admin role.</summary>
@@ -371,7 +389,8 @@ public class SocialController : ControllerBase
             TextContent = createdMsg
         });
 
-        return Ok(ToGroupDto(group));
+        var createNameMap = await GetNameMapAsync(group.Members.Select(m => m.UserId));
+        return Ok(ToGroupDto(group, nameMap: createNameMap));
     }
 
     // ─── Member management ────────────────────────────────────────────────────
@@ -383,9 +402,11 @@ public class SocialController : ControllerBase
         var group = await _databaseContext.GetItemByIdAsync<GroupModel>(id);
         if (group is null) return NotFound($"Group '{id}' not found.");
 
+        var memberNameMap = await GetNameMapAsync(group.Members.Select(m => m.UserId));
         return Ok(group.Members.Select(m => new GroupMemberDto
         {
             UserId = m.UserId,
+            Name = memberNameMap.GetValueOrDefault(m.UserId),
             Role = m.Role
         }).ToList());
     }
@@ -462,7 +483,8 @@ public class SocialController : ControllerBase
             }
         }
 
-        return Ok(ToGroupDto(group));
+        var bulkNameMap = await GetNameMapAsync(group.Members.Select(m => m.UserId));
+        return Ok(ToGroupDto(group, nameMap: bulkNameMap));
     }
 
     /// <summary>Updates the role of a single member.</summary>
@@ -481,7 +503,13 @@ public class SocialController : ControllerBase
         member.Role = request.Role;
         await _databaseContext.SaveItemAsync(group);
 
-        return Ok(new GroupMemberDto { UserId = member.UserId, Role = member.Role });
+        var roleNameMap = await GetNameMapAsync(new[] { member.UserId });
+        return Ok(new GroupMemberDto
+        {
+            UserId = member.UserId,
+            Name = roleNameMap.GetValueOrDefault(member.UserId),
+            Role = member.Role
+        });
     }
 
     /// <summary>Removes a member from a group.</summary>

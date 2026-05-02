@@ -8,7 +8,7 @@ cs_path: TrackMate.Api/Controllers/ChatController.cs
 
 ## Purpose
 
-Manages chat messages within a conversation. Uses `IDatabaseContext` directly (no service layer). Caller identity comes from `TellMe.UserId` (populated by `RequestContextMiddleware`).
+Manages chat messages within a conversation. Uses `IDatabaseContext` directly (no service layer) and `IHubContext<ChatHub>` to push real-time notifications via SignalR. Caller identity comes from `TellMe.UserId` (populated by `RequestContextMiddleware`).
 
 ## Route
 
@@ -34,7 +34,8 @@ Body: `SendMessageRequest` (`Text`)
 5. Creates `MessageModel` with `Order = MessageCnt`.
 6. Saves both `message` and `conversation` (upsert).
 7. Looks up the sender's `UserConversation` and sets `LastReadMessageOrder = conversation.MessageCnt` — ensures the sender's own unread count stays 0.
-8. Returns the new `MessageDto`.
+8. Broadcasts the `MessageDto` to all SignalR clients in the conversation group: `_hubContext.Clients.Group(conversationId).SendAsync("NewMessage", dto)`.
+9. Returns the new `MessageDto`.
 
 ### `PUT {conversationId}/read`
 1. Loads `Conversation` (for its `MessageCnt`).
@@ -56,6 +57,7 @@ UnreadCount = Conversation.MessageCnt - UserConversation.LastReadMessageOrder
 ## Dependencies
 
 - [[../../TrackMate.Application/Interfaces/IDatabaseContext]]
+- [[ChatHub]] — `IHubContext<ChatHub>` for real-time broadcast
 - [[../../TrackMate.Domain/Context/TellMe]]
 - [[../../TrackMate.Domain/Models/MessageModel]] — `MessageModel`, `Conversation`, `UserConversation`, `MessageType`
 - [[../../TrackMate.Domain/DTOs/MessageDto]], [[../../TrackMate.Domain/DTOs/SendMessageRequest]]

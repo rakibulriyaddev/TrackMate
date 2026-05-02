@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'dart:async';
+
+import '../../../../core/providers/signal_r_provider.dart';
+import '../../../../core/services/location_upload_service.dart';
 import '../../../../features/auth/auth_routes.dart';
 import '../../../../features/auth/presentation/providers/auth_provider.dart';
 import '../../data/social_data_provider.dart';
@@ -39,15 +43,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   final _searchController = TextEditingController();
   String _searchQuery = '';
   late final TabController _tabController;
+  StreamSubscription<dynamic>? _signalRSub;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+    // Start global location upload (30-sec, runs regardless of active screen).
+    ref.read(locationUploadServiceProvider).start();
+    // Connect SignalR hub and listen for incoming messages.
+    ref.read(signalRConnectionProvider);
+    _signalRSub = ref
+        .read(signalRServiceProvider)
+        .onNewMessage
+        .listen((_) => ref.invalidate(conversationListProvider));
   }
 
   @override
   void dispose() {
+    _signalRSub?.cancel();
     _searchController.dispose();
     _tabController.dispose();
     super.dispose();

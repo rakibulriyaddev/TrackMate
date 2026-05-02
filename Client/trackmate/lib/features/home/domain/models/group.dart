@@ -56,11 +56,13 @@ enum GroupRole { member, moderator, admin }
 class GroupMember {
   const GroupMember({
     required this.userId,
+    required this.name,
     required this.role,
     this.location,
   });
 
   final String userId;
+  final String name;
   final GroupRole role;
 
   /// Last known location — null if the member hasn't shared their location yet.
@@ -71,6 +73,7 @@ class GroupMember {
   GroupMember copyWithLocation(MemberLocation? newLocation) {
     return GroupMember(
       userId: userId,
+      name: name,
       role: role,
       location: newLocation,
     );
@@ -90,8 +93,10 @@ class GroupMember {
   }
 
   factory GroupMember.fromJson(Map<String, dynamic> json) {
+    final userId = json['userId'] as String? ?? '';
     return GroupMember(
-      userId: json['userId'] as String? ?? '',
+      userId: userId,
+      name: json['name'] as String? ?? userId,
       role: roleFromString(json['role']?.toString()),
       location: json['location'] != null
           ? MemberLocation.fromJson(json['location'] as Map<String, dynamic>)
@@ -101,6 +106,7 @@ class GroupMember {
 
   Map<String, dynamic> toJson() => {
         'userId': userId,
+        'name': name,
         'role': role.name,
         if (location != null) 'location': location!.toJson(),
       };
@@ -117,11 +123,11 @@ class GroupMember {
   }
 
   String get initials {
-    final parts = userId.trim().split(RegExp(r'[_\-\s]+'));
+    final parts = name.trim().split(RegExp(r'[\s_\-]+'));
     if (parts.length >= 2) {
       return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
     }
-    return userId.isNotEmpty ? userId[0].toUpperCase() : '?';
+    return name.isNotEmpty ? name[0].toUpperCase() : '?';
   }
 }
 

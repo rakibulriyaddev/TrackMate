@@ -12,6 +12,7 @@ A single group member as returned in group responses.
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `UserId` | `string` | Member's user ID / username |
+| `UserId` | `string` (required) | Member's user ID |
+| `Name` | `string?` | Resolved display name — `AccountModel.FullName` if set, otherwise `AuthModel.Identifier` (username). Populated by `SocialController.GetNameMapAsync`. |
 | `Role` | `GroupMemberRole` | `Member` / `Moderator` / `Admin` |
 | `Location` | `LocationDto?` | Last known location; null if not shared |

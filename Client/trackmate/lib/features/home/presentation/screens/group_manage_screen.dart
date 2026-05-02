@@ -205,7 +205,7 @@ class _GroupManageScreenState extends ConsumerState<GroupManageScreen> {
         ref.read(authStateProvider).valueOrNull?.userId ?? '';
     final self = members.firstWhere(
       (m) => m.userId == currentUserId,
-      orElse: () => const GroupMember(userId: '', role: GroupRole.member),
+      orElse: () => const GroupMember(userId: '', name: '', role: GroupRole.member),
     );
     return self.role == GroupRole.admin || self.role == GroupRole.moderator;
   }

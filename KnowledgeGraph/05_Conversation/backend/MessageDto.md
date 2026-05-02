@@ -12,9 +12,10 @@ Single message as returned by `GET /api/chat/{conversationId}/messages` and `POS
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `Id` | `string` | `ChecksumId("{conversationId}/{order}")` |
-| `ConversationId` | `string` | Parent conversation |
-| `SenderId` | `string` | Author's user ID |
+| `Id` | `string` (required) | `ChecksumId("{conversationId}/{order}")` |
+| `ConversationId` | `string` (required) | Parent conversation |
+| `SenderId` | `string` (required) | Author's user ID (or `"system"` for automated messages) |
+| `SenderName` | `string` (required) | Resolved display name — `AccountModel.FullName` if set, otherwise `AuthModel.Identifier`. Falls back to `senderId` if lookup fails. |
 | `Order` | `int` | Sequential position (1-based counter) |
 | `Text` | `string?` | Message text (null for non-text types) |
 | `SentAt` | `DateTime` | UTC send timestamp |

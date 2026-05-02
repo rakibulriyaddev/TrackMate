@@ -42,7 +42,8 @@ Integer indices (0, 1, 2) match the API's `role` field. `GroupMember.roleFromStr
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `userId` | `String` | The member's username / user ID |
+| `userId` | `String` | The member's user ID |
+| `name` | `String` | Resolved display name from the server (`AccountModel.FullName` or username). Falls back to `userId` when absent. Used in marker initials, bottom sheet labels, and manage screen tiles. |
 | `role` | `GroupRole` | Their role in the group |
 | `location` | `MemberLocation?` | Last known location; null if never shared |
 
@@ -52,7 +53,7 @@ Integer indices (0, 1, 2) match the API's `role` field. `GroupMember.roleFromStr
 |----------|---------|-------------|
 | `hasLocation` | `bool` | `location != null` |
 | `roleLabel` | `String` | "Admin" / "Moderator" / "Member" |
-| `initials` | `String` | 1-2 uppercase chars from `userId`. Splits on `_`, `-`, or spaces; takes first char of first two segments. |
+| `initials` | `String` | 1-2 uppercase chars derived from `name`. Splits on whitespace, `_`, or `-`; takes first char of first two segments. |
 
 **`copyWithLocation(MemberLocation?)`** — returns a new `GroupMember` with a replaced location.
 

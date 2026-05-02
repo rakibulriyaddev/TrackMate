@@ -5,13 +5,20 @@ type: index
 
 # 06_Map
 
-Live location sharing inside a conversation. The Map tab polls group member positions every 10 s and pushes the current user's GPS coordinates every 15 s. Rendered as the second tab inside [[05_Conversation/_index|ConversationScreen]].
+Live location sharing inside a group conversation. The Map tab polls member positions every 30 s. Location uploading is handled globally by `LocationUploadService` (started in `HomeScreen`) — `MapTab` no longer owns an upload timer. Rendered as the second tab inside [[05_Conversation/_index|ConversationScreen]].
 
 ## Backend
 [[06_Map/backend/_index|backend/]] — `UserLocation` document, `LocationDto`, location upsert endpoint on `SocialController`.
 
 ## Frontend
-[[06_Map/frontend/_index|frontend/]] — `MapTab` widget with dual polling loops.
+[[06_Map/frontend/_index|frontend/]] — `MapTab` widget (30 s poll loop for member locations).
+
+## Architectural Change (previous → current)
+| Concern | Before | After |
+|---------|--------|-------|
+| Location upload | `_locationTimer` inside `MapTab` (15 s, toggle-gated) | `LocationUploadService` singleton in `HomeScreen` (30 s, always-on while logged in) |
+| Location poll | `_pollTimer` in `MapTab` every 10 s | `_pollTimer` in `MapTab` every 30 s |
+| Sharing toggle | User-facing "Share Location" button in `MapTab` | Removed — upload runs automatically |
 
 ## Cross-links
 - Hosted inside: [[05_Conversation/_index|05_Conversation]] (tab 2 of `ConversationScreen`)

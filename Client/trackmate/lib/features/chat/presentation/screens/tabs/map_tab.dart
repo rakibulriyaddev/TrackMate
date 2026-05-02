@@ -69,11 +69,7 @@ class _MapTabState extends ConsumerState<MapTab>
   // ── Live group data (refreshed by polling) ────
   late Group _liveGroup;
 
-  // ── Location sharing ──────────────────────────
-  bool _sharingLocation = false;
-  Timer? _locationTimer;
-
-  // ── Location polling (10 s) ───────────────────
+  // ── Location polling (30 s) ───────────────────
   Timer? _pollTimer;
 
   late AnimationController _pulseController;
@@ -92,10 +88,10 @@ class _MapTabState extends ConsumerState<MapTab>
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
 
-    // Start polling member locations every 10 s (groups only).
+    // Poll member locations every 30 s (groups only).
     if (widget.groupId.isNotEmpty) {
       _pollTimer = Timer.periodic(
-        const Duration(seconds: 10),
+        const Duration(seconds: 30),
         (_) => _pollLocations(),
       );
     }
@@ -113,61 +109,8 @@ class _MapTabState extends ConsumerState<MapTab>
   @override
   void dispose() {
     _pulseController.dispose();
-    _stopSharing();
     _pollTimer?.cancel();
     super.dispose();
-  }
-
-  // ── Location sharing ──────────────────────────
-
-  Future<void> _toggleSharing() async {
-    if (_sharingLocation) {
-      _stopSharing();
-    } else {
-      await _startSharing();
-    }
-  }
-
-  Future<void> _startSharing() async {
-    final permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied ||
-        permission == LocationPermission.deniedForever) {
-      if (mounted) {
-        _showToast('Location permission required');
-      }
-      return;
-    }
-
-    setState(() => _sharingLocation = true);
-    await _uploadLocation(); // upload immediately
-    _locationTimer = Timer.periodic(
-      const Duration(seconds: 15),
-      (_) => _uploadLocation(),
-    );
-  }
-
-  void _stopSharing() {
-    _locationTimer?.cancel();
-    _locationTimer = null;
-    if (mounted) setState(() => _sharingLocation = false);
-  }
-
-  Future<void> _uploadLocation() async {
-    try {
-      final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-        ),
-      );
-      final client = ref.read(socialApiClientProvider);
-      await client.updateLocation(
-        latitude: pos.latitude,
-        longitude: pos.longitude,
-        accuracy: pos.accuracy,
-      );
-    } catch (_) {
-      // Silently ignore — next tick will retry.
-    }
   }
 
   // ── Location polling ──────────────────────────
@@ -296,15 +239,6 @@ void _openGoogleMaps(GroupMember member) {
           ),
         ),
 
-        // ── Top-right: share location toggle ────
-        Positioned(
-          top: 16,
-          right: 16,
-          child: _ShareLocationButton(
-            isSharing: _sharingLocation,
-            onTap: _toggleSharing,
-          ),
-        ),
 
 
 
@@ -529,60 +463,6 @@ class _UserMarker extends StatelessWidget {
 // ─────────────────────────────────────────────
 //  Share Location Button
 // ─────────────────────────────────────────────
-class _ShareLocationButton extends StatelessWidget {
-  const _ShareLocationButton({
-    required this.isSharing,
-    required this.onTap,
-  });
-
-  final bool isSharing;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: isSharing ? _C.mePinBg : _C.surface,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: isSharing ? _C.mePinBg : _C.border,
-            width: 1,
-          ),
-          boxShadow: const [
-            BoxShadow(color: _C.shadowMd, blurRadius: 8, offset: Offset(0, 2)),
-          ],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              isSharing
-                  ? Icons.location_on_rounded
-                  : Icons.location_off_rounded,
-              size: 14,
-              color: isSharing ? Colors.white : _C.iconDefault,
-            ),
-            const SizedBox(width: 6),
-            Text(
-              isSharing ? 'Sharing' : 'Share',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: isSharing ? Colors.white : _C.textPrimary,
-                letterSpacing: 0.1,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 // ─────────────────────────────────────────────
 //  Member Count Chip
 // ─────────────────────────────────────────────
@@ -803,7 +683,7 @@ class _SelectedMemberRow extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  member.userId,
+                  member.name,
                   style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
@@ -957,7 +837,7 @@ class _AvatarChip extends StatelessWidget {
               ),
               const SizedBox(height: 5),
               Text(
-                isMe ? 'You' : member.userId,
+                isMe ? 'You' : member.name,
                 style: TextStyle(
                   fontSize: 10,
                   fontWeight:

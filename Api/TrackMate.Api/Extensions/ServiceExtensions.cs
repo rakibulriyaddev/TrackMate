@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using System.Threading.RateLimiting;
+using TrackMate.Api.Hubs;
 using TrackMate.Api.Middleware;
 using TrackMate.Application.Interfaces;
 using TrackMate.Infrastructure.MongoDB;
@@ -15,6 +16,7 @@ namespace TrackMate.Api.Extensions
         public static void AddApplicationServices(this WebApplicationBuilder builder)
         {
             builder.Services.AddControllers();
+            builder.Services.AddSignalR();
             builder.Services.AddCors(options =>
             {
                 options.AddDefaultPolicy(policy =>
@@ -63,6 +65,22 @@ namespace TrackMate.Api.Extensions
                         // No clock skew tolerance (strict expiry)
                         ClockSkew = TimeSpan.Zero
                     };
+
+                    // WebSocket handshakes cannot carry custom headers — SignalR passes
+                    // the token as ?access_token= on the hub URL instead.
+                    options.Events = new JwtBearerEvents
+                    {
+                        OnMessageReceived = context =>
+                        {
+                            var token = context.Request.Query["access_token"];
+                            if (!string.IsNullOrEmpty(token) &&
+                                context.HttpContext.Request.Path.StartsWithSegments("/hubs"))
+                            {
+                                context.Token = token;
+                            }
+                            return Task.CompletedTask;
+                        }
+                    };
                 });
 
         }
@@ -106,6 +124,7 @@ namespace TrackMate.Api.Extensions
             app.UseMiddleware<RequestContextMiddleware>();   // 2nd - populate TellMe.*
             app.UseAuthorization();                          // 3rd - what are you allowed to do?
             app.MapControllers();
+            app.MapHub<ChatHub>("/hubs/chat");
         }
     }
 }

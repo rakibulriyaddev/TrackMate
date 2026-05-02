@@ -9,9 +9,20 @@ final chatApiClientProvider = Provider<ChatApiClient>((ref) {
   return ChatApiClient(dio);
 });
 
-/// Messages for a conversation. Invalidated after sending a new message.
-final messagesProvider = FutureProvider.autoDispose
-    .family<List<ChatMessage>, String>((ref, conversationId) async {
-  final client = ref.read(chatApiClientProvider);
-  return client.getMessages(conversationId);
-});
+class MessagesNotifier
+    extends AutoDisposeFamilyAsyncNotifier<List<ChatMessage>, String> {
+  @override
+  Future<List<ChatMessage>> build(String arg) async {
+    final client = ref.read(chatApiClientProvider);
+    return client.getMessages(arg);
+  }
+
+  void append(ChatMessage message) {
+    final current = state.valueOrNull ?? [];
+    if (current.any((m) => m.id == message.id)) return;
+    state = AsyncData([...current, message]);
+  }
+}
+
+final messagesProvider = AsyncNotifierProvider.autoDispose
+    .family<MessagesNotifier, List<ChatMessage>, String>(MessagesNotifier.new);

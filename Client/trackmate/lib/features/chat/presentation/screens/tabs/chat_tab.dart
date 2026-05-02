@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:trackmate/core/providers/signal_r_provider.dart';
 import 'package:trackmate/features/auth/presentation/providers/auth_provider.dart';
 import 'package:trackmate/features/chat/data/chat_messages_provider.dart';
 import 'package:trackmate/features/chat/domain/chat_message.dart';
@@ -122,24 +123,29 @@ class _ChatTabState extends ConsumerState<ChatTab> {
   final Map<int, GlobalKey> _messageKeys = {};
   bool _sending = false;
   bool _didInitialScroll = false;
-  Timer? _pollTimer;
+  StreamSubscription<ChatMessage>? _signalRSub;
 
   @override
   void initState() {
     super.initState();
-    // Poll for new messages every 5 seconds.
-    _pollTimer = Timer.periodic(
-      const Duration(seconds: 5),
-      (_) => ref.invalidate(messagesProvider(widget.conversationId)),
-    );
+    // Subscribe to real-time messages for this conversation via SignalR.
+    _signalRSub = ref
+        .read(signalRServiceProvider)
+        .onNewMessage
+        .where((m) => m.conversationId == widget.conversationId)
+        .listen((m) {
+          ref
+              .read(messagesProvider(widget.conversationId).notifier)
+              .append(m);
+        });
   }
 
   @override
   void dispose() {
+    _signalRSub?.cancel();
     _messageKeys.clear();
     _messageController.dispose();
     _scrollController.dispose();
-    _pollTimer?.cancel();
     super.dispose();
   }
 
@@ -300,6 +306,7 @@ class _ChatTabState extends ConsumerState<ChatTab> {
                             _MessageRow(
                               text: m.text ?? '',
                               senderId: m.senderId,
+                              senderName: m.senderName,
                               isMe: isMe,
                               showAvatar: isLastInRun,
                               showSenderLabel: !isMe && isFirstInRun,
@@ -538,6 +545,7 @@ class _MessageRow extends StatelessWidget {
   const _MessageRow({
     required this.text,
     required this.senderId,
+    required this.senderName,
     required this.isMe,
     required this.showAvatar,
     required this.showSenderLabel,
@@ -549,6 +557,7 @@ class _MessageRow extends StatelessWidget {
 
   final String text;
   final String senderId;
+  final String senderName;
   final bool isMe;
   final bool showAvatar;
   final bool showSenderLabel;
@@ -596,7 +605,7 @@ class _MessageRow extends StatelessWidget {
           if (showSenderLabel)
             Padding(
               padding: const EdgeInsets.only(left: 40, bottom: 3),
-              child: Text(senderId, style: _T.senderLabel),
+              child: Text(senderName, style: _T.senderLabel),
             ),
           Row(
             mainAxisAlignment: MainAxisAlignment.start,

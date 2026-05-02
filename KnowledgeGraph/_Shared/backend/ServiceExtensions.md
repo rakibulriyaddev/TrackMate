@@ -14,6 +14,7 @@ All DI registration and middleware pipeline configuration in one place, split in
 
 ### `AddApplicationServices(WebApplicationBuilder)`
 - Registers `AddControllers()`.
+- Registers `AddSignalR()` — enables the `ChatHub` WebSocket endpoint.
 - Configures CORS: `AllowAnyOrigin`, `AllowAnyMethod`, `AllowAnyHeader` (open policy for development).
 - Registers as **Singleton**:
   - `MongoClientFactory` — connection pool
@@ -25,6 +26,7 @@ All DI registration and middleware pipeline configuration in one place, split in
 Reads `Jwt:Secret`, `Jwt:Issuer`, `Jwt:Audience` from `IConfiguration` and configures JWT Bearer with:
 - Validates: Issuer, Audience, Lifetime, IssuerSigningKey
 - `ClockSkew = TimeSpan.Zero` — no grace period on expiry
+- **`OnMessageReceived` event** — WebSocket handshakes cannot carry custom headers, so SignalR passes the token as `?access_token=` on the hub URL. This handler reads that query parameter when the request path starts with `/hubs` and injects it as the bearer token.
 
 ### `AddAuthorization(WebApplicationBuilder)`
 Adds an `"AdminOnly"` policy (`RequireRole("Admin")`). Not currently applied to any endpoint.
@@ -40,10 +42,12 @@ Registers middleware in this order:
 4. `UseMiddleware<RequestContextMiddleware>()` — populate `TellMe.*`
 5. `UseAuthorization()` — policy enforcement
 6. `MapControllers()` — route to endpoints
+7. `MapHub<ChatHub>("/hubs/chat")` — mounts the SignalR chat hub
 
 ## Dependencies
 
 - [[../Middleware/RequestContextMiddleware]]
+- [[../../TrackMate.Api/Hubs/ChatHub]]
 - [[../../TrackMate.Application/Interfaces/IAuthService]]
 - [[../../TrackMate.Application/Interfaces/IDatabaseContext]]
 - [[../../TrackMate.Application/Interfaces/ITokenService]]

@@ -8,24 +8,37 @@ dart_path: lib/features/chat/presentation/screens/tabs/chat_tab.dart
 
 ## Purpose
 
-The chat panel inside `ConversationScreen`. Renders a scrollable message list, an input bar, and handles polling, sending, and the initial scroll-to-first-unread behaviour.
+The chat panel inside `ConversationScreen`. Renders a scrollable message list, an input bar, and handles real-time message delivery via SignalR, sending, and the initial scroll-to-first-unread behaviour.
 
 ## Key Classes / Functions
 
 - **`ChatTab`** (`ConsumerStatefulWidget`) — Accepts `conversationId`, `title`, `senderAvatars`, `initialUnreadCount`, and `lastReadMessageOrder`
-- **`_ChatTabState`** — Owns scroll controller, message keys map, send state, poll timer, and initial-scroll flag
+- **`_ChatTabState`** — Owns scroll controller, message keys map, send state, SignalR subscription, and initial-scroll flag
 - **`_InputBar`** — Stateful send bar; animates opacity based on whether text is present; shows a spinner while `_sending`
 - **`_MessageRow`** — Renders a single message bubble (mine vs theirs), avatar, and optional sender label
 - **`_Bubble`** — Chat bubble with context-aware corner rounding (flat corner on last message in a run)
 - **`_TimestampDivider`** — Date separator ("Today", "Yesterday", or `dd/mm/yyyy`)
-- **`_SystemMessageRow`** — Centered italic text for system events
+- **`_SystemMessageRow`** — Centered italic text for system events (group creation, member addition)
 - **`_Avatar`** — 28 px circle; shows a `photoUrl` network image or first-initial fallback
+
+## State (`_ChatTabState`)
+
+| Field | Purpose |
+|-------|---------|
+| `_messageController` | Text input controller |
+| `_scrollController` | ListView scroll controller |
+| `_messageKeys` | `Map<int, GlobalKey>` — keyed by `message.order`; used for `Scrollable.ensureVisible` on first unread |
+| `_sending` | Disables send button during API call |
+| `_didInitialScroll` | Guards the one-time initial scroll logic |
+| `_signalRSub` | `StreamSubscription<ChatMessage>?` — listens to `SignalRService.onNewMessage` filtered by `conversationId` |
 
 ## Data Flow / Sequence
 
 ```
 initState
-  └─ Timer.periodic(5s) → ref.invalidate(messagesProvider(conversationId))
+  └─ signalRService.onNewMessage
+       .where(m.conversationId == conversationId)
+       .listen(m → messagesProvider(id).notifier.append(m))
 
 build
   └─ ref.watch(messagesProvider(conversationId))
@@ -33,7 +46,7 @@ build
        ├─ error   → _ErrorState (retry invalidates provider)
        └─ data    → ListView.builder
             └─ first build (initialUnreadCount > 0)?
-                 Step A: jumpTo approxOffset  (force items to build)
+                 Step A: jumpTo approxOffset  (force target item to render)
                  Step B: Scrollable.ensureVisible(firstUnread, alignment: 0.0)
                          → _markAsRead()
                (no unread) → _scrollToBottom(animated: false) → _markAsRead()
@@ -50,12 +63,15 @@ _markAsRead
 
 ## Dependencies
 
-- [[chat_messages_provider]] — `messagesProvider(conversationId)`
-- [[chat_api_client]] — `chatApiClientProvider`; `sendMessage`, `markAsRead`
+- [[chat_messages_provider]] — `messagesProvider(conversationId)`, `chatApiClientProvider`
+- [[chat_api_client]] — `sendMessage`, `markAsRead`
 - [[chat_message]] — `ChatMessage` value object
+- [[../../../../core/providers/signal_r_provider]] — `signalRServiceProvider`
 - [[social_data_provider]] — `conversationListProvider` (invalidated on send/read)
 - [[auth_provider]] — `authStateProvider` for current user ID
 
 ## Notes
 
-Initial scroll uses two nested `addPostFrameCallback` calls because the first jump forces the target item to render; only then can `Scrollable.ensureVisible` locate its `GlobalKey`. Message keys are stored in `Map<int, GlobalKey>` keyed by `message.order` (not index) so they survive list reorders. The `silent: true` extra on `getMessages` and `markAsRead` suppresses the global SnackBar for background polling errors.
+- Real-time delivery replaced the previous 5-second polling timer. `_signalRSub` is cancelled in `dispose()` to prevent memory leaks.
+- Initial scroll uses two nested `addPostFrameCallback` calls: the first jump forces the target item to render; only then can `Scrollable.ensureVisible` locate its `GlobalKey`. Message keys are stored by `message.order` (not index) so they survive list reorders.
+- The `silent: true` extra on `getMessages` and `markAsRead` suppresses the global SnackBar for background errors.
