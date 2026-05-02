@@ -510,6 +510,8 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen>
             ChatTab(
               conversationId: widget.conversationId,
               title: title,
+              initialUnreadCount: widget.item?.unreadCount ?? 0,
+              lastReadMessageOrder: widget.item?.lastReadMessageOrder ?? 0,
             ),
             MapTab(
               conversationId: widget.conversationId,

@@ -19,7 +19,7 @@ Root scaffold for an open conversation. Holds a two-tab layout (Chat + Map) and 
 | Param | Type | Description |
 |-------|------|-------------|
 | `conversationId` | `String` | The conversation's MongoDB ID |
-| `item` | `Conversation?` | Pre-loaded metadata (title, isGroup, groupId). May be null if navigated directly. |
+| `item` | `Conversation?` | Pre-loaded metadata (title, isGroup, groupId, unreadCount, lastReadMessageOrder). May be null if navigated directly. |
 
 **State (`_ConversationScreenState`):**
 - Uses `SingleTickerProviderStateMixin` to own a `TabController` (2 tabs).
@@ -52,11 +52,11 @@ Root scaffold for an open conversation. Holds a two-tab layout (Chat + Map) and 
 
 ```
 TabBarView
-  [0] ChatTab(conversationId, title)
+  [0] ChatTab(conversationId, title, initialUnreadCount, lastReadMessageOrder)
   [1] MapTab(conversationId, group, groupId)
 ```
 
-`MapTab` receives `group` from the `_groupProvider` result, falling back to `Group(id, name)` when still loading.
+`initialUnreadCount` and `lastReadMessageOrder` are forwarded from `widget.item` (defaulting to 0 if `item` is null). `MapTab` receives `group` from the `_groupProvider` result, falling back to `Group(id, name)` when still loading.
 
 ## Design Tokens
 

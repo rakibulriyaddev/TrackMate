@@ -8,7 +8,7 @@ dart_path: lib/features/chat/presentation/screens/tabs/chat_tab.dart
 
 ## Purpose
 
-The Chat tab inside `ConversationScreen`. Displays the message list, polls every 5 seconds for new messages, handles sending, and marks messages as read on first load.
+The Chat tab inside `ConversationScreen`. Displays the message list, polls every 5 seconds for new messages, handles sending, and manages read state — scrolling to the first unread message on open and marking everything as read once the user reaches the bottom.
 
 ## Key Class
 
@@ -19,15 +19,19 @@ The Chat tab inside `ConversationScreen`. Displays the message list, polls every
 | `conversationId` | `String` | Used as the key for `messagesProvider` |
 | `title` | `String` | Conversation name (display only) |
 | `senderAvatars` | `Map<String, String?>` | Optional photo URLs keyed by userId (currently unused — avatars fall back to initials) |
+| `initialUnreadCount` | `int` | Unread count at open time; drives the initial scroll target |
+| `lastReadMessageOrder` | `int` | The highest `order` the user has already read; first unread = `lastReadMessageOrder + 1` |
 
 ## State (`_ChatTabState`)
 
 | Field | Type | Purpose |
 |-------|------|---------|
 | `_messageController` | `TextEditingController` | Input bar text |
-| `_scrollController` | `ScrollController` | List scroll — auto-scrolls to bottom |
+| `_scrollController` | `ScrollController` | List scroll — drives both initial positioning and bottom detection |
+| `_messageKeys` | `Map<int, GlobalKey>` | One `GlobalKey` per message `order`; used by `Scrollable.ensureVisible` to pin the first unread to the top of the viewport |
 | `_sending` | `bool` | Disables send button during in-flight request |
-| `_didInitialScroll` | `bool` | Ensures one-time scroll-to-bottom on first data load |
+| `_didInitialScroll` | `bool` | Ensures the initial-scroll logic fires exactly once |
+| `_hasReachedBottom` | `bool` | Prevents `_markAsRead()` from being called multiple times during a scroll deceleration |
 | `_pollTimer` | `Timer?` | `Timer.periodic(5s)` → `ref.invalidate(messagesProvider)` |
 
 ## Key Methods
@@ -41,10 +45,35 @@ The Chat tab inside `ConversationScreen`. Displays the message list, polls every
 6. On error: shows a floating `SnackBar`.
 
 ### `_markAsRead()`
-Calls `chatApiClientProvider.markAsRead(conversationId)`. Errors are silently ignored — non-critical.
+Calls `chatApiClientProvider.markAsRead(conversationId)` then invalidates `conversationListProvider` so the home screen badge updates. Errors are silently ignored — non-critical.
+
+### `_onScroll()`
+Scroll listener registered in `initState`. Once `pos.pixels >= pos.maxScrollExtent - 40` (within 40 px of the end), sets `_hasReachedBottom = true` and calls `_markAsRead()`. The guard prevents repeated calls during scroll deceleration.
 
 ### `_scrollToBottom({bool animated})`
-Scrolls the `ListView` to `maxScrollExtent`. Uses `animateTo` when animated, `jumpTo` on first load.
+Scrolls the `ListView` to `maxScrollExtent`. Uses `animateTo` (220 ms easeOut) when animated, `jumpTo` on first load.
+
+## Initial Scroll Logic (Data Flow)
+
+```
+messages arrive (first time)
+│
+├─ initialUnreadCount == 0
+│    → jumpTo(maxScrollExtent)   [existing behaviour]
+│    → _hasReachedBottom = true
+│    → _markAsRead()
+│
+└─ initialUnreadCount > 0
+     Step A (postFrameCallback 1):
+       approxOffset = (firstUnreadIndex / messages.length) * maxExtent
+       jumpTo(approxOffset)      ← gets target item into viewport
+     Step B (postFrameCallback 2):
+       key = _messageKeys[lastReadMessageOrder + 1]
+       Scrollable.ensureVisible(key, alignment: 0.0)  ← pins it to top
+     Mark as read deferred until user scrolls to bottom (_onScroll)
+```
+
+The two-callback approach is required because `ListView.builder` is lazy — the target item is not in the DOM until the viewport reaches it.
 
 ## Message Grouping
 
@@ -59,6 +88,10 @@ Messages are grouped into visual "runs" — consecutive messages from the same s
 ## System Messages
 
 When `m.isSystem == true`, `itemBuilder` skips the run-grouping logic entirely and returns a `_SystemMessageRow` instead of a `_MessageRow`. System messages are rendered centered, italic, muted color (`_C.textTertiary`), with no avatar or sender label.
+
+## GlobalKey Assignment
+
+Each item returned by `itemBuilder` is wrapped in `KeyedSubtree(key: _messageKeys[m.order])`. Keys are lazily created via `_messageKeys.putIfAbsent(m.order, () => GlobalKey())` and cleared in `dispose()`.
 
 ## Sub-Widgets
 
@@ -86,3 +119,4 @@ When `m.isSystem == true`, `itemBuilder` skips the run-grouping logic entirely a
 - [[../../../../auth/presentation/providers/auth_provider]] — `authStateProvider` (for current userId)
 - [[../../../data/chat_messages_provider]] — `messagesProvider`, `chatApiClientProvider`
 - [[../../../domain/chat_message]] — `ChatMessage`
+- [[../../../../home/data/social_data_provider]] — `conversationListProvider` (invalidated after mark-as-read)

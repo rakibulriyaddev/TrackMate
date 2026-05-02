@@ -42,6 +42,7 @@ Searches `AuthModel` where `Type == UsernamePassword` and `Identifier.Contains(q
 - Reads `TellMe.UserId` (no `[Authorize]` attribute, but uses the ambient context — fails with `401` if unauthenticated since `UserId` will be null).
 - Returns all non-deleted `UserConversation` records for the caller.
 - `UnreadCount = Conversation.MessageCnt - UserConversation.LastReadMessageOrder`.
+- `LastReadMessageOrder` is now included in the response so the client can scroll to the first unread message.
 - Sorted by `UpdatedAt` descending.
 
 ---
@@ -85,7 +86,7 @@ Saves a `UserLocation` with `Id = userId` (upsert — overwrites previous locati
 
 - `ToGroupDto(GroupModel, locationMap?)` — maps group + optional location dictionary → `GroupDto`.
 - `GetLocationMapAsync(userIds)` — loads all `UserLocation` records and returns a `Dictionary<string, UserLocation>` filtered to the given userIds.
-- `ToUserConversationDto(UserConversation, Conversation)` — maps the combined data → `UserConversationDto`.
+- `ToUserConversationDto(UserConversation, Conversation)` — maps the combined data → `UserConversationDto`, including the new `LastReadMessageOrder` field.
 
 ## Dependencies
 

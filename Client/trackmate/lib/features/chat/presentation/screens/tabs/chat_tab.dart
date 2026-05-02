@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:trackmate/features/auth/presentation/providers/auth_provider.dart';
 import 'package:trackmate/features/chat/data/chat_messages_provider.dart';
 import 'package:trackmate/features/chat/domain/chat_message.dart';
+import 'package:trackmate/features/home/data/social_data_provider.dart';
 
 // ─────────────────────────────────────────────
 //  Design Tokens  (mirrors conversation_screen.dart)
@@ -101,11 +102,15 @@ class ChatTab extends ConsumerStatefulWidget {
     required this.conversationId,
     required this.title,
     this.senderAvatars = const {},
+    this.initialUnreadCount = 0,
+    this.lastReadMessageOrder = 0,
   });
 
   final String conversationId;
   final String title;
   final Map<String, String?> senderAvatars;
+  final int initialUnreadCount;
+  final int lastReadMessageOrder;
 
   @override
   ConsumerState<ChatTab> createState() => _ChatTabState();
@@ -114,13 +119,16 @@ class ChatTab extends ConsumerStatefulWidget {
 class _ChatTabState extends ConsumerState<ChatTab> {
   final _messageController = TextEditingController();
   final _scrollController  = ScrollController();
+  final Map<int, GlobalKey> _messageKeys = {};
   bool _sending = false;
   bool _didInitialScroll = false;
+  bool _hasReachedBottom = false;
   Timer? _pollTimer;
 
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_onScroll);
     // Poll for new messages every 5 seconds.
     _pollTimer = Timer.periodic(
       const Duration(seconds: 5),
@@ -130,6 +138,7 @@ class _ChatTabState extends ConsumerState<ChatTab> {
 
   @override
   void dispose() {
+    _messageKeys.clear();
     _messageController.dispose();
     _scrollController.dispose();
     _pollTimer?.cancel();
@@ -152,12 +161,25 @@ class _ChatTabState extends ConsumerState<ChatTab> {
     }
   }
 
+  // ── Scroll listener ────────────────────────────
+
+  void _onScroll() {
+    if (_hasReachedBottom) return;
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    if (pos.pixels >= pos.maxScrollExtent - 40) {
+      _hasReachedBottom = true;
+      _markAsRead();
+    }
+  }
+
   // ── Mark as read ───────────────────────────────
 
   Future<void> _markAsRead() async {
     try {
       final client = ref.read(chatApiClientProvider);
       await client.markAsRead(widget.conversationId);
+      ref.invalidate(conversationListProvider);
     } catch (_) {
       // Non-critical — ignore silently.
     }
@@ -223,12 +245,40 @@ class _ChatTabState extends ConsumerState<ChatTab> {
                     .invalidate(messagesProvider(widget.conversationId)),
               ),
               data: (messages) {
-                // Scroll to bottom on first load and mark as read.
                 if (!_didInitialScroll && messages.isNotEmpty) {
                   _didInitialScroll = true;
+                  final hasUnread = widget.initialUnreadCount > 0;
+
                   WidgetsBinding.instance.addPostFrameCallback((_) {
-                    _scrollToBottom(animated: false);
-                    _markAsRead();
+                    if (!hasUnread) {
+                      _scrollToBottom(animated: false);
+                      _hasReachedBottom = true;
+                      _markAsRead();
+                      return;
+                    }
+
+                    // Step A: jump to approximate position so the target item builds.
+                    final firstUnreadIndex =
+                        messages.length - widget.initialUnreadCount;
+                    final maxExtent =
+                        _scrollController.position.maxScrollExtent;
+                    final approxOffset =
+                        (firstUnreadIndex / messages.length) * maxExtent;
+                    _scrollController
+                        .jumpTo(approxOffset.clamp(0.0, maxExtent));
+
+                    // Step B: after the target item renders, align it to the top.
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      final targetOrder = widget.lastReadMessageOrder + 1;
+                      final key = _messageKeys[targetOrder];
+                      if (key?.currentContext != null) {
+                        Scrollable.ensureVisible(
+                          key!.currentContext!,
+                          alignment: 0.0,
+                          duration: Duration.zero,
+                        );
+                      }
+                    });
                   });
                 }
 
@@ -244,17 +294,22 @@ class _ChatTabState extends ConsumerState<ChatTab> {
                     itemCount: messages.length,
                     itemBuilder: (context, i) {
                       final m = messages[i];
+                      _messageKeys.putIfAbsent(m.order, () => GlobalKey());
+                      final itemKey = _messageKeys[m.order]!;
 
                       final showTimestamp = i == 0 ||
                           !_sameDay(messages[i - 1].sentAt, m.sentAt);
 
                       if (m.isSystem) {
-                        return Column(
-                          children: [
-                            if (showTimestamp)
-                              _TimestampDivider(date: m.sentAt),
-                            _SystemMessageRow(text: m.text ?? ''),
-                          ],
+                        return KeyedSubtree(
+                          key: itemKey,
+                          child: Column(
+                            children: [
+                              if (showTimestamp)
+                                _TimestampDivider(date: m.sentAt),
+                              _SystemMessageRow(text: m.text ?? ''),
+                            ],
+                          ),
                         );
                       }
 
@@ -264,24 +319,27 @@ class _ChatTabState extends ConsumerState<ChatTab> {
                       final isLastInRun = i == messages.length - 1 ||
                           messages[i + 1].senderId != m.senderId;
 
-                      return Column(
-                        children: [
-                          if (showTimestamp)
-                            _TimestampDivider(date: m.sentAt),
-                          _MessageRow(
-                            text: m.text ?? '',
-                            senderId: m.senderId,
-                            isMe: isMe,
-                            showAvatar: isLastInRun,
-                            showSenderLabel: !isMe && isFirstInRun,
-                            photoUrl: isMe
-                                ? null
-                                : widget.senderAvatars[m.senderId],
-                            myUserId: currentUserId,
-                            isFirstInRun: isFirstInRun,
-                            isLastInRun: isLastInRun,
-                          ),
-                        ],
+                      return KeyedSubtree(
+                        key: itemKey,
+                        child: Column(
+                          children: [
+                            if (showTimestamp)
+                              _TimestampDivider(date: m.sentAt),
+                            _MessageRow(
+                              text: m.text ?? '',
+                              senderId: m.senderId,
+                              isMe: isMe,
+                              showAvatar: isLastInRun,
+                              showSenderLabel: !isMe && isFirstInRun,
+                              photoUrl: isMe
+                                  ? null
+                                  : widget.senderAvatars[m.senderId],
+                              myUserId: currentUserId,
+                              isFirstInRun: isFirstInRun,
+                              isLastInRun: isLastInRun,
+                            ),
+                          ],
+                        ),
                       );
                     },
                   ),

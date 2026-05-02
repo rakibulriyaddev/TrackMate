@@ -89,6 +89,14 @@ public class ChatController : ControllerBase
         await _databaseContext.SaveItemAsync(message);
         await _databaseContext.SaveItemAsync(conversation);
 
+        var senderUcId = $"userconversation/{senderId}/{conversationId}".ChecksumId();
+        var senderUc = await _databaseContext.GetItemByIdAsync<UserConversation>(senderUcId);
+        if (senderUc != null)
+        {
+            senderUc.LastReadMessageOrder = conversation.MessageCnt;
+            await _databaseContext.SaveItemAsync(senderUc);
+        }
+
         return Ok(new MessageDto
         {
             Id = message.Id,

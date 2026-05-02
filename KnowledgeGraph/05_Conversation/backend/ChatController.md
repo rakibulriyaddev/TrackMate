@@ -33,7 +33,8 @@ Body: `SendMessageRequest` (`Text`)
 4. Updates `LastMessagePreview` (truncated to 100 chars + "…").
 5. Creates `MessageModel` with `Order = MessageCnt`.
 6. Saves both `message` and `conversation` (upsert).
-7. Returns the new `MessageDto`.
+7. Looks up the sender's `UserConversation` and sets `LastReadMessageOrder = conversation.MessageCnt` — ensures the sender's own unread count stays 0.
+8. Returns the new `MessageDto`.
 
 ### `PUT {conversationId}/read`
 1. Loads `Conversation` (for its `MessageCnt`).
@@ -46,6 +47,11 @@ Body: `SendMessageRequest` (`Text`)
 ```
 UnreadCount = Conversation.MessageCnt - UserConversation.LastReadMessageOrder
 ```
+
+## Notes
+
+- The sender-read fix (step 7 of `SendMessage`) is guarded by `if (senderUc != null)` to handle edge cases where the `UserConversation` document hasn't been created yet.
+- `MarkAsRead` always marks the entire conversation as read (sets `LastReadMessageOrder` to `MessageCnt`). There is no partial/per-message marking.
 
 ## Dependencies
 

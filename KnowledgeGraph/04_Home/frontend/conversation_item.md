@@ -22,6 +22,7 @@ Value object representing a single row in the home conversation list, as returne
 | `title` | `String` | Display name (DM: other user's name; Group: group name) |
 | `lastMessagePreview` | `String?` | Truncated text of the last message |
 | `unreadCount` | `int` | Number of unread messages for this user |
+| `lastReadMessageOrder` | `int` | The highest message `order` the user has read. Forwarded to `ChatTab` so it can scroll to the first unread message (`order == lastReadMessageOrder + 1`). |
 | `totalMessages` | `int` | Total message count in the conversation |
 | `updatedAt` | `DateTime` | Timestamp of last activity |
 | `isMuted` | `bool` | Whether notifications are muted |
@@ -39,7 +40,7 @@ Value object representing a single row in the home conversation list, as returne
 
 ## Factory
 
-`Conversation.fromJson(Map<String, dynamic>)` — null-safe; defaults `unreadCount`/`totalMessages` to 0, `updatedAt` to `DateTime.now()`, booleans to `false`.
+`Conversation.fromJson(Map<String, dynamic>)` — null-safe; defaults `unreadCount`/`lastReadMessageOrder`/`totalMessages` to 0, `updatedAt` to `DateTime.now()`, booleans to `false`.
 
 ## Dependencies
 

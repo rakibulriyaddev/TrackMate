@@ -6,6 +6,7 @@ class Conversation {
     required this.updatedAt,
     this.lastMessagePreview,
     this.unreadCount = 0,
+    this.lastReadMessageOrder = 0,
     this.totalMessages = 0,
     this.isMuted = false,
     this.isPinned = false,
@@ -18,6 +19,7 @@ class Conversation {
   final String title;
   final String? lastMessagePreview;
   final int unreadCount;
+  final int lastReadMessageOrder;
   final int totalMessages;
   final DateTime updatedAt;
   final bool isMuted;
@@ -36,6 +38,7 @@ class Conversation {
       title: json['title'] as String? ?? '',
       lastMessagePreview: json['lastMessagePreview'] as String?,
       unreadCount: json['unreadCount'] as int? ?? 0,
+      lastReadMessageOrder: json['lastReadMessageOrder'] as int? ?? 0,
       totalMessages: json['totalMessages'] as int? ?? 0,
       updatedAt: json['updatedAt'] != null
           ? DateTime.tryParse(json['updatedAt'] as String) ?? DateTime.now()
