@@ -35,7 +35,6 @@ Scaffold
        ├─ _buildFormCard()   — white card with Form
        │    ├─ AuthTextField (username)
        │    ├─ AuthTextField (password, obscure)
-       │    ├─ "Forgot password?" TextButton (no-op)
        │    └─ _PrimaryButton "Sign In"
        └─ _buildRegisterRow() — "Don't have an account? Register"
 ```
@@ -46,3 +45,7 @@ Scaffold
 - [[../widgets/auth_text_field]] — `AuthTextField`
 - [[../../../../core/utils/validators]] — `isValidUsername`, `isValidPassword`
 - [[auth_routes]] — `AuthRoutes.home`, `AuthRoutes.register`
+
+## Notes
+
+- Password field uses `Validators.isValidPassword`, which enforces the strong password policy (minimum length + complexity requirements) added in the auth hardening commit.

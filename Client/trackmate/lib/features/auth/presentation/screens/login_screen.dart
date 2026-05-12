@@ -189,26 +189,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               onSubmitted: (_) => _submit(),
               autofillHints: const [AutofillHints.password],
             ),
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: isLoading ? null : () {},
-                style: TextButton.styleFrom(
-                  padding: EdgeInsets.zero,
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: const Text(
-                  'Forgot password?',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Color(0xFF0077FF),
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            ),
             const SizedBox(height: 28),
             _PrimaryButton(
               label: 'Sign In',
