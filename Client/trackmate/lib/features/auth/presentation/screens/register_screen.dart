@@ -170,29 +170,20 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Row 1: Full Name + Username
-            Row(
-              children: [
-                Expanded(
-                  child: AuthTextField(
-                    controller: _nameController,
-                    label: 'Full Name',
-                    validator: Validators.isValidName,
-                    textInputAction: TextInputAction.next,
-                    autofillHints: const [AutofillHints.name],
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: AuthTextField(
-                    controller: _usernameController,
-                    label: 'Username',
-                    validator: Validators.isValidUsername,
-                    textInputAction: TextInputAction.next,
-                    autofillHints: const [AutofillHints.username],
-                  ),
-                ),
-              ],
+            AuthTextField(
+              controller: _nameController,
+              label: 'Full Name',
+              validator: Validators.isValidName,
+              textInputAction: TextInputAction.next,
+              autofillHints: const [AutofillHints.name],
+            ),
+            const SizedBox(height: 16),
+            AuthTextField(
+              controller: _usernameController,
+              label: 'Username',
+              validator: Validators.isValidUsername,
+              textInputAction: TextInputAction.next,
+              autofillHints: const [AutofillHints.username],
             ),
             const SizedBox(height: 16),
 
