@@ -50,6 +50,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
       final state = ref.read(authStateProvider);
       if (state.hasValue && state.value != null) {
         context.go(AuthRoutes.home);
+      } else if (state.hasError) {
+        debugPrint('[GoogleSignIn] error: ${state.error}');
       }
     }
   }

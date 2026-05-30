@@ -47,6 +47,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       final state = ref.read(authStateProvider);
       if (state.hasValue && state.value != null) {
         context.go(AuthRoutes.home);
+      } else if (state.hasError) {
+        debugPrint('[GoogleSignIn] error: ${state.error}');
       }
     }
   }

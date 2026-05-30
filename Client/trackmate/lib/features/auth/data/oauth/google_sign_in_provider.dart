@@ -1,18 +1,21 @@
+import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import 'oauth_provider.dart';
 
+const _webClientId = '955760223719-grlj9u8r5snsl66qc30espcqc22dll0c.apps.googleusercontent.com';
+
 class GoogleSignInProvider implements OAuthProvider {
   GoogleSignInProvider()
-      : _googleSignIn = GoogleSignIn(
-          // serverClientId is required to obtain an idToken on Android.
-          // Set this to your Web OAuth 2.0 Client ID from Google Cloud Console.
-          serverClientId: const String.fromEnvironment(
-            'GOOGLE_SERVER_CLIENT_ID',
-            defaultValue: '955760223719-grlj9u8r5snsl66qc30espcqc22dll0c.apps.googleusercontent.com',
-          ),
-          scopes: ['email', 'profile'],
-        );
+      : _googleSignIn = kIsWeb
+            ? GoogleSignIn(
+                clientId: _webClientId,
+                scopes: ['email', 'profile'],
+              )
+            : GoogleSignIn(
+                serverClientId: _webClientId,
+                scopes: ['email', 'profile'],
+              );
 
   final GoogleSignIn _googleSignIn;
 
