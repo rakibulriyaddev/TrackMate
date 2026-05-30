@@ -5,53 +5,55 @@ type: index
 
 # 03_Entry / backend
 
-Authentication surface: register, login, and token refresh. All endpoints are under `/api/auth`.
+Authentication surface: OAuth sign-in and token refresh. All endpoints are under `/api/auth`. Email/password registration and login were removed — account creation now happens automatically on first OAuth sign-in.
 
 ## Files
 
 | Name | Purpose |
 |------|---------|
-| [[AuthController]] | `POST /register`, `POST /login`, `POST /refresh` endpoints |
-| [[IAuthService]] | Interface contract for registration, login, and refresh |
-| [[AuthService]] | Implementation — PBKDF2-SHA256 hashing, upsert-first persistence |
+| [[AuthController]] | `POST /signin/oauth`, `POST /refresh` endpoints |
+| [[IAuthService]] | Interface contract for OAuth sign-in and refresh |
+| [[AuthService]] | Implementation — verifies OAuth token, upserts account, issues token pair |
 | [[ITokenService]] | Interface contract for JWT + refresh token generation |
 | [[TokenService]] | JWT signing (HS256, 1 h expiry) and cryptographically random refresh tokens |
-| [[AuthHelper]] | Static helpers: extract `userId` claim from `HttpContext.User` |
+| [[IOAuthProvider]] | Interface: `ProviderName` + `VerifyTokenAsync` |
+| [[IOAuthProviderFactory]] | Factory interface: resolves `IOAuthProvider` by provider name |
+| [[GoogleOAuthProvider]] | Verifies Google id_token via `tokeninfo` endpoint; validates audience |
+| [[OAuthProviderFactory]] | Resolves provider from DI-injected `IEnumerable<IOAuthProvider>` |
+| [[OAuthProfile]] | Normalised OAuth profile DTO (Sub, DisplayName, Email, PhotoUrl) |
+| [[OAuthSignInRequest]] | Request DTO: `{ Provider, IdToken }` |
+| [[AuthHelper]] | Static helpers: compute deterministic `authId` from type + identifier |
 | [[AccountModel]] | MongoDB document: `userId`, `fullName`, `photoUrl` |
-| [[AuthModel]] | MongoDB document: per-method credential (PBKDF2 hash, OAuth subject, etc.) |
-| [[AuthType]] | Enum: `UsernamePassword`, `EmailOtp`, `OAuthGoogle`, … |
+| [[AuthModel]] | MongoDB document: per-method credential (OAuth subject, DisplayName, IsVerified) |
+| [[AuthType]] | Enum: `UsernamePassword`, `EmailOtp`, `OAuthGoogle`, `OAuthFacebook`, … |
 | [[RefreshTokenModel]] | MongoDB document: single-use token with `IsRevoked` + `ExpiresAt` |
-| [[LoginModel]] | Request DTO: `username`, `password` |
-| [[RegisterModel]] | Request DTO: `fullName`, `username`, `password` |
 | [[RefreshRequest]] | Request DTO: `refreshToken` string |
-| [[AuthResponse]] | Response DTO: `token`, `refreshToken`, `userId`, `username` |
+| [[AuthResponse]] | Response DTO: `accessToken`, `refreshToken` |
+| [[LoginModel]] | **Removed** — email/password login replaced by OAuth |
+| [[RegisterModel]] | **Removed** — registration is automatic on first OAuth sign-in |
 
 ## Auth Flow
+
 ```
-POST /register
-  → AuthService.RegisterAsync
-      → PBKDF2 hash password
-      → upsert AccountModel (fullName, photoUrl)
-      → upsert AuthModel (UsernamePassword method)
-      → TokenService.GenerateJwt + GenerateRefreshToken
+POST /api/auth/signin/oauth  { provider, idToken }
+  → AuthService.SignInWithOAuthAsync
+      → OAuthProviderFactory.GetProvider(provider)
+      → IOAuthProvider.VerifyTokenAsync(idToken) → OAuthProfile
+      → lookup AuthModel by deterministic authId
+          ├─ not found → create AccountModel + AuthModel
+          └─ found     → update DisplayName + LastUsedAt
+      → TokenService.GenerateAccessToken + GenerateRefreshToken
       → return AuthResponse
 
-POST /login
-  → AuthService.LoginAsync
-      → lookup AuthModel by username
-      → verify PBKDF2 hash
-      → TokenService.GenerateJwt + GenerateRefreshToken
-      → return AuthResponse
-
-POST /refresh
-  → AuthService.RefreshAsync
-      → validate refreshToken (not revoked, not expired)
-      → revoke old token (IsRevoked = true)
-      → issue new JWT + new refreshToken
+POST /api/auth/refresh  { refreshToken }
+  → AuthService.RefreshTokenAsync
+      → validate + revoke old RefreshTokenModel
+      → issue new access token + new refresh token
       → return AuthResponse
 ```
 
 ## Key Design Decisions
-- Deterministic `userId` = MD5 of `"UsernamePassword:{username}"` — enables O(1) lookups without a username index (see [[_Shared/backend/ChecksumExtension|ChecksumExtension]])
+
+- Deterministic `authId` = MD5 of `"{authType}/{sub}"` — enables O(1) lookups without a secondary index (see [[ChecksumExtension]])
 - Refresh tokens are one-time use; each refresh rotates the token
-- PBKDF2 with SHA-256, 100 000 iterations, 32-byte output
+- Adding a new OAuth provider requires only: implement `IOAuthProvider`, register it in [[ServiceExtensions]] — `OAuthProviderFactory` picks it up automatically

@@ -32,7 +32,7 @@ namespace TrackMate.Infrastructure.Services
             var claims = new[]
             {
                 new Claim("UserId",   authModel.UserId),
-                new Claim("Username", authModel.Identifier),
+                new Claim("Username", authModel.DisplayName ?? authModel.Identifier),
             };
 
             var token = new JwtSecurityToken(

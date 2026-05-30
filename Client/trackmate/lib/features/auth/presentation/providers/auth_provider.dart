@@ -4,10 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/auth_api_client.dart';
 import '../../data/auth_repository.dart';
+import '../../data/oauth/google_sign_in_provider.dart';
+import '../../data/oauth/oauth_provider.dart';
 import '../../domain/models/auth_user.dart';
 
 /// Auth state: null = not loaded/not authenticated, AuthUser = authenticated.
 typedef AuthState = AsyncValue<AuthUser?>;
+
+/// Single Google sign-in provider instance shared across the app.
+final googleSignInProviderInstance = GoogleSignInProvider();
 
 /// Provider for the auth API client.
 final authApiClientProvider = Provider<AuthApiClient>((ref) {
@@ -17,7 +22,10 @@ final authApiClientProvider = Provider<AuthApiClient>((ref) {
 /// Provider for the auth repository.
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   final apiClient = ref.watch(authApiClientProvider);
-  return AuthRepository(apiClient: apiClient);
+  return AuthRepository(
+    apiClient: apiClient,
+    oauthProvider: googleSignInProviderInstance,
+  );
 });
 
 /// Provider for auth state. Loads stored user on init, refreshes if token expired.
@@ -47,30 +55,11 @@ class AuthNotifier extends AsyncNotifier<AuthUser?> {
     return user;
   }
 
-  Future<void> register({
-    required String fullName,
-    required String username,
-    required String password,
-  }) async {
+  Future<void> signInWithOAuth(OAuthProvider provider) async {
     state = const AsyncLoading();
     state = await AsyncValue.guard(() async {
       final repository = ref.read(authRepositoryProvider);
-      return repository.register(
-        fullName: fullName,
-        username: username,
-        password: password,
-      );
-    });
-  }
-
-  Future<void> login({
-    required String username,
-    required String password,
-  }) async {
-    state = const AsyncLoading();
-    state = await AsyncValue.guard(() async {
-      final repository = ref.read(authRepositoryProvider);
-      return repository.login(username: username, password: password);
+      return repository.signInWithOAuth(provider);
     });
   }
 

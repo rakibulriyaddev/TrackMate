@@ -8,36 +8,29 @@ dart_path: lib/features/auth/presentation/screens/register_screen.dart
 
 ## Purpose
 
-Account creation form. Collects full name, username, and password; validates; calls `authStateProvider.notifier.register()`; navigates to home on success.
+Account-creation screen. Previously a full name/username/password form; now mirrors `login_screen.dart` with a single "Continue with Google" button. OAuth sign-in creates the account automatically on first use — no separate registration step is needed.
 
 ## Key Classes
 
 - **`RegisterScreen`** (`ConsumerStatefulWidget`) — route: `/register`
-- **`_RegisterScreenState`** — owns 3 text controllers, form key, and fade+slide animation.
-- **`_PrimaryButton`** — local copy of the styled button with loading indicator (same pattern as `login_screen.dart`).
+- **`_RegisterScreenState`** — owns a fade+slide animation controller that plays on mount.
+- **`_GoogleSignInButton`** — same pattern as in `login_screen.dart` (local copy in this file).
 
-## Key Method: `_submit()`
+## Key Method: `_handleGoogleSignIn()`
 
-Mirrors `LoginScreen._submit()` but calls `register(fullName, username, password)`. Errors are surfaced automatically by the global error interceptor — no local error handling.
+Identical to `LoginScreen._handleGoogleSignIn()` — calls `signInWithOAuth(googleSignInProviderInstance)` and redirects to home on success.
 
 ## UI Structure
 
 ```
 Scaffold
-  └─ SafeArea > FadeTransition > SlideTransition
-       ├─ _buildHeader()    — same icon/title as LoginScreen
-       ├─ _buildFormCard()
-       │    ├─ Row: AuthTextField(FullName) + AuthTextField(Username)
-       │    ├─ AuthTextField(Password, obscure)
-       │    ├─ "At least 8 characters" hint text
-       │    ├─ "By registering you agree to our Terms" divider
-       │    └─ _PrimaryButton "Create Account"
+  └─ SafeArea > FadeTransition > SlideTransition > SingleChildScrollView
+       ├─ _buildHeader()   — icon badge + "TrackMate" title + "Create your account"
+       ├─ _buildCard()     — white card with _GoogleSignInButton
        └─ _buildLoginRow() — "Already have an account? Sign In"
 ```
 
 ## Dependencies
 
-- [[../providers/auth_provider]] — `authStateProvider`
-- [[../widgets/auth_text_field]] — `AuthTextField`
-- [[../../../../core/utils/validators]] — `isValidName`, `isValidUsername`, `isValidPassword`
+- [[auth_provider]] — `authStateProvider`, `googleSignInProviderInstance`
 - [[auth_routes]] — `AuthRoutes.login`, `AuthRoutes.home`

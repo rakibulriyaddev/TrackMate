@@ -30,9 +30,10 @@ Creates a `Dio` with `baseUrl` (defaults to `ApiConstants.baseUrl`). Sets JSON `
 | `clearAuthToken()` | — | Removes the authorization header |
 | `setupRefreshInterceptor(...)` | — | Adds an `InterceptorsWrapper` that catches 401 responses and silently refreshes |
 | `setupErrorInterceptor(messengerKey)` | — | Adds an interceptor that shows a SnackBar for every non-2xx, non-401, non-silent error |
-| `register(fullName, username, password)` | `POST /api/auth/register/…` | Returns raw `Map<String, dynamic>` |
-| `login(username, password)` | `POST /api/auth/login/…` | Returns raw `Map<String, dynamic>` |
+| `signInWithOAuth(provider, idToken)` | `POST /api/auth/signin/oauth` | Returns raw `Map<String, dynamic>` |
 | `refresh(refreshToken)` | `POST /api/auth/refresh` | Uses a **separate** `_refreshDio` to avoid interceptor loop |
+
+`register` and `login` methods were removed when the app migrated to OAuth-only authentication.
 
 ### 401 Interceptor Logic
 

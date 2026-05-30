@@ -19,16 +19,14 @@ Immutable value object representing a currently authenticated user session.
 | Field | Type | Description |
 |-------|------|-------------|
 | `userId` | `String` | Extracted from the JWT `UserId` claim |
-| `username` | `String` | Username used for login |
+| `displayName` | `String` | User's display name from the OAuth profile (JWT `Username` claim) |
 | `token` | `String` | JWT access token (short-lived) |
 | `refreshToken` | `String` | Refresh token (long-lived) |
 
-## Notes
-
-`AuthUser` does not contain `fullName` or `email` — those are not returned by the login/register endpoints and are not needed by the client beyond registration input.
+`username` was replaced by `displayName` when the app migrated to OAuth-only authentication.
 
 ## Dependencies
 
-- Created by [[../../../data/auth_repository]]
-- Stored in [[../../../presentation/providers/auth_provider]] as `AsyncValue<AuthUser?>`
+- Created by [[auth_repository]]
+- Stored in [[auth_provider]] as `AsyncValue<AuthUser?>`
 - Read by most screens via `ref.watch(authStateProvider).valueOrNull`

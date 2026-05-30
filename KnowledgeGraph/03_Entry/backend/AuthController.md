@@ -8,7 +8,7 @@ cs_path: TrackMate.Api/Controllers/AuthController.cs
 
 ## Purpose
 
-Handles user registration, login, and refresh-token rotation. No `[Authorize]` attribute — all endpoints are public. The `"login"` rate-limit policy is applied to login and refresh.
+Handles OAuth sign-in and refresh-token rotation. All endpoints are public (no `[Authorize]`). Email/password login and registration were removed when the app migrated to OAuth-only authentication.
 
 ## Route
 
@@ -18,20 +18,15 @@ Handles user registration, login, and refresh-token rotation. No `[Authorize]` a
 
 | Method | Route | Auth | Rate Limit | Description |
 |--------|-------|------|-----------|-------------|
-| `POST` | `register/username-password` | None | None | Registers a new account |
-| `POST` | `login/username-password` | None | `"login"` | Authenticates and returns tokens |
+| `POST` | `signin/oauth` | None | `"login"` | Exchange an OAuth id_token for a TrackMate token pair |
 | `POST` | `refresh` | None | `"login"` | Rotates the refresh token |
 
-### `POST register/username-password`
-Body: `RegisterModel` (`FullName`, `Username`, `Password`)
-1. Checks `IsUsernameExistsAsync` — returns `400 "Username is taken"` if duplicate.
-2. Calls `RegisterWithUsernamePasswordAsync` → returns `AuthResponse`.
-
-### `POST login/username-password`
-Body: `LoginModel` (`Username`, `Password`)
-- On success: `200 AuthResponse`
-- `UnauthorizedAccessException` → `401 "Invalid username or password"`
-- Other exception → `400`
+### `POST signin/oauth`
+Body: `OAuthSignInRequest` (`Provider`, `IdToken`)
+1. Delegates to `IAuthService.SignInWithOAuthAsync(provider, idToken)`.
+2. On success: `200 AuthResponse`.
+3. `NotSupportedException` → `400` (unknown OAuth provider).
+4. `UnauthorizedAccessException` → `401 "OAuth token verification failed."`.
 
 ### `POST refresh`
 Body: `RefreshRequest` (`RefreshToken`)
@@ -40,5 +35,5 @@ Body: `RefreshRequest` (`RefreshToken`)
 
 ## Dependencies
 
-- [[../../TrackMate.Application/Interfaces/IAuthService]] — injected via constructor
-- [[../../TrackMate.Domain/DTOs/LoginModel]], [[../../TrackMate.Domain/DTOs/RegisterModel]], [[../../TrackMate.Domain/DTOs/RefreshRequest]], [[../../TrackMate.Domain/DTOs/AuthResponse]]
+- [[IAuthService]] — injected via constructor
+- [[OAuthSignInRequest]], [[RefreshRequest]], [[AuthResponse]]

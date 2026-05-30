@@ -7,6 +7,7 @@ using TrackMate.Api.Hubs;
 using TrackMate.Api.Middleware;
 using TrackMate.Application.Interfaces;
 using TrackMate.Infrastructure.MongoDB;
+using TrackMate.Infrastructure.OAuth;
 using TrackMate.Infrastructure.Services;
 
 namespace TrackMate.Api.Extensions
@@ -29,8 +30,14 @@ namespace TrackMate.Api.Extensions
             builder.Services.AddSingleton<MongoClientFactory>();
 
             builder.Services.AddSingleton<ITokenService, TokenService>();
-            builder.Services.AddSingleton<IAuthService, AuthService>();
             builder.Services.AddSingleton<IDatabaseContext, MongoDbContext>();
+
+            // OAuth provider registration — add new providers here as more are supported
+            builder.Services.AddHttpClient<GoogleOAuthProvider>();
+            builder.Services.AddSingleton<IOAuthProvider, GoogleOAuthProvider>();
+            builder.Services.AddSingleton<IOAuthProviderFactory, OAuthProviderFactory>();
+
+            builder.Services.AddSingleton<IAuthService, AuthService>();
         }
         public static void AddAuthentication(this WebApplicationBuilder builder)
         {

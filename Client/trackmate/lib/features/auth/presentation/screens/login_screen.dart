@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../core/utils/validators.dart';
 import '../providers/auth_provider.dart';
-import '../widgets/auth_text_field.dart';
 import '../../auth_routes.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -16,9 +14,6 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen>
     with SingleTickerProviderStateMixin {
-  final _formKey = GlobalKey<FormState>();
-  final _usernameController = TextEditingController();
-  final _passwordController = TextEditingController();
   late AnimationController _animController;
   late Animation<double> _fadeAnim;
   late Animation<Offset> _slideAnim;
@@ -40,25 +35,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
   @override
   void dispose() {
-    _usernameController.dispose();
-    _passwordController.dispose();
     _animController.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
+  Future<void> _handleGoogleSignIn() async {
     await ref
         .read(authStateProvider.notifier)
-        .login(
-          username: _usernameController.text.trim(),
-          password: _passwordController.text,
-        );
+        .signInWithOAuth(googleSignInProviderInstance);
     if (mounted) {
       final state = ref.read(authStateProvider);
       if (state.hasValue && state.value != null) {
         context.go(AuthRoutes.home);
-        // Error SnackBar is shown by the global error interceptor.
       }
     }
   }
@@ -67,7 +55,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   Widget build(BuildContext context) {
     final authState = ref.watch(authStateProvider);
     final isLoading = authState.isLoading;
-    final theme = Theme.of(context);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF7F8FC),
@@ -82,16 +69,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    // ── Header ──────────────────────────────────
-                    _buildHeader(theme),
+                    _buildHeader(),
                     const SizedBox(height: 40),
-
-                    // ── Card ────────────────────────────────────
-                    _buildFormCard(theme, isLoading),
-
+                    _buildCard(isLoading),
                     const SizedBox(height: 24),
-
-                    // ── Register link ────────────────────────────
                     _buildRegisterRow(isLoading),
                   ],
                 ),
@@ -103,10 +84,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     );
   }
 
-  Widget _buildHeader(ThemeData theme) {
+  Widget _buildHeader() {
     return Column(
       children: [
-        // Icon badge
         Container(
           width: 64,
           height: 64,
@@ -115,7 +95,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             borderRadius: BorderRadius.circular(18),
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFF0077FF).withOpacity(0.25),
+                color: const Color(0xFF0077FF).withValues(alpha:0.25),
                 blurRadius: 20,
                 offset: const Offset(0, 8),
               ),
@@ -151,52 +131,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     );
   }
 
-  Widget _buildFormCard(ThemeData theme, bool isLoading) {
+  Widget _buildCard(bool isLoading) {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0A1628).withOpacity(0.06),
+            color: const Color(0xFF0A1628).withValues(alpha:0.06),
             blurRadius: 32,
             offset: const Offset(0, 8),
           ),
         ],
       ),
       padding: const EdgeInsets.all(28),
-      child: Form(
-        key: _formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SizedBox(height: 8),
-            AuthTextField(
-              controller: _usernameController,
-              label: 'Username',
-              validator: Validators.isValidUsername,
-              textInputAction: TextInputAction.next,
-              autofillHints: const [AutofillHints.username],
-            ),
-            const SizedBox(height: 20),
-            const SizedBox(height: 8),
-            AuthTextField(
-              controller: _passwordController,
-              label: 'Password',
-              obscureText: true,
-              validator: Validators.isValidPassword,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _submit(),
-              autofillHints: const [AutofillHints.password],
-            ),
-            const SizedBox(height: 28),
-            _PrimaryButton(
-              label: 'Sign In',
-              isLoading: isLoading,
-              onPressed: _submit,
-            ),
-          ],
-        ),
+      child: _GoogleSignInButton(
+        isLoading: isLoading,
+        onPressed: _handleGoogleSignIn,
       ),
     );
   }
@@ -228,13 +179,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   }
 }
 
-class _PrimaryButton extends StatelessWidget {
-  final String label;
+class _GoogleSignInButton extends StatelessWidget {
   final bool isLoading;
   final VoidCallback onPressed;
 
-  const _PrimaryButton({
-    required this.label,
+  const _GoogleSignInButton({
     required this.isLoading,
     required this.onPressed,
   });
@@ -242,17 +191,17 @@ class _PrimaryButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
+      width: double.infinity,
       height: 52,
-      child: ElevatedButton(
+      child: OutlinedButton(
         onPressed: isLoading ? null : onPressed,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xFF0A1628),
-          disabledBackgroundColor: const Color(0xFF0A1628).withOpacity(0.5),
-          foregroundColor: Colors.white,
-          elevation: 0,
+        style: OutlinedButton.styleFrom(
+          side: BorderSide(color: Colors.grey.shade300),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
+          backgroundColor: Colors.white,
+          disabledBackgroundColor: Colors.white.withValues(alpha:0.6),
         ),
         child: isLoading
             ? const SizedBox(
@@ -260,18 +209,68 @@ class _PrimaryButton extends StatelessWidget {
                 height: 20,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: Colors.white,
+                  color: Color(0xFF0A1628),
                 ),
               )
-            : Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.3,
-                ),
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  _GoogleLogo(),
+                  const SizedBox(width: 12),
+                  const Text(
+                    'Continue with Google',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF0A1628),
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                ],
               ),
       ),
     );
   }
+}
+
+class _GoogleLogo extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 20,
+      height: 20,
+      child: CustomPaint(painter: _GoogleLogoPainter()),
+    );
+  }
+}
+
+class _GoogleLogoPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.width / 2;
+    final paint = Paint()..style = PaintingStyle.fill;
+
+    paint.color = const Color(0xFF4285F4);
+    canvas.drawArc(Rect.fromCircle(center: center, radius: radius),
+        -1.5708, 1.5708, true, paint);
+
+    paint.color = const Color(0xFFEA4335);
+    canvas.drawArc(Rect.fromCircle(center: center, radius: radius),
+        3.1416, 1.5708, true, paint);
+
+    paint.color = const Color(0xFFFBBC05);
+    canvas.drawArc(Rect.fromCircle(center: center, radius: radius),
+        1.5708, 1.5708, true, paint);
+
+    paint.color = const Color(0xFF34A853);
+    canvas.drawArc(Rect.fromCircle(center: center, radius: radius),
+        0, 1.5708, true, paint);
+
+    paint.color = Colors.white;
+    canvas.drawCircle(center, radius * 0.6, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

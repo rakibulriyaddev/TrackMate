@@ -6,13 +6,16 @@ import '../../../core/constants/api_constants.dart';
 import '../../../app.dart';
 import '../domain/models/auth_user.dart';
 import 'auth_api_client.dart';
+import 'oauth/oauth_provider.dart';
 
 /// Repository for authentication operations.
 class AuthRepository {
   AuthRepository({
     required AuthApiClient apiClient,
+    required OAuthProvider oauthProvider,
     FlutterSecureStorage? secureStorage,
   })  : _apiClient = apiClient,
+        _oauthProvider = oauthProvider,
         _secureStorage = secureStorage ?? const FlutterSecureStorage() {
     // Wire up the 401 interceptor so expired access tokens are silently refreshed.
     _apiClient.setupRefreshInterceptor(
@@ -23,43 +26,35 @@ class AuthRepository {
   }
 
   final AuthApiClient _apiClient;
+  final OAuthProvider _oauthProvider;
   final FlutterSecureStorage _secureStorage;
 
   Future<AuthUser?> getStoredUser() async {
     final token = await _secureStorage.read(key: ApiConstants.tokenStorageKey);
     final refreshToken = await _secureStorage.read(key: ApiConstants.refreshTokenStorageKey);
-    final username = await _secureStorage.read(key: ApiConstants.usernameStorageKey);
+    final displayName = await _secureStorage.read(key: ApiConstants.displayNameStorageKey);
     final userId = await _secureStorage.read(key: ApiConstants.userIdStorageKey);
 
-    if (token != null && refreshToken != null && username != null && userId != null) {
+    if (token != null && refreshToken != null && displayName != null && userId != null) {
       _apiClient.setAuthToken(token);
-      return AuthUser(userId: userId, username: username, token: token, refreshToken: refreshToken);
+      return AuthUser(userId: userId, displayName: displayName, token: token, refreshToken: refreshToken);
     }
     return null;
   }
 
-  Future<AuthUser> register({
-    required String fullName,
-    required String username,
-    required String password,
-  }) async {
-    final data = await _apiClient.register(
-      fullName: fullName,
-      username: username,
-      password: password,
-    );
-    return _handleAuthResponse(data, username);
-  }
+  Future<AuthUser> signInWithOAuth(OAuthProvider provider) async {
+    final idToken = await provider.getIdToken();
+    if (idToken == null) throw Exception('Sign-in cancelled');
 
-  Future<AuthUser> login({
-    required String username,
-    required String password,
-  }) async {
-    final data = await _apiClient.login(username: username, password: password);
-    return _handleAuthResponse(data, username);
+    final data = await _apiClient.signInWithOAuth(
+      provider: provider.providerName,
+      idToken: idToken,
+    );
+    return _handleAuthResponse(data);
   }
 
   Future<void> logout() async {
+    await _oauthProvider.signOut();
     await _clearStoredTokens();
     _apiClient.clearAuthToken();
   }
@@ -69,13 +64,13 @@ class AuthRepository {
   Future<AuthUser> refreshSession() async {
     final newAccessToken = await _performRefresh();
 
-    final username = await _secureStorage.read(key: ApiConstants.usernameStorageKey) ?? '';
+    final displayName = await _secureStorage.read(key: ApiConstants.displayNameStorageKey) ?? '';
     final userId = await _secureStorage.read(key: ApiConstants.userIdStorageKey) ?? '';
     final refreshToken = await _secureStorage.read(key: ApiConstants.refreshTokenStorageKey) ?? '';
 
     return AuthUser(
       userId: userId,
-      username: username,
+      displayName: displayName,
       token: newAccessToken,
       refreshToken: refreshToken,
     );
@@ -112,21 +107,23 @@ class AuthRepository {
   Future<void> _clearStoredTokens() async {
     await _secureStorage.delete(key: ApiConstants.tokenStorageKey);
     await _secureStorage.delete(key: ApiConstants.refreshTokenStorageKey);
-    await _secureStorage.delete(key: ApiConstants.usernameStorageKey);
+    await _secureStorage.delete(key: ApiConstants.displayNameStorageKey);
     await _secureStorage.delete(key: ApiConstants.userIdStorageKey);
   }
 
-  AuthUser _handleAuthResponse(Map<String, dynamic> data, String username) {
+  AuthUser _handleAuthResponse(Map<String, dynamic> data) {
     final accessToken = _pickString(data, ['accessToken', 'AccessToken']);
     final refreshToken = _pickString(data, ['refreshToken', 'RefreshToken']);
 
     if (accessToken == null) throw Exception('No access token in response');
     if (refreshToken == null) throw Exception('No refresh token in response');
 
-    final userId = _extractUserIdFromJwt(accessToken) ?? '';
+    final userId = _extractClaimFromJwt(accessToken, 'UserId') ?? '';
+    final displayName = _extractClaimFromJwt(accessToken, 'Username') ?? '';
+
     final user = AuthUser(
       userId: userId,
-      username: username,
+      displayName: displayName,
       token: accessToken,
       refreshToken: refreshToken,
     );
@@ -138,19 +135,19 @@ class AuthRepository {
   Future<void> _storeUser(AuthUser user) async {
     await _secureStorage.write(key: ApiConstants.tokenStorageKey, value: user.token);
     await _secureStorage.write(key: ApiConstants.refreshTokenStorageKey, value: user.refreshToken);
-    await _secureStorage.write(key: ApiConstants.usernameStorageKey, value: user.username);
+    await _secureStorage.write(key: ApiConstants.displayNameStorageKey, value: user.displayName);
     await _secureStorage.write(key: ApiConstants.userIdStorageKey, value: user.userId);
   }
 
-  /// Decodes the JWT payload and extracts the `UserId` claim.
-  String? _extractUserIdFromJwt(String token) {
+  /// Decodes the JWT payload and extracts a named claim.
+  String? _extractClaimFromJwt(String token, String claim) {
     try {
       final parts = token.split('.');
       if (parts.length != 3) return null;
       final payload = base64Url.normalize(parts[1]);
       final payloadJson = utf8.decode(base64Url.decode(payload));
       final map = json.decode(payloadJson) as Map<String, dynamic>;
-      return map['UserId'] as String?;
+      return map[claim] as String?;
     } catch (_) {
       return null;
     }

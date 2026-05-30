@@ -8,54 +8,49 @@ cs_path: TrackMate.Infrastructure/Services/AuthService.cs
 
 ## Purpose
 
-Implements `IAuthService`. Handles user registration, login, token refresh, and password hashing/verification. Registered as a Singleton.
-
-## Password Hashing
-
-| Setting | Value |
-|---------|-------|
-| Algorithm | PBKDF2-SHA256 (`Rfc2898DeriveBytes.Pbkdf2`) |
-| Iterations | 100,000 |
-| Salt size | 32 bytes (`RandomNumberGenerator.GetBytes`) |
-| Hash size | 32 bytes |
-| Storage | `[salt (32)][hash (32)]` = 64 bytes total in `AuthModel.Secret` |
-
-`VerifyPassword` uses `CryptographicOperations.FixedTimeEquals` — constant-time comparison to prevent timing attacks.
+Implements `IAuthService`. Handles OAuth sign-in (upsert-first account creation), token refresh, and refresh-token rotation. Registered as a Singleton. The previous email/password implementation (PBKDF2 hashing, `Register`, `Login`) has been removed.
 
 ## Methods
 
-### `IsUsernameExistsAsync(string username)`
-Computes `authId = AuthHelper.GetAuthId(UsernamePassword, username)` and does a direct `GetItemByIdAsync<AuthModel>` — O(1) lookup.
-
-### `RegisterWithUsernamePasswordAsync(RegisterModel)`
-1. Creates `AccountModel` with a new `Guid` ID.
-2. Creates `AuthModel` — `UserId = account.GetItemId()`, hashed password.
-3. Generates access token and refresh token.
-4. Saves both models.
-5. Returns `AuthResponse`.
-
-### `LoginWithUsernamePasswordAsync(LoginModel)`
-1. Looks up `AuthModel` by `authId`.
-2. Verifies password with `VerifyPassword`.
-3. Generates new token pair (issues a new refresh token each login).
-4. Updates `LastUsedAt` and saves.
-5. Returns `AuthResponse`.
+### `SignInWithOAuthAsync(string provider, string idToken)`
+1. Resolves the correct `IOAuthProvider` via `_providerFactory.GetProvider(provider)`.
+2. Calls `oauthProvider.VerifyTokenAsync(idToken)` → `OAuthProfile`.
+3. Maps `provider` string → `AuthType` enum (`google` → `OAuthGoogle`, etc.).
+4. Computes `authId = AuthHelper.GetAuthId(authType, profile.Sub)` — deterministic ID.
+5. **Upsert logic**:
+   - **First sign-in**: creates a new `AccountModel` (new `Guid` ID, `FullName`, `PhotoUrl`) and a new `AuthModel` (`IsVerified = true`). Saves both.
+   - **Returning user**: updates `DisplayName` and `LastUsedAt` on the existing `AuthModel`. Saves.
+6. Issues a new access token + refresh token pair via `_tokenService` and returns `AuthResponse`.
 
 ### `RefreshTokenAsync(string refreshToken)`
 1. Loads `RefreshTokenModel` by token (O(1) — token is the ID).
 2. Rejects if revoked or expired.
 3. Sets `IsRevoked = true`, saves old token.
 4. Loads `AuthModel` via `storedToken.AuthId`.
-5. Generates new token pair.
-6. Returns `AuthResponse`.
+5. Issues new token pair and returns `AuthResponse`.
 
 ### `CreateAndSaveRefreshTokenAsync(AuthModel)` — private
 Creates a `RefreshTokenModel` with `Id = rawToken`, saves it, and returns the raw token. Expiry from `Jwt:RefreshExpirationDays` (default 30).
 
+## Data Flow
+
+```
+POST /api/auth/signin/oauth  { provider, idToken }
+  → AuthController.SignInWithOAuth
+  → AuthService.SignInWithOAuthAsync
+      → OAuthProviderFactory.GetProvider(provider)
+      → IOAuthProvider.VerifyTokenAsync(idToken) → OAuthProfile
+      → GetItemByIdAsync<AuthModel>(authId)
+          ├─ null  → create AccountModel + AuthModel, save both
+          └─ found → update DisplayName + LastUsedAt, save
+      → TokenService.GenerateAccessToken + GenerateRefreshToken
+      → return AuthResponse
+```
+
 ## Dependencies
 
-- [[../../TrackMate.Application/Interfaces/ITokenService]] — `TokenService`
-- [[../../TrackMate.Application/Interfaces/IDatabaseContext]] — `MongoDbContext`
-- [[../../TrackMate.Domain/Helpers/AuthHelper]]
-- [[../../TrackMate.Domain/Models/AccountModel]] — `AuthModel`, `AccountModel`, `AuthType`
-- [[../../TrackMate.Domain/Models/RefreshTokenModel]]
+- [[ITokenService]] — `TokenService`
+- [[IDatabaseContext]] — `MongoDbContext`
+- [[IOAuthProviderFactory]] — resolves the concrete OAuth provider
+- [[AuthHelper]]
+- [[AccountModel]], [[AuthModel]], [[AuthType]], [[RefreshTokenModel]]

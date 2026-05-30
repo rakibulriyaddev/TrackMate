@@ -16,39 +16,26 @@ public class AuthController : ControllerBase
         _authService = authService;
     }
 
-    [HttpPost("register/username-password")]
-    public async Task<IActionResult> RegisterWithUsernamePassword([FromBody] RegisterModel registerModel)
-    {
-        try
-        {
-            if (await _authService.IsUsernameExistsAsync(registerModel.Username))
-                return BadRequest("Username is taken");
-
-            var response = await _authService.RegisterWithUsernamePasswordAsync(registerModel);
-            return Ok(response);
-        }
-        catch (Exception ex)
-        {
-            return BadRequest("An unexpected error occurred during registration: " + ex.Message);
-        }
-    }
-
-    [HttpPost("login/username-password")]
+    [HttpPost("signin/oauth")]
     [EnableRateLimiting("login")]
-    public async Task<IActionResult> LoginWithUsernamePassword([FromBody] LoginModel loginModel)
+    public async Task<IActionResult> SignInWithOAuth([FromBody] OAuthSignInRequest request)
     {
         try
         {
-            var response = await _authService.LoginWithUsernamePasswordAsync(loginModel);
+            var response = await _authService.SignInWithOAuthAsync(request.Provider, request.IdToken);
             return Ok(response);
+        }
+        catch (NotSupportedException ex)
+        {
+            return BadRequest(ex.Message);
         }
         catch (UnauthorizedAccessException)
         {
-            return Unauthorized("Invalid username or password");
+            return Unauthorized("OAuth token verification failed.");
         }
         catch (Exception ex)
         {
-            return BadRequest("An unexpected error occurred during login: " + ex.Message);
+            return BadRequest("An unexpected error occurred: " + ex.Message);
         }
     }
 

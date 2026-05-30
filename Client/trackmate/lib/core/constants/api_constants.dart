@@ -7,8 +7,7 @@ class ApiConstants {
   static const String baseUrl = 'http://localhost:7000';
 
   // ─── Auth ────────────────────────────────────────────────────────────────
-  static const String registerPath = '/api/auth/register/username-password';
-  static const String loginPath = '/api/auth/login/username-password';
+  static const String oauthSignInPath = '/api/auth/signin/oauth';
   static const String refreshPath = '/api/auth/refresh';
 
   // ─── Social ──────────────────────────────────────────────────────────────
@@ -32,6 +31,6 @@ class ApiConstants {
   // ─── Storage keys ────────────────────────────────────────────────────────
   static const String tokenStorageKey = 'auth_token';
   static const String refreshTokenStorageKey = 'auth_refresh_token';
-  static const String usernameStorageKey = 'auth_username';
+  static const String displayNameStorageKey = 'auth_display_name';
   static const String userIdStorageKey = 'auth_user_id';
 }

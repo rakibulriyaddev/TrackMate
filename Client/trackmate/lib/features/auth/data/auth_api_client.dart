@@ -23,7 +23,7 @@ class AuthApiClient {
 
   Dio get dio => _dio;
 
-  /// Add auth token to requests. Call after login/register.
+  /// Add auth token to requests. Call after sign-in.
   void setAuthToken(String token) {
     _dio.options.headers['Authorization'] = 'Bearer $token';
   }
@@ -104,34 +104,14 @@ class AuthApiClient {
     );
   }
 
-  /// POST to register endpoint.
-  Future<Map<String, dynamic>> register({
-    required String fullName,
-    required String username,
-    required String password,
+  /// POST to OAuth sign-in endpoint.
+  Future<Map<String, dynamic>> signInWithOAuth({
+    required String provider,
+    required String idToken,
   }) async {
     final response = await _dio.post(
-      ApiConstants.registerPath,
-      data: {
-        'fullName': fullName,
-        'username': username,
-        'password': password,
-      },
-    );
-    return response.data as Map<String, dynamic>;
-  }
-
-  /// POST to login endpoint.
-  Future<Map<String, dynamic>> login({
-    required String username,
-    required String password,
-  }) async {
-    final response = await _dio.post(
-      ApiConstants.loginPath,
-      data: {
-        'username': username,
-        'password': password,
-      },
+      ApiConstants.oauthSignInPath,
+      data: {'provider': provider, 'idToken': idToken},
     );
     return response.data as Map<String, dynamic>;
   }

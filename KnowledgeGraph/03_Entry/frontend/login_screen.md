@@ -8,22 +8,21 @@ dart_path: lib/features/auth/presentation/screens/login_screen.dart
 
 ## Purpose
 
-Sign-in form screen. Validates username and password, calls `authStateProvider.notifier.login()`, handles error display, and navigates to home on success.
+Sign-in screen. Previously a username/password form; now displays a single "Continue with Google" button. Delegates to `authStateProvider.notifier.signInWithOAuth()` and navigates to home on success.
 
 ## Key Classes
 
 - **`LoginScreen`** (`ConsumerStatefulWidget`) — route: `/login`
-- **`_LoginScreenState`** — owns form key, text controllers, and a fade+slide animation controller that plays on mount.
-- **`_PrimaryButton`** — private stateless button with loading spinner state.
+- **`_LoginScreenState`** — owns a fade+slide animation controller that plays on mount.
+- **`_GoogleSignInButton`** — private stateless widget with a loading spinner and a custom `_GoogleLogoPainter`.
 
-## Key Method: `_submit()`
+## Key Method: `_handleGoogleSignIn()`
 
 ```
-validate form fields
-  → authStateProvider.notifier.login(username, password)
+authStateProvider.notifier.signInWithOAuth(googleSignInProviderInstance)
   → read state
     ├─ hasValue && value != null → context.go(AuthRoutes.home)
-    └─ hasError → SnackBar shown automatically by global error interceptor
+    └─ error → surfaced automatically by global error interceptor
 ```
 
 ## UI Structure
@@ -31,21 +30,16 @@ validate form fields
 ```
 Scaffold
   └─ SafeArea > FadeTransition > SlideTransition > SingleChildScrollView
-       ├─ _buildHeader()     — icon badge + "TrackMate" title + subtitle
-       ├─ _buildFormCard()   — white card with Form
-       │    ├─ AuthTextField (username)
-       │    ├─ AuthTextField (password, obscure)
-       │    └─ _PrimaryButton "Sign In"
+       ├─ _buildHeader()      — icon badge + "TrackMate" title + "Sign in to your account"
+       ├─ _buildCard()        — white card with _GoogleSignInButton
        └─ _buildRegisterRow() — "Don't have an account? Register"
 ```
 
-## Dependencies
-
-- [[../providers/auth_provider]] — `authStateProvider`
-- [[../widgets/auth_text_field]] — `AuthTextField`
-- [[../../../../core/utils/validators]] — `isValidUsername`, `isValidPassword`
-- [[auth_routes]] — `AuthRoutes.home`, `AuthRoutes.register`
-
 ## Notes
 
-- Password field uses `Validators.isValidPassword`, which enforces the strong password policy (minimum length + complexity requirements) added in the auth hardening commit.
+The `_GoogleLogoPainter` custom-paints the Google logo using four arc segments (G-brand colours) — avoids a third-party asset dependency.
+
+## Dependencies
+
+- [[auth_provider]] — `authStateProvider`, `googleSignInProviderInstance`
+- [[auth_routes]] — `AuthRoutes.home`, `AuthRoutes.register`

@@ -8,14 +8,15 @@ dart_path: lib/features/auth/presentation/providers/auth_provider.dart
 
 ## Purpose
 
-Riverpod provider layer for authentication. Exposes `authStateProvider` which holds the current `AuthUser?` and drives login, register, and logout actions. Also declares the two infrastructure providers that the rest of the app shares.
+Riverpod provider layer for authentication. Exposes `authStateProvider` which holds the current `AuthUser?` and drives OAuth sign-in and logout. Also declares the two infrastructure providers shared across the app.
 
 ## Providers
 
 | Provider | Type | Description |
 |----------|------|-------------|
+| `googleSignInProviderInstance` | `GoogleSignInProvider` | Single shared `GoogleSignInProvider` instance |
 | `authApiClientProvider` | `Provider<AuthApiClient>` | Single `AuthApiClient` instance — shared Dio used by social/chat clients |
-| `authRepositoryProvider` | `Provider<AuthRepository>` | Single `AuthRepository` instance |
+| `authRepositoryProvider` | `Provider<AuthRepository>` | Single `AuthRepository` wired to `googleSignInProviderInstance` |
 | `authStateProvider` | `AsyncNotifierProvider<AuthNotifier, AuthUser?>` | Current auth state. `null` = not logged in. `AsyncLoading` = in-progress. |
 
 ## AuthNotifier
@@ -32,9 +33,10 @@ Extends `AsyncNotifier<AuthUser?>`.
 
 | Method | Description |
 |--------|-------------|
-| `register(fullName, username, password)` | Sets state to `AsyncLoading`, then calls `AuthRepository.register()`, wraps in `AsyncValue.guard` |
-| `login(username, password)` | Same pattern for login |
+| `signInWithOAuth(OAuthProvider provider)` | Sets state to `AsyncLoading`, calls `AuthRepository.signInWithOAuth(provider)`, wraps in `AsyncValue.guard` |
 | `logout()` | Calls `AuthRepository.logout()`, sets state to `AsyncData(null)` — GoRouter redirect fires |
+
+`register` and `login` actions were removed when the app migrated to OAuth-only authentication.
 
 ### `_isTokenExpired(token)` — local JWT check
 
@@ -42,7 +44,9 @@ Decodes the JWT payload (base64), reads the `exp` Unix timestamp, and compares t
 
 ## Dependencies
 
-- [[../../data/auth_api_client]] — `AuthApiClient`
-- [[../../data/auth_repository]] — `AuthRepository`
-- [[../../domain/models/auth_user]] — `AuthUser`
-- Watched by [[../../../../core/router/app_router]] to trigger route redirects
+- [[auth_api_client]] — `AuthApiClient`
+- [[auth_repository]] — `AuthRepository`
+- [[auth_user]] — `AuthUser`
+- [[oauth_provider]] — `OAuthProvider` abstract type
+- [[google_sign_in_provider]] — `GoogleSignInProvider` concrete implementation
+- Watched by [[app_router]] to trigger route redirects

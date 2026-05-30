@@ -23,9 +23,9 @@ Reads from `IConfiguration`:
 | Claim | Value |
 |-------|-------|
 | `"UserId"` | `authModel.UserId` |
-| `"Username"` | `authModel.Identifier` (the username) |
+| `"Username"` | `authModel.DisplayName ?? authModel.Identifier` |
 
-Note: No `"Email"` or `"Role"` claims are currently set, so `TellMe.Email` and `TellMe.Role` will always be null.
+`DisplayName` is preferred so the client shows the user's OAuth display name. Falls back to `Identifier` (the OAuth `sub`) if `DisplayName` is not set.
 
 Signing: `HmacSha256` with `ClockSkew = TimeSpan.Zero` enforced at validation.
 
@@ -40,5 +40,5 @@ Returns a 64-byte cryptographically random string in Base64. This becomes the `R
 
 ## Dependencies
 
-- [[../../TrackMate.Application/Interfaces/ITokenService]]
-- [[../../TrackMate.Domain/Models/AccountModel]] — `AuthModel`
+- [[ITokenService]]
+- [[AuthModel]]

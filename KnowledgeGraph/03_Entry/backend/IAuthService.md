@@ -8,17 +8,16 @@ cs_path: TrackMate.Application/Interfaces/IAuthService.cs
 
 ## `IAuthService`
 
-Contract for user authentication operations.
+Contract for user authentication operations. The app is OAuth-only — email/password methods (`RegisterWithUsernamePasswordAsync`, `LoginWithUsernamePasswordAsync`, `IsUsernameExistsAsync`) have been removed.
 
 | Method | Returns | Description |
 |--------|---------|-------------|
-| `IsUsernameExistsAsync(string username)` | `Task<bool>` | Checks if an `AuthModel` record exists for the username |
-| `RegisterWithUsernamePasswordAsync(RegisterModel)` | `Task<AuthResponse>` | Creates account + auth record, returns token pair |
-| `LoginWithUsernamePasswordAsync(LoginModel)` | `Task<AuthResponse>` | Verifies password, returns token pair |
+| `SignInWithOAuthAsync(string provider, string idToken)` | `Task<AuthResponse>` | Verifies the OAuth id_token, upserts account + auth record, returns token pair |
 | `RefreshTokenAsync(string refreshToken)` | `Task<AuthResponse>` | Rotates refresh token, returns new token pair |
 
-Throws `UnauthorizedAccessException` for invalid credentials or expired/revoked tokens.
+Throws `UnauthorizedAccessException` for invalid OAuth tokens or expired/revoked refresh tokens.
+Throws `NotSupportedException` for an unrecognised OAuth provider name.
 
 ## Implementation
 
-[[../../TrackMate.Infrastructure/Services/AuthService]]
+[[AuthService]]

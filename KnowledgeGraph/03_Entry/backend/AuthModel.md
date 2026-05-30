@@ -20,12 +20,13 @@ Stores one authentication credential per auth method per user in the `authmodel`
 |-------|------|-------------|
 | `UserId` | `string` | References the owning `AccountModel.Id` |
 | `Type` | `AuthType` | Which auth method this record covers |
-| `Identifier` | `string` | Username, email, phone, or OAuth subject |
-| `Secret` | `byte[]?` | PBKDF2-SHA256 hash for passwords; null for OAuth/Passkey |
-| `IsVerified` | `bool` | Email/phone verification state |
+| `Identifier` | `string` | OAuth subject (`sub` claim) or username for password-based methods |
+| `Secret` | `byte[]?` | PBKDF2-SHA256 hash for passwords; `null` for OAuth |
+| `DisplayName` | `string?` | Human-readable name from the OAuth profile; updated on every sign-in |
+| `IsVerified` | `bool` | Always `true` for OAuth (the provider has already verified the identity) |
 | `LastUsedAt` | `DateTime` | Timestamp of the last successful auth |
 
-**ID**: `AuthHelper.GetAuthId(Type, Identifier)` → MD5 of `"{type}/{identifier}"`. Makes username lookup O(1) with no secondary index.
+**ID**: `AuthHelper.GetAuthId(Type, Identifier)` → MD5 of `"{type}/{identifier}"`. Makes subject lookup O(1) with no secondary index.
 
 ## Dependencies
 
@@ -36,4 +37,4 @@ Stores one authentication credential per auth method per user in the `authmodel`
 
 ## Notes
 
-PBKDF2 with SHA-256, 100 000 iterations, 32-byte output. The `Secret` field is null for non-password methods (OAuth, Passkey) — verification for those paths is not yet implemented.
+`Secret` is `null` for all OAuth records — token verification is handled by `GoogleOAuthProvider` before `AuthService` ever writes the `AuthModel`. `DisplayName` is refreshed from the OAuth profile on every sign-in so it stays in sync with the user's provider profile.

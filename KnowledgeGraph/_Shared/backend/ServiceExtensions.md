@@ -19,8 +19,12 @@ All DI registration and middleware pipeline configuration in one place, split in
 - Registers as **Singleton**:
   - `MongoClientFactory` — connection pool
   - `ITokenService` → `TokenService`
-  - `IAuthService` → `AuthService`
   - `IDatabaseContext` → `MongoDbContext`
+  - `IAuthService` → `AuthService`
+- **OAuth provider pipeline** (registered in this order):
+  - `HttpClient<GoogleOAuthProvider>` — typed `HttpClient` for token-info calls
+  - `IOAuthProvider` → `GoogleOAuthProvider` — concrete provider (add new providers here)
+  - `IOAuthProviderFactory` → `OAuthProviderFactory` — resolves provider by name
 
 ### `AddAuthentication(WebApplicationBuilder)`
 Reads `Jwt:Secret`, `Jwt:Issuer`, `Jwt:Audience` from `IConfiguration` and configures JWT Bearer with:
@@ -32,7 +36,7 @@ Reads `Jwt:Secret`, `Jwt:Issuer`, `Jwt:Audience` from `IConfiguration` and confi
 Adds an `"AdminOnly"` policy (`RequireRole("Admin")`). Not currently applied to any endpoint.
 
 ### `AddRateLimiting(WebApplicationBuilder)`
-`"login"` policy — **Fixed Window**, 5 requests per minute, partitioned per remote IP. `QueueLimit = 0` (no queuing — reject immediately). Applied to `POST /api/auth/login/username-password` and `POST /api/auth/refresh`.
+`"login"` policy — **Fixed Window**, 5 requests per minute, partitioned per remote IP. `QueueLimit = 0` (no queuing — reject immediately). Applied to `POST /api/auth/signin/oauth` and `POST /api/auth/refresh`.
 
 ### `UseApplicationServices(WebApplication)`
 Registers middleware in this order:
@@ -46,12 +50,8 @@ Registers middleware in this order:
 
 ## Dependencies
 
-- [[../Middleware/RequestContextMiddleware]]
-- [[../../TrackMate.Api/Hubs/ChatHub]]
-- [[../../TrackMate.Application/Interfaces/IAuthService]]
-- [[../../TrackMate.Application/Interfaces/IDatabaseContext]]
-- [[../../TrackMate.Application/Interfaces/ITokenService]]
-- [[../../TrackMate.Infrastructure/MongoDB/MongoClientFactory]]
-- [[../../TrackMate.Infrastructure/MongoDB/MongoDbContext]]
-- [[../../TrackMate.Infrastructure/Services/AuthService]]
-- [[../../TrackMate.Infrastructure/Services/TokenService]]
+- [[RequestContextMiddleware]]
+- [[IAuthService]], [[ITokenService]], [[IDatabaseContext]]
+- [[MongoClientFactory]], [[MongoDbContext]]
+- [[IOAuthProvider]], [[IOAuthProviderFactory]]
+- [[GoogleOAuthProvider]], [[OAuthProviderFactory]]

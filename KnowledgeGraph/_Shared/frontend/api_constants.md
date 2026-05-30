@@ -20,9 +20,10 @@ Single source of truth for every URL path and secure-storage key used in the app
 | Constant | Path |
 |----------|------|
 | `baseUrl` | `http://localhost:7000` (use `10.0.2.2:7000` for Android emulator) |
-| `registerPath` | `POST /api/auth/register/username-password` |
-| `loginPath` | `POST /api/auth/login/username-password` |
+| `oauthSignInPath` | `POST /api/auth/signin/oauth` |
 | `refreshPath` | `POST /api/auth/refresh` |
+
+Email/password paths (`registerPath`, `loginPath`) were removed when the app migrated to OAuth-only authentication.
 
 ### Social (`/api/social/…`)
 | Constant | Path |
@@ -47,9 +48,11 @@ Single source of truth for every URL path and secure-storage key used in the app
 |-----|-------------|
 | `tokenStorageKey` | JWT access token |
 | `refreshTokenStorageKey` | Refresh token |
-| `usernameStorageKey` | Current user's username |
+| `displayNameStorageKey` | User's display name (from OAuth profile) |
 | `userIdStorageKey` | Current user's ID |
+
+`usernameStorageKey` was replaced by `displayNameStorageKey` during the OAuth migration.
 
 ## Dependencies
 
-Used by: [[../../../features/auth/data/auth_api_client]], [[../../../features/auth/data/auth_repository]], [[../../../features/home/data/social_api_client]], [[../../../features/chat/data/chat_api_client]]
+Used by: [[auth_api_client]], [[auth_repository]], [[social_api_client]], [[chat_api_client]]
