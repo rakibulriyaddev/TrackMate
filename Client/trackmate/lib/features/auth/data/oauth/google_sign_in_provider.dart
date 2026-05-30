@@ -9,7 +9,7 @@ class GoogleSignInProvider implements OAuthProvider {
           // Set this to your Web OAuth 2.0 Client ID from Google Cloud Console.
           serverClientId: const String.fromEnvironment(
             'GOOGLE_SERVER_CLIENT_ID',
-            defaultValue: '',
+            defaultValue: '955760223719-grlj9u8r5snsl66qc30espcqc22dll0c.apps.googleusercontent.com',
           ),
           scopes: ['email', 'profile'],
         );
