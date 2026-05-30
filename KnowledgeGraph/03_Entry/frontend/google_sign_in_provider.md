@@ -22,12 +22,7 @@ Implements `OAuthProvider` for Google Sign-In using the `google_sign_in` Flutter
 
 ## Configuration
 
-`serverClientId` is read from the compile-time environment variable `GOOGLE_SERVER_CLIENT_ID` (default: empty string). This must be set to the **Web OAuth 2.0 Client ID** from Google Cloud Console — Android requires `serverClientId` to be present in order to obtain an `idToken`.
-
-Pass it at build time:
-```
-flutter build apk --dart-define=GOOGLE_SERVER_CLIENT_ID=<your-web-client-id>
-```
+`serverClientId` is a hardcoded top-level constant `_serverClientId` in the file (Web OAuth 2.0 Client ID from Google Cloud Console). Android requires `serverClientId` to be present in order to obtain an `idToken`.
 
 ## Notes
 

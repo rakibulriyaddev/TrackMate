@@ -37,9 +37,8 @@ Read from `IConfiguration` in the constructor:
 | Key | Purpose |
 |-----|---------|
 | `Google:AndroidClientId` | Android OAuth 2.0 Client ID |
-| `Google:WebClientId` | Web OAuth 2.0 Client ID |
 
-Both are optional — if neither is configured, audience validation is skipped. At least one should be set in production.
+Optional — if not configured, audience validation is skipped. Should be set in production.
 
 ## Notes
 
