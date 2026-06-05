@@ -14,7 +14,6 @@ Account-creation screen. Previously a full name/username/password form; now mirr
 
 - **`RegisterScreen`** (`ConsumerStatefulWidget`) — route: `/register`
 - **`_RegisterScreenState`** — owns a fade+slide animation controller that plays on mount.
-- **`_GoogleSignInButton`** — same pattern as in `login_screen.dart` (local copy in this file).
 
 ## Key Method: `_handleGoogleSignIn()`
 
@@ -26,7 +25,7 @@ Identical to `LoginScreen._handleGoogleSignIn()` — calls `signInWithOAuth(goog
 Scaffold
   └─ SafeArea > FadeTransition > SlideTransition > SingleChildScrollView
        ├─ _buildHeader()   — icon badge + "TrackMate" title + "Create your account"
-       ├─ _buildCard()     — white card with _GoogleSignInButton
+       ├─ _buildCard()     — white card with GoogleSignInButton (shared widget)
        └─ _buildLoginRow() — "Already have an account? Sign In"
 ```
 
@@ -34,3 +33,4 @@ Scaffold
 
 - [[auth_provider]] — `authStateProvider`, `googleSignInProviderInstance`
 - [[auth_routes]] — `AuthRoutes.login`, `AuthRoutes.home`
+- [[google_sign_in_button]] — shared Google sign-in button widget

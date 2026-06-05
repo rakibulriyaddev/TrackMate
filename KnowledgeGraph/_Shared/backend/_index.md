@@ -21,6 +21,7 @@ ASP.NET Core infrastructure: DI registration, middleware pipeline, MongoDB conne
 | [[ChecksumExtension]] | MD5-based deterministic ID generation (`ToMd5()` extension on `string`) |
 | [[StringExtension]] | General string utilities used across controllers and services |
 | [[RepositoryItem]] | Generic base class for MongoDB documents (`Id`, serialization helpers) |
+| [[appsettings]] | Root API configuration — Google `WebClientId`, JWT settings, logging |
 
 ## Key Design Decisions
 

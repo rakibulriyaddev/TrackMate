@@ -127,7 +127,7 @@ class AuthRepository {
       token: accessToken,
       refreshToken: refreshToken,
     );
-    _storeUser(user);
+    await _storeUser(user);
     _apiClient.setAuthToken(accessToken);
     return user;
   }

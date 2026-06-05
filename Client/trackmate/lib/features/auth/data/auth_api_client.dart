@@ -38,7 +38,7 @@ class AuthApiClient {
   /// [onRefreshFailed] is called when the refresh itself fails — use it to force logout.
   void setupRefreshInterceptor({
     required Future<String> Function() onRefresh,
-    required void Function() onRefreshFailed,
+    required Future<void> Function() onRefreshFailed,
   }) {
     _dio.interceptors.add(
       InterceptorsWrapper(
@@ -60,7 +60,7 @@ class AuthApiClient {
             final retryResponse = await _dio.fetch(retryOptions);
             handler.resolve(retryResponse);
           } catch (_) {
-            onRefreshFailed();
+            await onRefreshFailed();
             handler.next(error);
           } finally {
             _isRefreshing = false;

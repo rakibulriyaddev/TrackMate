@@ -22,9 +22,9 @@ namespace TrackMate.Infrastructure.OAuth
 
             _allowedClientIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            var androidClientId = configuration["Google:AndroidClientId"];
+            var webClientId = configuration["Google:WebClientId"];
 
-            if (!string.IsNullOrWhiteSpace(androidClientId)) _allowedClientIds.Add(androidClientId);
+            if (!string.IsNullOrWhiteSpace(webClientId)) _allowedClientIds.Add(webClientId);
         }
 
         public async Task<OAuthProfile> VerifyTokenAsync(string idToken)

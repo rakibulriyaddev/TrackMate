@@ -20,6 +20,7 @@ Login and registration screens plus the auth state management layer. Both screen
 | [[auth_provider]] | Presentation | `AuthNotifier` — `signInWithOAuth`, `logout` actions |
 | [[login_screen]] | Presentation | "Continue with Google" button; delegates to `AuthNotifier.signInWithOAuth()` |
 | [[register_screen]] | Presentation | Same as `login_screen` — account created automatically on first OAuth sign-in |
+| [[google_sign_in_button]] | Presentation | Shared `OutlinedButton` widget with Google logo and loading state; used by both screens |
 | [[auth_text_field]] | Presentation | **Removed** — no longer needed without text-input forms |
 
 ## Data Flow

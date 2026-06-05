@@ -2,7 +2,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 
 import 'oauth_provider.dart';
 
-const _serverClientId = '955760223719-grlj9u8r5snsl66qc30espcqc22dll0c.apps.googleusercontent.com';
+const _serverClientId = '955760223719-g50fd8n8g0l65iecmpjh5bibn5u93u5o.apps.googleusercontent.com';
 
 class GoogleSignInProvider implements OAuthProvider {
   GoogleSignInProvider()

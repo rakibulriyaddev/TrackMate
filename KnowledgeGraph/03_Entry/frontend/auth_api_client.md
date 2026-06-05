@@ -42,10 +42,10 @@ Request gets 401
   └─ not a refresh endpoint and not already refreshing?
        ├─ call onRefresh() → get new access token
        │    └─ retry original request with new token
-       └─ onRefresh fails → call onRefreshFailed() (force logout)
+       └─ onRefresh fails → await onRefreshFailed() (force logout)
 ```
 
-`_isRefreshing` flag prevents concurrent refresh races.
+`_isRefreshing` flag prevents concurrent refresh races. `onRefreshFailed` is typed as `Future<void> Function()` and is awaited before `handler.next(error)` so token clearing fully completes before the error propagates.
 
 ### Error Interceptor Logic
 

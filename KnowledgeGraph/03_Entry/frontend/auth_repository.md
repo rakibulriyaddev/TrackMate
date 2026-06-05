@@ -43,7 +43,7 @@ Takes an `OAuthProvider` (e.g. `GoogleSignInProvider`) in addition to the API cl
 |--------|-------------|
 | `_performRefresh()` | Reads refresh token from storage → `POST /api/auth/refresh` → stores new tokens → returns new access token |
 | `_clearStoredTokens()` | Deletes all 4 secure storage keys |
-| `_handleAuthResponse(data)` | Extracts tokens (case-insensitive), decodes `UserId` and `Username` claims from JWT, stores, sets header, returns `AuthUser` |
+| `_handleAuthResponse(data)` | `async` — extracts tokens (case-insensitive), decodes `UserId` and `Username` claims from JWT, `await`s `_storeUser`, sets header, returns `AuthUser` |
 | `_extractClaimFromJwt(token, claim)` | Base64-decodes the JWT payload and reads a named claim |
 | `_pickString(map, keys)` | Tries multiple key casings since backend may serialize `accessToken` or `AccessToken` |
 
