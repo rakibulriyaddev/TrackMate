@@ -50,7 +50,7 @@ class AuthRepository {
       provider: provider.providerName,
       idToken: idToken,
     );
-    return _handleAuthResponse(data);
+    return await _handleAuthResponse(data);
   }
 
   Future<void> logout() async {
@@ -111,7 +111,7 @@ class AuthRepository {
     await _secureStorage.delete(key: ApiConstants.userIdStorageKey);
   }
 
-  AuthUser _handleAuthResponse(Map<String, dynamic> data) {
+  Future<AuthUser> _handleAuthResponse(Map<String, dynamic> data) async {
     final accessToken = _pickString(data, ['accessToken', 'AccessToken']);
     final refreshToken = _pickString(data, ['refreshToken', 'RefreshToken']);
 
@@ -133,10 +133,22 @@ class AuthRepository {
   }
 
   Future<void> _storeUser(AuthUser user) async {
-    await _secureStorage.write(key: ApiConstants.tokenStorageKey, value: user.token);
-    await _secureStorage.write(key: ApiConstants.refreshTokenStorageKey, value: user.refreshToken);
-    await _secureStorage.write(key: ApiConstants.displayNameStorageKey, value: user.displayName);
-    await _secureStorage.write(key: ApiConstants.userIdStorageKey, value: user.userId);
+    await _secureStorage.write(
+      key: ApiConstants.tokenStorageKey,
+      value: user.token,
+    );
+    await _secureStorage.write(
+      key: ApiConstants.refreshTokenStorageKey,
+      value: user.refreshToken,
+    );
+    await _secureStorage.write(
+      key: ApiConstants.displayNameStorageKey,
+      value: user.displayName,
+    );
+    await _secureStorage.write(
+      key: ApiConstants.userIdStorageKey,
+      value: user.userId,
+    );
   }
 
   /// Decodes the JWT payload and extracts a named claim.
