@@ -10,6 +10,10 @@ class ApiConstants {
   static const String oauthSignInPath = '/api/auth/signin/oauth';
   static const String refreshPath = '/api/auth/refresh';
 
+  // ─── App ─────────────────────────────────────────────────────────────────
+  static const String appVersionPath = '/api/app/version';
+  static const String playStorePackageName = 'com.trackmate.app';
+
   // ─── Social ──────────────────────────────────────────────────────────────
   static const String conversationsPath = '/api/social/conversations';
   static const String groupsPath = '/api/social/groups';

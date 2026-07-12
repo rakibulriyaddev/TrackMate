@@ -4,6 +4,8 @@ import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
+import 'core/services/app_version_service.dart';
+import 'core/services/update_checker.dart';
 import 'location_gate.dart';
 import 'splash_screen.dart';
 
@@ -36,6 +38,15 @@ class _RootAppState extends State<RootApp> {
     });
   }
 
+  Future<void> _checkForUpdate() async {
+    final service = AppVersionService();
+    final current = await service.getFrontendVersion();
+    final latest = await service.getBackendVersion();
+    if (latest == null) return;
+    updateSeverityNotifier.value =
+        compareVersions(currentVersion: current, latestVersion: latest);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_showSplash) {
@@ -44,6 +55,7 @@ class _RootAppState extends State<RootApp> {
         home: SplashScreen(
           onComplete: () {
             setState(() => _showSplash = false);
+            _checkForUpdate();
           },
         ),
       );

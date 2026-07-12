@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'core/services/app_version_service.dart';
+
 class SplashScreen extends StatefulWidget {
   final VoidCallback onComplete;
 
@@ -29,6 +31,11 @@ class _SplashScreenState extends State<SplashScreen>
   late Animation<double> _subtitleOpacityAnimation;
   late Animation<double> _taglineOpacityAnimation;
   late Animation<double> _fadeOutAnimation;
+
+  final _versionService = AppVersionService();
+  String? _frontendVersion;
+
+  String get _versionLabel => _frontendVersion == null ? '' : 'v$_frontendVersion';
 
   @override
   void initState() {
@@ -136,6 +143,13 @@ class _SplashScreenState extends State<SplashScreen>
     );
 
     _startSequence();
+    _loadVersions();
+  }
+
+  Future<void> _loadVersions() async {
+    final frontend = await _versionService.getFrontendVersion();
+    if (!mounted) return;
+    setState(() => _frontendVersion = frontend);
   }
 
   Future<void> _startSequence() async {
@@ -374,6 +388,24 @@ class _SplashScreenState extends State<SplashScreen>
                       },
                     ),
                   ],
+                ),
+              ),
+
+              // Version label
+              Positioned(
+                bottom: 20,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: Text(
+                    _versionLabel,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w400,
+                      color: Colors.white.withOpacity(0.28),
+                      letterSpacing: 0.5,
+                    ),
+                  ),
                 ),
               ),
 
