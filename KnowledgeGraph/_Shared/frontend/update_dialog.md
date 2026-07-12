@@ -12,16 +12,17 @@ Renders the update prompt and opens the Play Store listing. The prompt severity 
 
 ## Key Class / Functions
 
-- **`UpdateOverlay`** (`StatelessWidget`) — `ValueListenableBuilder<UpdateSeverity?>` on `updateSeverityNotifier`. Renders `SizedBox.shrink()` when `null`/`none`. Otherwise renders a full-screen `Material(color: black54)` barrier centered on a plain `Dialog` (title, body copy, actions) — **not** a pushed `Route`.
-  - `UpdateSeverity.minor` → "Later" (clears the notifier) + "Update" buttons.
-  - `UpdateSeverity.major` → "Update" only; nothing clears the notifier, so it stays up until the user updates.
+- **`UpdateOverlay`** (`StatelessWidget`) — `ValueListenableBuilder<UpdateSeverity?>` on `updateSeverityNotifier`. Renders `SizedBox.shrink()` when `null`/`none`. Otherwise renders `Positioned.fill` (guarantees full-screen tap-blocking regardless of where it sits in the `Stack`) wrapping a `Material(color: black54)` barrier centered on a plain `Dialog` (title, body copy, actions) — **not** a pushed `Route`.
+  - `UpdateSeverity.minor` → "Later" (clears the notifier) + "Update" (opens the store **and** clears the notifier — tapping either button counts as the user's choice).
+  - `UpdateSeverity.major` → "Update" only; it opens the store but deliberately never clears the notifier, so the overlay stays up until an actual update is installed (next cold start reports a non-major version).
 - **`_openPlayStore()`** — launches `market://details?id=com.trackmate.app`, falling back to the `https://play.google.com/store/apps/details?id=...` web URL if the market link fails to resolve (`url_launcher`, `LaunchMode.externalApplication`).
 
 ## Dependencies
 
 - [[update_checker]] — `updateSeverityNotifier`, `UpdateSeverity`
 - [[api_constants]] — `ApiConstants.playStorePackageName`
-- Rendered by [[app|app.dart]] inside `MaterialApp.router`'s `builder`
+- Rendered by [[main|RootApp]] as a permanent `Stack` sibling of whichever startup phase is current (not inside `App()`/`MaterialApp.router` — see [[main]])
+- [[../../01_Startup/frontend/splash_screen|splash_screen]] — blocks its own hand-off to `LocationGate`/`StartupGate` until `updateSeverityNotifier` resolves back to `none`, so a minor prompt is guaranteed to close on splash and never carries over onto login/home; a major prompt (which never resolves) parks the whole app on splash indefinitely
 - `url_launcher` — requires `<queries>` entries for `market`/`https` schemes in [AndroidManifest.xml](../../../Client/trackmate/android/app/src/main/AndroidManifest.xml) (Android 11+ package visibility) or `canLaunchUrl`/`launchUrl` silently fail to resolve
 
 ## Notes — why this isn't a `showDialog`/pushed `Route`

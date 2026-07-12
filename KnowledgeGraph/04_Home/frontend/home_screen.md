@@ -53,6 +53,7 @@ Scaffold
     ├─ TrackMate logo + title
     └─ Actions: [Add DM] [Create Group] [Logout]
   Body Column
+    ├─ ValueListenableBuilder<bool>(locationAvailableNotifier) → _LocationOffBanner or SizedBox.shrink()
     ├─ _SearchBar (onChanged → setState _searchQuery)
     ├─ _SegmentedTabBar (All / Unread)
     └─ Expanded → asyncItems.when(...)
@@ -65,6 +66,7 @@ Scaffold
 
 | Widget | Purpose |
 |--------|---------|
+| `_LocationOffBanner` | Non-blocking, **non-dismissing** reminder — "Location is off — others can't see you" + Enable tap target wired to [[../../_Shared/frontend/location_status_service\|location_status_service]]'s `attemptEnableLocation()`. Shown only while `locationAvailableNotifier` is `false`; home is never blocked by it, only reminded. |
 | `_SegmentedTabBar` | Pill-style `TabBar` inside a rounded container |
 | `_SearchBar` | `TextField` with search icon prefix |
 | `_AppBarIconButton` | 36×36 bordered icon button |
@@ -88,3 +90,4 @@ Scaffold
 - [[../../../../features/auth/auth_routes]] — `AuthRoutes`
 - [[../../../../core/providers/signal_r_provider]] — `signalRConnectionProvider`, `signalRServiceProvider`
 - [[../../../../core/services/location_upload_service]] — `locationUploadServiceProvider`
+- [[../../../../core/services/location_status_service]] — `locationAvailableNotifier`, `attemptEnableLocation()` (drives `_LocationOffBanner`)

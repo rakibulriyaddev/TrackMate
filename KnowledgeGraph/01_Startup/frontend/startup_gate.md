@@ -1,32 +1,45 @@
 ---
-title: startup_gate.dart
+title: startup_gate.dart (removed)
 type: file
 dart_path: lib/startup_gate.dart
 ---
 
-# startup_gate.dart
+# startup_gate.dart — REMOVED
 
-## Purpose
+`lib/startup_gate.dart` was deleted. Its component, `StartupGate`, no longer exists. This note is kept as a pointer for any old links, per KG convention (notes are never deleted), rather than describing current code.
 
-Sits between [[location_gate|LocationGate]] and [[../../_Shared/frontend/app|App]] in the cold-start chain. Doesn't itself fetch anything — it awaits the startup-info `Future` that [[main|RootApp]] already kicked off at boot, then uses the result to set the router's initial destination before `App()` (and its `GoRouter`) ever mounts.
+## What replaced it
 
-## Key Class
+Everything `StartupGate` used to do — await the shared startup-info future, set [[../../_Shared/frontend/app_router|app_router]]'s `initialRouteProvider`, and show a retry UI on failure — was folded directly into [[splash_screen|SplashScreen]]. See that note for the full strictly-ordered fetch → route-decision → retry sequence (`_awaitStartupInfo()`, `_FetchState`).
 
-**`StartupGate`** (`ConsumerStatefulWidget`) — takes `child` (the widget to reveal once ready) and `startupInfoFuture` (a `Future<({String version, bool isAuthenticated})>` owned by `RootApp`, not created here).
+Cold-start chain is now:
 
-- `initState` → `_waitForStartupInfo()`: awaits `widget.startupInfoFuture`, then sets [[../../_Shared/frontend/app_router|app_router]]'s `initialRouteProvider` to `AuthRoutes.home` or `AuthRoutes.login` per `info.isAuthenticated`, then reveals `child`.
-- While waiting, renders a small spinner (`Color(0xFF0A1628)` background, `Color(0xFF00C2FF)` indicator) — visually matching [[location_gate|LocationGate]]'s own "checking" state.
+```
+SplashScreen (fetch + route decision + retry, in place)
+        ↓ onComplete (only once a real success answer is in)
+LocationGate
+        ↓
+App
+```
 
-## Why it doesn't fetch itself
+previously:
 
-The version/auth fetch (via [[../../_Shared/frontend/app_version_service|app_version_service]]`.fetchStartupInfo()`) is kicked off once in `RootApp.initState()`, *before* the splash animation even finishes, so [[../../_Shared/frontend/update_dialog|update_dialog]]'s `UpdateOverlay` can appear as early as the splash screen. `StartupGate` just awaits that same shared `Future` for routing purposes — if it called `fetchStartupInfo()` again itself, the endpoint would be hit twice per cold start for no benefit.
+```
+SplashScreen (animation + fetch-settle only)
+        ↓
+LocationGate
+        ↓
+StartupGate (fetch decision + retry screen)
+        ↓
+App
+```
 
-## Dependencies
+## Why it was removed
 
-- [[../../_Shared/frontend/app_router|app_router]] — `initialRouteProvider`
+The old split had `SplashScreen` merely wait for the fetch to *settle* (swallowing the error) while a separate downstream `StartupGate` was the only place that actually looked at success/failure and decided the route or showed a retry screen. This meant a failed fetch was invisible until *after* the splash animation had already finished and handed off — the user would sit through the full intro, past `LocationGate`, and only then see a "Can't Reach Server" screen. Merging the decision into splash itself means the retry loop happens on the very first screen, with no extra hop, and no separate widget needs its own `didUpdateWidget` re-fetch wiring — `SplashScreen` already had `initState`/`didUpdateWidget` for this purpose.
+
+## Dependencies (historical)
+
+- [[../../_Shared/frontend/app_router|app_router]] — `initialRouteProvider`, now set by [[splash_screen|SplashScreen]] instead
 - [[../../features/auth/auth_routes|auth_routes]] — `AuthRoutes.home`, `AuthRoutes.login`
-- [[main]] — owns and passes down `startupInfoFuture`
-
-## Notes
-
-Rendering the "not ready" state as a bare `Scaffold` (not its own `MaterialApp`) is deliberate — by this point in the tree it's already inside `RootApp`'s single persistent `MaterialApp` (see [[main]]), so it doesn't need to provide its own `Directionality`/`Theme` context.
+- [[main]] — used to own `startupInfoFuture` and pass it down along with `onRetry`; now passes both directly to [[splash_screen|SplashScreen]]

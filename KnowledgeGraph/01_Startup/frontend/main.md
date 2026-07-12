@@ -8,14 +8,15 @@ dart_path: lib/main.dart
 
 ## Purpose
 
-Application entry point. Initialises Flutter bindings, preserves the native splash screen until the first frame renders, wraps the widget tree in Riverpod's `ProviderScope`, and sequences the startup screens.
+Application entry point. Initialises Flutter bindings, preserves the native splash screen until the first frame renders, wraps the widget tree in Riverpod's `ProviderScope`, sequences the startup screens, and starts the app-lifetime location-awareness monitor.
 
 ## Key Classes
 
 - **`main()`** — Calls `WidgetsFlutterBinding.ensureInitialized()`, preserves the native splash via `FlutterNativeSplash.preserve()`, then runs `ProviderScope > RootApp`.
-- **`RootApp`** (`StatefulWidget`) — Owns the `_showSplash` boolean and `_startupInfoFuture`. Renders **one persistent `MaterialApp`** for the entire app lifetime — its `home` is a `Stack` of whichever startup phase is current plus [[../../_Shared/frontend/update_dialog|update_dialog]]'s `UpdateOverlay` on top, always. `_phaseContent()` switches between `SplashScreen` (while `_showSplash`) and `LocationGate > StartupGate > App` (after).
-- **`_startupInfoFuture`** — a `late final Future<({String version, bool isAuthenticated})>` initialized via `_fetchStartupInfo()` **in the field initializer**, so it starts running the moment `RootApp`'s state is created — in parallel with the splash animation and the location-permission check, not after them.
-- **`_fetchStartupInfo()`** — fetches the frontend version and calls [[../../_Shared/frontend/app_version_service|app_version_service]]`.fetchStartupInfo()` (backend version + server-confirmed `isAuthenticated`, sending the stored JWT if present), compares versions via [[../../_Shared/frontend/update_checker|update_checker]]`.compareVersions()` and sets `updateSeverityNotifier.value`, then returns the info record for [[startup_gate|StartupGate]] to consume (routing decision).
+- **`RootApp`** (`StatefulWidget`, `with WidgetsBindingObserver`) — Owns the `_showSplash` boolean. Renders **one persistent `MaterialApp`** for the entire app lifetime — its `home` is a `Stack` of whichever startup phase is current plus [[../../_Shared/frontend/update_dialog|update_dialog]]'s `UpdateOverlay` on top, always. `_phaseContent()` switches between `SplashScreen(onComplete)` (while `_showSplash`) and `App()` (after) — there is no gate widget anywhere in between; [[splash_screen|SplashScreen]] fully self-manages its own fetch/route/retry before ever calling `onComplete`.
+- **`initState`** — adds itself as a `WidgetsBindingObserver`, schedules `FlutterNativeSplash.remove()` on the first post-frame callback, and calls [[../../_Shared/frontend/location_status_service|location_status_service]]`.locationStatusMonitor.start()` — this is independent of splash and stays live for the rest of the app's lifetime, since the user can turn location off at any point after reaching home.
+- **`didChangeAppLifecycleState`** — on `AppLifecycleState.resumed`, calls `locationStatusMonitor.recheck()`. Permission grants/revokes aren't observable via a stream, so a resume-recheck is the only way to notice them (the GPS-toggle half is already covered live by the monitor's own stream subscription).
+- **`dispose`** — removes the lifecycle observer and calls `locationStatusMonitor.dispose()`.
 
 ## Startup Sequence
 
@@ -23,28 +24,30 @@ Application entry point. Initialises Flutter bindings, preserves the native spla
 main()
   └─ ProviderScope
        └─ RootApp  (single MaterialApp, home: Stack[_phaseContent(), UpdateOverlay])
-            ├─ (showSplash=true)  → SplashScreen
-            └─ (showSplash=false) → LocationGate → StartupGate → App
+            ├─ (showSplash=true)  → SplashScreen(onComplete)  — owns its own fetch + route decision + retry
+            └─ (showSplash=false) → App()
 
-   _startupInfoFuture kicked off in initState, in parallel with all of the above
+   locationStatusMonitor.start() kicked off in initState — runs for the app's entire lifetime,
+   independent of the splash/App phase switch above
 ```
 
 1. Native splash is preserved until `addPostFrameCallback` removes it (first real frame).
-2. `_startupInfoFuture` starts immediately (field initializer) — independent of splash/location.
-3. Flutter `SplashScreen` runs its fixed ~3.5s animation, regardless of whether the fetch has resolved.
-4. `onComplete` flips `_showSplash` false → [[location_gate|LocationGate]] checks GPS permission (blocks if disabled) → [[startup_gate|StartupGate]] awaits the *same* `_startupInfoFuture` (no second network call) to set `initialRouteProvider`, then reveals `App`.
-5. Whenever `_startupInfoFuture` resolves — typically well inside step 3's window — `updateSeverityNotifier` is set and `UpdateOverlay` renders immediately on top of *whichever phase is currently showing* (splash, the location-blocked screen, `StartupGate`'s spinner, or the routed app), because the overlay is a `Stack` sibling of the entire tree, not just of `App()`.
+2. `SplashScreen` plays its intro animation (~1.8s), then fetches version+auth in a strictly-ordered, self-contained sequence — see [[splash_screen]] for the full state machine (waiting → success/error, retry loops back through the same states). **Location is not involved at any point in this sequence** — see [[splash_screen]]'s Notes for why.
+3. On success, `SplashScreen` sets `initialRouteProvider` itself, blocks on any pending update dialog, fades out, then calls `onComplete` → `_showSplash` flips false → `App()` mounts directly, already routed correctly.
+4. On failure, `SplashScreen` shows an in-place soft error banner + persistent retry button and does **not** call `onComplete`.
+5. `updateSeverityNotifier` is set the moment the fetch resolves, and `UpdateOverlay` renders immediately as a `Stack` sibling of the entire tree — it only ever gets the chance to render over splash, since nothing proceeds past splash while an update prompt is open.
 
 ## Dependencies
 
-- [[splash_screen]] — animated splash widget
-- [[location_gate]] — GPS permission gate
-- [[startup_gate]] — awaits the shared startup-info future, sets the router's initial route
+- [[splash_screen]] — animated splash; owns its own fetch-await/route-decision/retry state machine entirely
 - [[app]] — root `MaterialApp.router` (routing/theme only; no longer owns the update overlay)
-- [[../../_Shared/frontend/app_version_service|app_version_service]], [[../../_Shared/frontend/update_checker|update_checker]], [[../../_Shared/frontend/update_dialog|update_dialog]] — startup update check + overlay
+- [[../../_Shared/frontend/location_status_service|location_status_service]] — `locationStatusMonitor`, started here and rechecked on every app resume
+- [[../../_Shared/frontend/update_checker|update_checker]], [[../../_Shared/frontend/update_dialog|update_dialog]] — startup update check + overlay
 
 ## Notes
 
 `FlutterNativeSplash.preserve/remove` ensures there is no blank frame between native launch image and the Flutter splash animation.
 
-The update overlay used to live inside `App()`'s `MaterialApp.router` builder, so it only ever appeared after the splash→location→auth chain finished and GoRouter had already picked a route — meaning a user could sit through the whole splash animation without ever seeing a pending update. Moving both the fetch (to `RootApp.initState`) and the overlay (to `RootApp.build`, wrapping every phase) up to this file fixes that: the fetch now races the splash timer instead of waiting for it, and the overlay can render over any phase, not just the final routed screen. See [[../../_Shared/Release|Release]] for the full mechanism.
+The update overlay lives at `RootApp.build`, wrapping every phase as a `Stack` sibling, so it can render over any of them — not just the final routed screen. See [[../../_Shared/Release|Release]] for the full mechanism.
+
+**History:** `RootApp` used to own `_startupInfoFuture`/`_fetchStartupInfo()`/`_retryStartup()` itself and pass them down to both a separate `StartupGate` widget and `SplashScreen`. `StartupGate` was removed first (folded into splash), then the fetch ownership itself was moved fully into `SplashScreen` since nothing else needed it — `RootApp` no longer touches the fetch at all. A `LocationGate` widget also used to wrap `App()` here (blocking on device location before the routed app mounted); that was folded into splash's own gating, and then splash's location gating was itself removed entirely once "location must never block app entry" became the explicit product decision. See [[splash_screen]], [[startup_gate|startup_gate (removed)]], and [[../../02_LocationPermission/frontend/location_gate|location_gate (removed)]].

@@ -21,4 +21,4 @@ Namespace for auth route path constants. Prevents magic strings from being sprea
 
 ## Dependencies
 
-- Referenced by [[../../core/router/app_router]], [[presentation/screens/login_screen]], [[../../01_Startup/frontend/startup_gate|startup_gate]] (sets the router's initial route to `home` or `login`)
+- Referenced by [[../../core/router/app_router]], [[presentation/screens/login_screen]], [[../../01_Startup/frontend/splash_screen|splash_screen]] (sets the router's initial route to `home` or `login`)

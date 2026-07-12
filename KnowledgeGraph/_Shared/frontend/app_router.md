@@ -12,7 +12,7 @@ Configures the app's GoRouter with all named routes and an auth-based redirect g
 
 ## Key Providers
 
-- **`initialRouteProvider`** — `StateProvider<String>`, defaults to `AuthRoutes.login`. Set by [[../../01_Startup/frontend/startup_gate|startup_gate]] (from the backend-confirmed `isAuthenticated`) *before* `App()`/this router first mounts, so `GoRouter`'s `initialLocation` reads the correct destination on construction — avoiding a login-screen flash for an already-authenticated user on cold start.
+- **`initialRouteProvider`** — `StateProvider<String>`, defaults to `AuthRoutes.login`. Set by [[../../01_Startup/frontend/splash_screen|splash_screen]] (from the backend-confirmed `isAuthenticated`) *before* `App()`/this router first mounts, so `GoRouter`'s `initialLocation` reads the correct destination on construction — avoiding a login-screen flash for an already-authenticated user on cold start.
 - **`_authRefreshNotifierProvider`** — A `Provider<_AuthRefreshNotifier>` that calls `notifier.refresh()` every time `authStateProvider` changes. This triggers GoRouter's `refreshListenable` so the redirect guard re-evaluates on login/logout.
 - **`goRouterProvider`** — The main `Provider<GoRouter>`. This is what `App` watches.
 
@@ -43,7 +43,7 @@ This redirect guard is the ongoing authority (logout, silent-refresh failure, se
 - [[../../features/auth/presentation/providers/auth_provider]] — `authStateProvider`
 - [[../../features/auth/auth_routes]] — route path constants
 - [[../../features/home/home_routes]] — route path constants
-- [[../../01_Startup/frontend/startup_gate|startup_gate]] — sets `initialRouteProvider`
+- [[../../01_Startup/frontend/splash_screen|splash_screen]] — sets `initialRouteProvider`
 - All screen files (imports only for builder closures)
 
 ## Notes

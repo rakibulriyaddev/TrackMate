@@ -10,6 +10,8 @@ dart_path: lib/features/chat/presentation/screens/tabs/map_tab.dart
 
 The Map tab inside `ConversationScreen`. Renders a live OpenStreetMap with member location pins and a bottom sheet listing all group members. Only active for group conversations — `groupId` is empty for DMs and polling is skipped.
 
+This is the **one place in the app where location is genuinely mandatory** — viewing others' live location requires your own location to be on. Everywhere else (home, splash) location is a non-blocking reminder at most; see [[../../02_LocationPermission/_index|02_LocationPermission]].
+
 ## Key Class
 
 **`MapTab`** — `ConsumerStatefulWidget`
@@ -36,6 +38,7 @@ The Map tab inside `ConversationScreen`. Renders a live OpenStreetMap with membe
 - `initState` — starts `_pollTimer` (groups only); initialises pulse animation.
 - `didUpdateWidget` — accepts fresh `Group` data pushed from `ConversationScreen` (`setState(_liveGroup = widget.group)`).
 - `dispose` — cancels `_pollTimer` and disposes `_pulseController`.
+- `build()` — wraps everything in `ValueListenableBuilder<bool>(valueListenable: locationAvailableNotifier, ...)`: when `false`, renders `_LocationRequiredGate` **instead of** the map entirely; when `true`, renders the `child` (the actual map content, extracted into `_buildMapContent(BuildContext)` so it can be passed as the builder's `child` and not rebuild on every notifier tick).
 
 ## Polling
 
@@ -66,9 +69,13 @@ Tapping a marker calls `_selectMember(m)` → pans map to `latLng` at zoom 15.5,
 | Widget | Position | Purpose |
 |--------|----------|---------|
 | `_MemberCountChip` | Top-left | "withLocation / total on map" |
-| `_NoLocationOverlay` | Centered | Shown when no member has a location |
+| `_NoLocationOverlay` | Centered | Shown when no member has shared a location yet (different from the location gate below — this is about *other* members, not your own device) |
 | Toast | Bottom (above sheet) | Slide-fade message for location errors |
 | `_BottomSheet` | Bottom | Horizontal avatar scroll + selected member detail row |
+
+## Location Gate
+
+`_LocationRequiredGate` — a `StatelessWidget` that **fully replaces** the map (not an overlay on top of it) when [[../../_Shared/frontend/location_status_service|location_status_service]]'s `locationAvailableNotifier` is `false`: icon, "Location Required" title, explanatory text ("Turn your location on to see where everyone is — it's required to view the map."), and an "Enable Location" button wired to `attemptEnableLocation()`. This is distinct from `_NoLocationOverlay` above (which is about other members' data, not your own device's location state) and from [[../../04_Home/frontend/home_screen|home_screen]]'s reminder banner (which never blocks) — this is the app's one hard location requirement.
 
 ## Bottom Sheet
 
@@ -81,4 +88,5 @@ Tapping a marker calls `_selectMember(m)` → pans map to `latLng` at zoom 15.5,
 - [[../../../../home/data/social_data_provider]] — `socialApiClientProvider`
 - [[../../../../home/domain/models/group]] — `Group`, `GroupMember`
 - [[location_upload_service]] — global location upload (replaces per-tab timer)
-- `flutter_map`, `flutter_map_cancellable_tile_provider`, `geolocator`, `latlong2`
+- [[../../_Shared/frontend/location_status_service]] — `locationAvailableNotifier`, `attemptEnableLocation()` (drives `_LocationRequiredGate`)
+- `flutter_map`, `flutter_map_cancellable_tile_provider`, `latlong2`

@@ -23,6 +23,7 @@ Flutter infrastructure: the root `App` widget, GoRouter, shared Dio instance cha
 | [[signal_r_service]] | Wraps `signalr_netcore` `HubConnection`; exposes `Stream<ChatMessage>` for real-time messages |
 | [[signal_r_provider]] | Riverpod providers that manage `SignalRService` lifecycle and auto-connect on auth state |
 | [[location_upload_service]] | Periodic 30-s background GPS upload service; started by `HomeScreen` on mount |
+| [[location_status_service]] | App-lifetime location awareness (`locationAvailableNotifier`, `attemptEnableLocation()`); started by `main.dart`, read by home's banner and the map's hard gate |
 | [[app_version_service]] | Fetches frontend (`pubspec.yaml`) and backend (`/api/app/version`) version strings |
 | [[update_checker]] | Compares app vs. backend version (major.minor only); holds `updateSeverityNotifier` |
 | [[update_dialog]] | `UpdateOverlay` widget — renders the update prompt, opens the Play Store listing |
@@ -44,6 +45,23 @@ signal_r_provider
 location_upload_service
     ↓ locationUploadServiceProvider   Timer.periodic(30s) → PUT /api/social/location
     └─ started by HomeScreen.initState
+    └─ skips its tick if locationAvailableNotifier is false
+```
+
+## Location Awareness (non-blocking, except on the map)
+```
+main.dart RootApp.initState → locationStatusMonitor.start()   (app-lifetime, independent of splash/routing)
+    ↓ Geolocator.getServiceStatusStream() → recheck()   (real-time GPS-toggle changes)
+    ↓ AppLifecycleState.resumed → recheck()             (catches permission changes, no stream for those)
+    ↓
+locationAvailableNotifier (ValueNotifier<bool>)
+    ├─ read by HomeScreen  → non-blocking, non-dismissing reminder banner
+    └─ read by MapTab      → hard gate, replaces the map entirely (the one mandatory case)
+
+attemptEnableLocation() — shared fix-it action for both banner and gate:
+  checkPermission() → requestPermission() if denied (native chooser) → openAppSettings() if deniedForever
+  → if granted but service off → openLocationSettings()
+  → recheck()
 ```
 
 ## GoRouter Guard
