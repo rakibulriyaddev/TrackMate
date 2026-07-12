@@ -14,10 +14,11 @@ class LoginScreen extends ConsumerStatefulWidget {
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late AnimationController _animController;
   late Animation<double> _fadeAnim;
   late Animation<Offset> _slideAnim;
+  late AnimationController _pulseController;
 
   @override
   void initState() {
@@ -32,11 +33,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       end: Offset.zero,
     ).animate(CurvedAnimation(parent: _animController, curve: Curves.easeOut));
     _animController.forward();
+
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2800),
+    )..repeat();
   }
 
   @override
   void dispose() {
     _animController.dispose();
+    _pulseController.dispose();
     super.dispose();
   }
 
@@ -69,18 +76,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           opacity: _fadeAnim,
           child: SlideTransition(
             position: _slideAnim,
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 28),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    _buildHeader(),
-                    const SizedBox(height: 40),
-                    _buildCard(isLoading),
-                  ],
-                ),
-              ),
+            child: Column(
+              children: [
+                Expanded(child: _buildTop()),
+                _buildSheet(isLoading),
+              ],
             ),
           ),
         ),
@@ -88,70 +88,120 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     );
   }
 
-  Widget _buildHeader() {
-    return Column(
-      children: [
-        Container(
-          width: 64,
-          height: 64,
-          decoration: BoxDecoration(
-            color: const Color(0xFF0A1628),
-            borderRadius: BorderRadius.circular(18),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF0077FF).withValues(alpha:0.25),
-                blurRadius: 20,
-                offset: const Offset(0, 8),
-              ),
-            ],
+  Widget _buildTop() {
+    return Align(
+      alignment: const Alignment(0, -0.5),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'TrackMate',
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF0A1628),
+              letterSpacing: -0.3,
+            ),
           ),
-          child: const Icon(
-            Icons.location_on_rounded,
-            color: Color(0xFF00C2FF),
-            size: 32,
-          ),
-        ),
-        const SizedBox(height: 20),
-        const Text(
-          'TrackMate',
-          style: TextStyle(
-            fontSize: 28,
-            fontWeight: FontWeight.w700,
-            color: Color(0xFF0A1628),
-            letterSpacing: -0.5,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'Sign in to your account',
-          style: TextStyle(
-            fontSize: 14,
-            color: Colors.grey.shade500,
-            fontWeight: FontWeight.w400,
-            letterSpacing: 0.1,
-          ),
-        ),
-      ],
+          const SizedBox(height: 40),
+          _buildRadarPin(),
+        ],
+      ),
     );
   }
 
-  Widget _buildCard(bool isLoading) {
+  Widget _buildRadarPin() {
+    return SizedBox(
+      width: 120,
+      height: 120,
+      child: AnimatedBuilder(
+        animation: _pulseController,
+        builder: (context, child) {
+          return Stack(
+            alignment: Alignment.center,
+            children: [
+              _buildRing(0),
+              _buildRing(1),
+              _buildRing(2),
+              child!,
+            ],
+          );
+        },
+        child: const Icon(
+          Icons.location_on_rounded,
+          size: 54,
+          color: Color(0xFF0A1628),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRing(int index) {
+    final t = (_pulseController.value + index / 3) % 1.0;
+    final eased = Curves.easeOut.transform(t);
+    final scale = 0.55 + eased * (1.7 - 0.55);
+    final opacity = ((1 - eased) * 0.55).clamp(0.0, 1.0);
+    return Opacity(
+      opacity: opacity,
+      child: Transform.scale(
+        scale: scale,
+        child: Container(
+          width: 120,
+          height: 120,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: const Color(0xFF2C4A8F), width: 1.5),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSheet(bool isLoading) {
     return Container(
+      width: double.infinity,
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: const BorderRadius.only(
+          topLeft: Radius.circular(24),
+          topRight: Radius.circular(24),
+        ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0A1628).withValues(alpha:0.06),
-            blurRadius: 32,
-            offset: const Offset(0, 8),
+            color: const Color(0xFF0A1628).withValues(alpha: 0.08),
+            blurRadius: 24,
+            offset: const Offset(0, -8),
           ),
         ],
       ),
-      padding: const EdgeInsets.all(28),
-      child: GoogleSignInButton(
-        isLoading: isLoading,
-        onPressed: _handleGoogleSignIn,
+      padding: const EdgeInsets.fromLTRB(24, 14, 24, 28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 34,
+            height: 4,
+            decoration: BoxDecoration(
+              color: Colors.grey.shade300,
+              borderRadius: BorderRadius.circular(99),
+            ),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            'Sign in to your account',
+            style: TextStyle(
+              fontSize: 14,
+              color: Colors.grey.shade500,
+              fontWeight: FontWeight.w400,
+              letterSpacing: 0.1,
+            ),
+          ),
+          const SizedBox(height: 18),
+          GoogleSignInButton(
+            isLoading: isLoading,
+            onPressed: _handleGoogleSignIn,
+          ),
+        ],
       ),
     );
   }

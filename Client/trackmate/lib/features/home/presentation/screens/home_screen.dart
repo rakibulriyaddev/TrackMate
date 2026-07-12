@@ -68,6 +68,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     super.dispose();
   }
 
+  void _openComposeSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => _ComposeSheet(
+        onNewMessage: () {
+          Navigator.of(ctx).pop();
+          context.push(HomeRoutes.addConversation);
+        },
+        onNewGroup: () {
+          Navigator.of(ctx).pop();
+          _openCreateGroupDialog();
+        },
+      ),
+    );
+  }
+
   void _openCreateGroupDialog() {
     final nameController = TextEditingController();
     showModalBottomSheet<void>(
@@ -160,16 +177,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         ),
         actions: [
           _AppBarIconButton(
-            icon: Icons.person_add_alt_1_outlined,
-            tooltip: 'New message',
-            onPressed: () => context.push(HomeRoutes.addConversation),
-          ),
-          _AppBarIconButton(
-            icon: Icons.group_add_outlined,
-            tooltip: 'Create group',
-            onPressed: _openCreateGroupDialog,
-          ),
-          _AppBarIconButton(
             icon: Icons.logout_rounded,
             tooltip: 'Logout',
             onPressed: () async {
@@ -240,6 +247,31 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           ),
         ],
       ),
+      floatingActionButton: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFF2C4A8F), Color(0xFF1A306B)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF2C4A8F).withOpacity(0.4),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: FloatingActionButton(
+          onPressed: _openComposeSheet,
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16)),
+          child: const Icon(Icons.add_rounded, color: Colors.white, size: 26),
+        ),
+      ),
     );
   }
 }
@@ -297,40 +329,49 @@ class _SegmentedTabBar extends StatelessWidget {
   const _SegmentedTabBar({required this.controller});
   final TabController controller;
 
+  static const _labels = ['All', 'Unread'];
+
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 38,
-      decoration: BoxDecoration(
-        color: _AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: _AppColors.border),
-      ),
-      child: TabBar(
-        controller: controller,
-        indicator: BoxDecoration(
-          color: _AppColors.surface2,
-          borderRadius: BorderRadius.circular(9),
-          border: Border.all(color: _AppColors.border),
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) {
+        return Row(
+          children: [
+            for (var i = 0; i < _labels.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              Expanded(child: _chip(_labels[i], i)),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _chip(String label, int index) {
+    final selected = controller.index == index;
+    return GestureDetector(
+      onTap: () => controller.animateTo(index),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        height: 34,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? _AppColors.accent : _AppColors.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected ? _AppColors.accent : _AppColors.border,
+          ),
         ),
-        indicatorSize: TabBarIndicatorSize.tab,
-        indicatorPadding: const EdgeInsets.all(3),
-        dividerColor: Colors.transparent,
-        labelColor: _AppColors.textPrimary,
-        unselectedLabelColor: _AppColors.textMuted,
-        labelStyle: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.2,
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.2,
+            color: selected ? Colors.white : _AppColors.textSub,
+          ),
         ),
-        unselectedLabelStyle: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w500,
-        ),
-        tabs: const [
-          Tab(text: 'All'),
-          Tab(text: 'Unread'),
-        ],
       ),
     );
   }
@@ -358,13 +399,13 @@ class _SearchBar extends StatelessWidget {
         filled: true,
         fillColor: _AppColors.surface,
         contentPadding:
-            const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(24),
           borderSide: const BorderSide(color: _AppColors.border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(24),
           borderSide:
               BorderSide(color: _AppColors.accent.withOpacity(0.5), width: 1.5),
         ),
@@ -459,103 +500,127 @@ class _ConversationTile extends StatelessWidget {
   final Conversation conversation;
   final VoidCallback onTap;
 
+  static String _formatTime(DateTime dt) {
+    final local = dt.toLocal();
+    final h = local.hour.toString().padLeft(2, '0');
+    final m = local.minute.toString().padLeft(2, '0');
+    return '$h:$m';
+  }
+
   @override
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-        child: Container(
-          decoration: const BoxDecoration(
-            border: Border(
-              bottom: BorderSide(color: _AppColors.border, width: 1),
-            ),
-          ),
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Row(
-            children: [
-              // Avatar
-              Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  color: _AppColors.accent.withOpacity(0.1),
-                  border: Border.all(
-                      color: _AppColors.accent.withOpacity(0.2)),
-                ),
-                child: Center(
-                  child: Text(
-                    conversation.avatarInitial,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: _AppColors.accent,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 11),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Avatar
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: _AppColors.accent.withOpacity(0.1),
+                      border: Border.all(
+                          color: _AppColors.accent.withOpacity(0.2)),
                     ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 14),
-              // Info
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      conversation.title,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: conversation.hasUnread
-                            ? FontWeight.w700
-                            : FontWeight.w600,
-                        color: _AppColors.textPrimary,
-                        letterSpacing: -0.2,
-                      ),
-                    ),
-                    if (conversation.lastMessagePreview != null) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        conversation.lastMessagePreview!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: conversation.hasUnread
-                              ? _AppColors.textSub
-                              : _AppColors.textMuted,
-                          fontWeight: conversation.hasUnread
-                              ? FontWeight.w500
-                              : FontWeight.w400,
+                    child: Center(
+                      child: Text(
+                        conversation.avatarInitial,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          color: _AppColors.accent,
                         ),
                       ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              // Unread badge
-              if (conversation.hasUnread)
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: _AppColors.danger,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    '${conversation.unreadCount}',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
                     ),
                   ),
-                )
-              else
-                const Icon(Icons.chevron_right_rounded,
-                    color: _AppColors.textMuted, size: 18),
-            ],
-          ),
+                  const SizedBox(width: 12),
+                  // Info
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          conversation.title,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: conversation.hasUnread
+                                ? FontWeight.w700
+                                : FontWeight.w600,
+                            color: _AppColors.textPrimary,
+                            letterSpacing: -0.2,
+                          ),
+                        ),
+                        if (conversation.lastMessagePreview != null) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            conversation.lastMessagePreview!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: conversation.hasUnread
+                                  ? _AppColors.textSub
+                                  : _AppColors.textMuted,
+                              fontWeight: conversation.hasUnread
+                                  ? FontWeight.w500
+                                  : FontWeight.w400,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  // Time + unread badge
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        _formatTime(conversation.updatedAt),
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          color: _AppColors.textMuted,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      if (conversation.hasUnread)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 7, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: _AppColors.danger,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            '${conversation.unreadCount}',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                        )
+                      else
+                        const Icon(Icons.chevron_right_rounded,
+                            color: _AppColors.textMuted, size: 16),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(left: 56),
+              child: Container(height: 1, color: _AppColors.border),
+            ),
+          ],
         ),
       ),
     );
@@ -731,6 +796,100 @@ class _CreateGroupSheet extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
+//  Compose bottom sheet — reached via the FAB
+// ─────────────────────────────────────────────
+class _ComposeSheet extends StatelessWidget {
+  const _ComposeSheet({required this.onNewMessage, required this.onNewGroup});
+  final VoidCallback onNewMessage;
+  final VoidCallback onNewGroup;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: _AppColors.surface,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        border: Border(top: BorderSide(color: _AppColors.border)),
+      ),
+      padding: EdgeInsets.only(
+        left: 16,
+        right: 16,
+        top: 16,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: _AppColors.border,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(height: 12),
+          _ComposeOption(
+            icon: Icons.person_add_alt_1_outlined,
+            label: 'New message',
+            onTap: onNewMessage,
+          ),
+          _ComposeOption(
+            icon: Icons.group_add_outlined,
+            label: 'New group',
+            onTap: onNewGroup,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ComposeOption extends StatelessWidget {
+  const _ComposeOption({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+        child: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: _AppColors.accent.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, size: 18, color: _AppColors.accent),
+            ),
+            const SizedBox(width: 14),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: _AppColors.textPrimary,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
