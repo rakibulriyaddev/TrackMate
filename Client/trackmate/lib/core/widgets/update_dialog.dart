@@ -23,6 +23,13 @@ Future<void> _openPlayStore() async {
 /// cause). `Dialog` is a plain widget and doesn't require a Navigator, so
 /// it renders fine here.
 class UpdateOverlay extends StatelessWidget {
+  /// Both severities are interaction-gated: the overlay stays up — blocking
+  /// the screen underneath, whatever phase is currently showing — until the
+  /// user taps a button. Minor updates resolve on either "Later" or "Update"
+  /// (opening the store doesn't itself dismiss the prompt, but tapping
+  /// "Update" counts as the user's choice, so it dismisses too). Major
+  /// (forced) updates have no "Later" and "Update" never dismisses — there
+  /// is no way past this screen without actually updating.
   const UpdateOverlay({super.key});
 
   @override
@@ -36,46 +43,58 @@ class UpdateOverlay extends StatelessWidget {
 
         final forced = severity == UpdateSeverity.major;
 
-        return Material(
-          color: Colors.black54,
-          child: Center(
-            child: Dialog(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Text(
-                      'Update available',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      forced
-                          ? 'A required update is available. Please update TrackMate to continue.'
-                          : 'A new version of TrackMate is available.',
-                    ),
-                    const SizedBox(height: 24),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        if (!forced)
-                          TextButton(
-                            onPressed: () =>
-                                updateSeverityNotifier.value = null,
-                            child: const Text('Later'),
-                          ),
-                        TextButton(
-                          onPressed: _openPlayStore,
-                          child: const Text('Update'),
+        return Positioned.fill(
+          child: Material(
+            color: Colors.black54,
+            child: Center(
+              child: Dialog(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'Update available',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
                         ),
-                      ],
-                    ),
-                  ],
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        forced
+                            ? 'A required update is available. Please update TrackMate to continue.'
+                            : 'A new version of TrackMate is available.',
+                      ),
+                      const SizedBox(height: 24),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          if (!forced)
+                            TextButton(
+                              onPressed: () =>
+                                  updateSeverityNotifier.value = null,
+                              child: const Text('Later'),
+                            ),
+                          TextButton(
+                            onPressed: () async {
+                              await _openPlayStore();
+                              // Forced updates never dismiss — Update is the
+                              // only button and there's no way past this
+                              // screen without actually updating. Minor
+                              // updates treat tapping Update as the user's
+                              // choice, same as Later.
+                              if (!forced) {
+                                updateSeverityNotifier.value = null;
+                              }
+                            },
+                            child: const Text('Update'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

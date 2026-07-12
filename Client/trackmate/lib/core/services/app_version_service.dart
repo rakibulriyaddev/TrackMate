@@ -21,25 +21,22 @@ class AppVersionService {
 
   /// Fetches the backend version and, by sending the stored JWT if present,
   /// a server-confirmed authentication status in a single round trip.
-  /// Falls back to `isAuthenticated: false` if the backend is unreachable —
-  /// the app lands on login, and the existing GoRouter redirect guard still
-  /// recovers a real session once `authStateProvider` resolves.
+  /// A real response is mandatory before the app can route to home or login —
+  /// this throws on any failure (unreachable backend, timeout, bad payload)
+  /// instead of guessing. Callers (see `SplashScreen`) must surface an error
+  /// state and let the user retry rather than defaulting the route.
   Future<({String version, bool isAuthenticated})> fetchStartupInfo() async {
-    try {
-      final token = await _secureStorage.read(key: ApiConstants.tokenStorageKey);
-      final response = await _dio.get(
-        ApiConstants.appVersionPath,
-        options: token != null
-            ? Options(headers: {'Authorization': 'Bearer $token'})
-            : null,
-      );
-      final data = response.data as Map<String, dynamic>;
-      return (
-        version: data['version'] as String? ?? 'unknown',
-        isAuthenticated: data['isAuthenticated'] as bool? ?? false,
-      );
-    } catch (_) {
-      return (version: 'unknown', isAuthenticated: false);
-    }
+    final token = await _secureStorage.read(key: ApiConstants.tokenStorageKey);
+    final response = await _dio.get(
+      ApiConstants.appVersionPath,
+      options: token != null
+          ? Options(headers: {'Authorization': 'Bearer $token'})
+          : null,
+    );
+    final data = response.data as Map<String, dynamic>;
+    return (
+      version: data['version'] as String,
+      isAuthenticated: data['isAuthenticated'] as bool,
+    );
   }
 }

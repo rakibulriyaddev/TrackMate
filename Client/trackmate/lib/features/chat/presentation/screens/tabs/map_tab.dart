@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import 'package:flutter_map_cancellable_tile_provider/flutter_map_cancellable_tile_provider.dart';
+import 'package:trackmate/core/services/location_status_service.dart';
 import 'package:trackmate/features/auth/presentation/providers/auth_provider.dart';
 import 'package:trackmate/features/home/data/social_data_provider.dart';
 import 'package:trackmate/features/home/domain/models/group.dart';
@@ -185,6 +185,18 @@ void _openGoogleMaps(GroupMember member) {
   // ─────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
+    // Viewing others' location is mandatory here — unlike home's soft
+    // reminder banner, the map itself is hard-gated on the device's own
+    // location being on.
+    return ValueListenableBuilder<bool>(
+      valueListenable: locationAvailableNotifier,
+      builder: (context, available, child) =>
+          available ? child! : const _LocationRequiredGate(),
+      child: _buildMapContent(context),
+    );
+  }
+
+  Widget _buildMapContent(BuildContext context) {
     final myUserId = _myUserId;
     final members = _liveGroup.members;
     final withLocation = _membersWithLocation;
@@ -508,6 +520,91 @@ class _MemberCountChip extends StatelessWidget {
 }
 
 
+
+// ─────────────────────────────────────────────
+//  Location Required Gate — replaces the map entirely; viewing others'
+//  location is mandatory here, unlike home's non-blocking reminder banner.
+// ─────────────────────────────────────────────
+class _LocationRequiredGate extends StatelessWidget {
+  const _LocationRequiredGate();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: _C.background,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Color(0x1AC0392B),
+                ),
+                child: const Icon(
+                  Icons.location_off_rounded,
+                  color: Color(0xFFC0392B),
+                  size: 30,
+                ),
+              ),
+              const SizedBox(height: 20),
+              const Text(
+                'Location Required',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: _C.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                "Turn your location on to see where everyone is — it's required to view the map.",
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: _C.textSecondary,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 24),
+              GestureDetector(
+                onTap: attemptEnableLocation,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: _C.navBtnBg,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.location_on_rounded,
+                          color: Colors.white, size: 16),
+                      SizedBox(width: 8),
+                      Text(
+                        'Enable Location',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 // ─────────────────────────────────────────────
 //  No Location Overlay

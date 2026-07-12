@@ -5,6 +5,7 @@ import 'package:geolocator/geolocator.dart';
 
 import '../../features/home/data/social_api_client.dart';
 import '../../features/home/data/social_data_provider.dart';
+import 'location_status_service.dart';
 
 class LocationUploadService {
   LocationUploadService(this._client);
@@ -23,6 +24,9 @@ class LocationUploadService {
   }
 
   Future<void> _upload() async {
+    // Skip the tick entirely while location is off — avoids a guaranteed
+    // GPS/network failure every 30s while the device can't produce a fix.
+    if (!locationAvailableNotifier.value) return;
     try {
       final pos = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),

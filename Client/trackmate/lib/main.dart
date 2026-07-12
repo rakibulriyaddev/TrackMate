@@ -4,13 +4,10 @@ import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
-import 'core/services/app_version_service.dart';
-import 'core/services/update_checker.dart';
+import 'core/services/location_status_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/update_dialog.dart';
-import 'location_gate.dart';
 import 'splash_screen.dart';
-import 'startup_gate.dart';
 
 void main() {
   WidgetsBinding widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
@@ -30,41 +27,43 @@ class RootApp extends StatefulWidget {
   State<RootApp> createState() => _RootAppState();
 }
 
-class _RootAppState extends State<RootApp> {
+class _RootAppState extends State<RootApp> with WidgetsBindingObserver {
   bool _showSplash = true;
-
-  /// Kicked off immediately at boot — in parallel with the splash animation
-  /// and the location gate, not after them — so the update dialog (driven by
-  /// [updateSeverityNotifier] below) can appear on the very first screen the
-  /// user sees rather than waiting until routing to home/login.
-  late final Future<({String version, bool isAuthenticated})>
-      _startupInfoFuture = _fetchStartupInfo();
-
-  Future<({String version, bool isAuthenticated})> _fetchStartupInfo() async {
-    final service = AppVersionService();
-    final current = await service.getFrontendVersion();
-    final info = await service.fetchStartupInfo();
-    updateSeverityNotifier.value = compareVersions(
-      currentVersion: current,
-      latestVersion: info.version,
-    );
-    return info;
-  }
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     SchedulerBinding.instance.addPostFrameCallback((_) {
       FlutterNativeSplash.remove();
     });
+    // Runtime location awareness (separate from splash's own one-time gate)
+    // — the user can turn location off at any point after reaching home, so
+    // this stays live for the rest of the app's lifetime.
+    locationStatusMonitor.start();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    locationStatusMonitor.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    if (state == AppLifecycleState.resumed) {
+      locationStatusMonitor.recheck();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    // A single persistent MaterialApp hosts every phase (splash, location
-    // gate, startup gate, routed app) plus the update overlay as a Stack
-    // sibling — so the overlay can render over any of them, including the
-    // splash screen itself, not just the final routed screen.
+    // A single persistent MaterialApp hosts every phase (splash, routed app)
+    // plus the update overlay as a Stack sibling — so the overlay can render
+    // over any of them, including the splash screen itself, not just the
+    // final routed screen.
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
@@ -79,19 +78,15 @@ class _RootAppState extends State<RootApp> {
 
   Widget _phaseContent() {
     if (_showSplash) {
+      // Splash itself gates on location first, then awaits the startup
+      // fetch, sets the initial route on success, and surfaces retry UI in
+      // place on failure — it only hands off to App once a real answer is
+      // in for both.
       return SplashScreen(
         onComplete: () => setState(() => _showSplash = false),
       );
     }
 
-    // After splash: LocationGate (device location enabled?) wraps
-    // StartupGate (awaits the startup info fetch to set the initial route)
-    // wraps the real App.
-    return LocationGate(
-      child: StartupGate(
-        startupInfoFuture: _startupInfoFuture,
-        child: const App(),
-      ),
-    );
+    return const App();
   }
 }

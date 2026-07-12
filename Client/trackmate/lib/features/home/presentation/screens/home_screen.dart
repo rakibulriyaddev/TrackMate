@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'dart:async';
 
 import '../../../../core/providers/signal_r_provider.dart';
+import '../../../../core/services/location_status_service.dart';
 import '../../../../core/services/location_upload_service.dart';
 import '../../../../features/auth/auth_routes.dart';
 import '../../../../features/auth/presentation/providers/auth_provider.dart';
@@ -185,6 +186,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       ),
       body: Column(
         children: [
+          ValueListenableBuilder<bool>(
+            valueListenable: locationAvailableNotifier,
+            builder: (_, available, __) =>
+                available ? const SizedBox.shrink() : const _LocationOffBanner(),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: _SearchBar(
@@ -233,6 +239,52 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
+//  Location-off banner — non-blocking, home only reminds; the map view is
+//  where this actually becomes mandatory (see MapTab's hard gate).
+// ─────────────────────────────────────────────
+class _LocationOffBanner extends StatelessWidget {
+  const _LocationOffBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: _AppColors.danger.withOpacity(0.1),
+      child: InkWell(
+        onTap: attemptEnableLocation,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Row(
+            children: [
+              const Icon(Icons.location_off_rounded,
+                  size: 16, color: _AppColors.danger),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  "Location is off — others can't see you",
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: _AppColors.danger,
+                  ),
+                ),
+              ),
+              const Text(
+                'Enable',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: _AppColors.danger,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

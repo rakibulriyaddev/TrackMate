@@ -1,17 +1,28 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/router/app_router.dart';
 import 'core/services/app_version_service.dart';
+import 'core/services/update_checker.dart';
+import 'features/auth/auth_routes.dart';
 
-class SplashScreen extends StatefulWidget {
+enum _FetchState { waiting, error, success }
+
+class SplashScreen extends ConsumerStatefulWidget {
   final VoidCallback onComplete;
 
-  const SplashScreen({super.key, required this.onComplete});
+  const SplashScreen({
+    super.key,
+    required this.onComplete,
+  });
 
   @override
-  State<SplashScreen> createState() => _SplashScreenState();
+  ConsumerState<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen>
+class _SplashScreenState extends ConsumerState<SplashScreen>
     with TickerProviderStateMixin {
   late AnimationController _pulseController;
   late AnimationController _rippleController;
@@ -34,6 +45,10 @@ class _SplashScreenState extends State<SplashScreen>
 
   final _versionService = AppVersionService();
   String? _frontendVersion;
+
+  _FetchState _fetchState = _FetchState.waiting;
+  bool _showErrorBanner = false;
+  Timer? _errorBannerTimer;
 
   String get _versionLabel => _frontendVersion == null ? '' : 'v$_frontendVersion';
 
@@ -159,13 +174,93 @@ class _SplashScreenState extends State<SplashScreen>
     _rippleController.forward();
     await Future.delayed(const Duration(milliseconds: 300));
     _textController.forward();
-    await Future.delayed(const Duration(milliseconds: 2000));
-    await _fadeOutController.forward();
-    widget.onComplete();
+    // Hold long enough for the text entrance to read, then start the real
+    // startup fetch (version + auth). Location is intentionally NOT gated
+    // here — the app must never block entry on location; it's a
+    // non-blocking reminder on home and a hard requirement only on the map
+    // (see LocationStatusMonitor, home_screen's banner, and MapTab's gate).
+    await Future.delayed(const Duration(milliseconds: 800));
+    if (!mounted) return;
+    _awaitStartupInfo(_fetchStartupInfo());
+  }
+
+  void _retryFetch() {
+    _awaitStartupInfo(_fetchStartupInfo());
+  }
+
+  /// Fetches the frontend version + backend version/auth status in one
+  /// round trip and flags the update-severity notifier — moved here from
+  /// RootApp since splash is now the only consumer.
+  Future<({String version, bool isAuthenticated})> _fetchStartupInfo() async {
+    final current = await _versionService.getFrontendVersion();
+    final info = await _versionService.fetchStartupInfo();
+    updateSeverityNotifier.value = compareVersions(
+      currentVersion: current,
+      latestVersion: info.version,
+    );
+    return info;
+  }
+
+  /// Awaits the startup-info fetch, sets the router's initial route on
+  /// success, or surfaces a soft error banner + retry button in place —
+  /// splash itself is the single gate: no navigation away on failure, no
+  /// guessing home vs. login.
+  Future<void> _awaitStartupInfo(
+    Future<({String version, bool isAuthenticated})> future,
+  ) async {
+    setState(() {
+      _fetchState = _FetchState.waiting;
+      _showErrorBanner = false;
+    });
+    try {
+      final info = await future;
+      if (!mounted) return;
+      ref.read(initialRouteProvider.notifier).state =
+          info.isAuthenticated ? AuthRoutes.home : AuthRoutes.login;
+      setState(() => _fetchState = _FetchState.success);
+      // If the fetch flagged an update, splash blocks here — it must not
+      // hand off to login/home with the prompt still open. Minor updates
+      // resolve once the user taps Later/Update; major (forced) updates
+      // never resolve on their own, so splash stays parked here until an
+      // actual update is installed.
+      await _waitForUpdateDialogResolved();
+      if (!mounted) return;
+      await _fadeOutController.forward();
+      widget.onComplete();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _fetchState = _FetchState.error;
+        _showErrorBanner = true;
+      });
+      _errorBannerTimer?.cancel();
+      _errorBannerTimer = Timer(const Duration(seconds: 3), () {
+        if (mounted) setState(() => _showErrorBanner = false);
+      });
+    }
+  }
+
+  Future<void> _waitForUpdateDialogResolved() {
+    final severity = updateSeverityNotifier.value;
+    if (severity == null || severity == UpdateSeverity.none) {
+      return Future.value();
+    }
+    final completer = Completer<void>();
+    void listener() {
+      final current = updateSeverityNotifier.value;
+      if (current == null || current == UpdateSeverity.none) {
+        updateSeverityNotifier.removeListener(listener);
+        completer.complete();
+      }
+    }
+
+    updateSeverityNotifier.addListener(listener);
+    return completer.future;
   }
 
   @override
   void dispose() {
+    _errorBannerTimer?.cancel();
     _pulseController.dispose();
     _rippleController.dispose();
     _logoController.dispose();
@@ -409,6 +504,16 @@ class _SplashScreenState extends State<SplashScreen>
                 ),
               ),
 
+              // Bottom status area: startup fetch status only — spinner,
+              // error banner + retry, or nothing once succeeded. Location
+              // is deliberately not gated here; see MapTab/home_screen.
+              Positioned(
+                bottom: 90,
+                left: 0,
+                right: 0,
+                child: Center(child: _buildStatusArea()),
+              ),
+
               // Bottom dots indicator
               Positioned(
                 bottom: 52,
@@ -456,6 +561,94 @@ class _SplashScreenState extends State<SplashScreen>
           ),
         ),
       ),
+    );
+  }
+
+  /// Startup fetch status only — a persistent (non-dismissing) compact
+  /// banner + retry button on failure, in place on splash.
+  Widget _buildStatusArea() {
+    return switch (_fetchState) {
+      _FetchState.waiting => const SizedBox(
+        width: 22,
+        height: 22,
+        child: CircularProgressIndicator(
+          color: Color(0xFF00C2FF),
+          strokeWidth: 2,
+        ),
+      ),
+      _FetchState.error => _statusBanner(
+        message: "Can't reach server",
+        dismissible: true,
+        buttonIcon: Icons.refresh_rounded,
+        buttonLabel: 'Retry',
+        onTap: _retryFetch,
+      ),
+      _FetchState.success => const SizedBox.shrink(),
+    };
+  }
+
+  /// Compact message + action button, stacked. `dismissible` auto-hides just
+  /// the message text after 3s (used for the transient fetch-error banner);
+  /// omitted (the default) it stays up for as long as this state is active —
+  /// used for location, which must not be silently dismissed.
+  Widget _statusBanner({
+    required String message,
+    required IconData buttonIcon,
+    required String buttonLabel,
+    required VoidCallback onTap,
+    bool dismissible = false,
+  }) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AnimatedOpacity(
+          opacity: (dismissible && !_showErrorBanner) ? 0.0 : 1.0,
+          duration: const Duration(milliseconds: 300),
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFB71C1C).withOpacity(0.85),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              message,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ),
+        GestureDetector(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFF00C2FF), Color(0xFF0077FF)],
+              ),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(buttonIcon, color: Colors.white, size: 16),
+                const SizedBox(width: 6),
+                Text(
+                  buttonLabel,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
