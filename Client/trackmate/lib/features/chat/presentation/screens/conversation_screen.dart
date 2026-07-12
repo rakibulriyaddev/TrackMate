@@ -16,7 +16,6 @@ import 'tabs/map_tab.dart';
 class _AppColors {
   static const background = Color(0xFFF8F8F8);
   static const surface = Color(0xFFFFFFFF);
-  static const divider = Color(0xFFEEEEEE);
   static const border = Color(0xFFE4E4E4);
 
   static const textPrimary = Color(0xFF111111);
@@ -48,13 +47,6 @@ class _AppTypography {
     fontWeight: FontWeight.w400,
     color: _AppColors.textTertiary,
     letterSpacing: 0.2,
-  );
-
-  static const tabLabel = TextStyle(
-    fontFamily: 'Georgia',
-    fontSize: 11,
-    fontWeight: FontWeight.w500,
-    letterSpacing: 1.0,
   );
 }
 
@@ -186,30 +178,18 @@ class _StyledSettingsButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.only(right: 12),
+        padding: const EdgeInsets.only(right: 8),
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           child: GestureDetector(
             onTap: onPressed,
-            child: Container(
+            child: const SizedBox(
               width: 34,
               height: 34,
-              decoration: BoxDecoration(
-                color: _AppColors.surface,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: _AppColors.border, width: 1),
-                boxShadow: const [
-                  BoxShadow(
-                    color: _AppColors.shadow,
-                    blurRadius: 6,
-                    offset: Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: const Center(
+              child: Center(
                 child: Icon(
-                  Icons.tune_rounded,
-                  size: 15,
+                  Icons.info_outline_rounded,
+                  size: 24,
                   color: _AppColors.iconDefault,
                 ),
               ),
@@ -276,21 +256,18 @@ class _AppBarTitle extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────
-//  Custom Tab Bar
+//  Inline Tab Toggle (CHAT / MAP)
 // ─────────────────────────────────────────────
-class _StyledTabBar extends StatefulWidget implements PreferredSizeWidget {
-  const _StyledTabBar({required this.controller});
+class _InlineTabToggle extends StatefulWidget {
+  const _InlineTabToggle({required this.controller});
 
   final TabController controller;
 
   @override
-  Size get preferredSize => const Size.fromHeight(50);
-
-  @override
-  State<_StyledTabBar> createState() => _StyledTabBarState();
+  State<_InlineTabToggle> createState() => _InlineTabToggleState();
 }
 
-class _StyledTabBarState extends State<_StyledTabBar> {
+class _InlineTabToggleState extends State<_InlineTabToggle> {
   @override
   void initState() {
     super.initState();
@@ -310,25 +287,21 @@ class _StyledTabBarState extends State<_StyledTabBar> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 50,
-      decoration: const BoxDecoration(
-        color: _AppColors.surface,
-        border: Border(
-          bottom: BorderSide(color: _AppColors.divider, width: 1),
-        ),
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: _AppColors.avatarBg,
+        borderRadius: BorderRadius.circular(16),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          _TabPill(
-            label: 'CHAT',
+          _ToggleIcon(
             icon: Icons.chat_bubble_outline_rounded,
             isActive: widget.controller.index == 0,
             onTap: () => widget.controller.animateTo(0),
           ),
-          const SizedBox(width: 6),
-          _TabPill(
-            label: 'MAP',
+          const SizedBox(width: 4),
+          _ToggleIcon(
             icon: Icons.map_outlined,
             isActive: widget.controller.index == 1,
             onTap: () => widget.controller.animateTo(1),
@@ -339,15 +312,13 @@ class _StyledTabBarState extends State<_StyledTabBar> {
   }
 }
 
-class _TabPill extends StatelessWidget {
-  const _TabPill({
-    required this.label,
+class _ToggleIcon extends StatelessWidget {
+  const _ToggleIcon({
     required this.icon,
     required this.isActive,
     required this.onTap,
   });
 
-  final String label;
   final IconData icon;
   final bool isActive;
   final VoidCallback onTap;
@@ -362,31 +333,16 @@ class _TabPill extends StatelessWidget {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOut,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          width: 32,
+          height: 32,
           decoration: BoxDecoration(
             color: isActive ? _AppColors.textPrimary : Colors.transparent,
-            borderRadius: BorderRadius.circular(20),
-            border: isActive
-                ? null
-                : Border.all(color: _AppColors.border, width: 1),
+            shape: BoxShape.circle,
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                icon,
-                size: 12,
-                color: isActive ? Colors.white : _AppColors.inactiveTab,
-              ),
-              const SizedBox(width: 5),
-              AnimatedDefaultTextStyle(
-                duration: const Duration(milliseconds: 220),
-                style: _AppTypography.tabLabel.copyWith(
-                  color: isActive ? Colors.white : _AppColors.inactiveTab,
-                ),
-                child: Text(label),
-              ),
-            ],
+          child: Icon(
+            icon,
+            size: 16,
+            color: isActive ? Colors.white : _AppColors.inactiveTab,
           ),
         ),
       ),
@@ -489,6 +445,8 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen>
           ),
           titleSpacing: 0,
           actions: [
+            _InlineTabToggle(controller: _tabController),
+            const SizedBox(width: 6),
             if (_isGroup)
               _StyledSettingsButton(
                 onPressed: () => context.push(
@@ -499,7 +457,6 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen>
             else
               const SizedBox(width: 12),
           ],
-          bottom: _StyledTabBar(controller: _tabController),
           shadowColor: const Color(0x10000000),
           elevation: 0,
         ),
