@@ -22,6 +22,7 @@ Displays an animated brand splash screen while the app boots. Plays a choreograp
   | `_textController` | Title + subtitle slide/fade in |
   | `_fadeOutController` | Whole screen fades to transparent before `onComplete` |
 - **`_startSequence()`** — async chain: logo in (200ms) → ripples → text (800ms) → hold (2 s) → fade out → `onComplete`.
+- **`_loadVersions()`** — fetches the app's own `pubspec.yaml` version via [[../../_Shared/frontend/app_version_service|app_version_service]] and `setState`s `_frontendVersion`. Runs independently of `_startSequence()`; renders as `v1.0.0` near the bottom of the screen once resolved. Deliberately shows only the frontend version, not the backend's — see [[../../_Shared/frontend/update_checker|update_checker]] for the separate backend-version comparison used for the update prompt.
 - **`_RippleRing`** — draws a single expanding circle border. Opacity fades as `progress → 1`.
 - **`_MapGridPainter`** (`CustomPainter`) — subtle grid + diagonal lines + dots as map-texture background.
 
@@ -38,6 +39,7 @@ Displays an animated brand splash screen while the app boots. Plays a choreograp
 ## Dependencies
 
 - Called by [[main]] (`RootApp._showSplash = true`)
+- [[../../_Shared/frontend/app_version_service|app_version_service]] — frontend version for the on-screen label
 
 ## Notes
 

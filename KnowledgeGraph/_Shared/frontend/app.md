@@ -13,12 +13,13 @@ The root `MaterialApp.router` widget. Wires together the GoRouter and the app th
 ## Key Classes / Functions
 
 - **`scaffoldMessengerKey`** — module-level `GlobalKey<ScaffoldMessengerState>` passed into `MaterialApp.router` and referenced by the error interceptor to show global SnackBars without a `BuildContext`
-- **`App`** (`ConsumerWidget`) — Watches `goRouterProvider` to get the configured `GoRouter` instance, then renders `MaterialApp.router` with `AppTheme.lightTheme`, the router, and `scaffoldMessengerKey`
+- **`App`** (`ConsumerWidget`) — Watches `goRouterProvider` to get the configured `GoRouter` instance, then renders `MaterialApp.router` with `AppTheme.lightTheme`, the router, and `scaffoldMessengerKey`. Its `builder` wraps the routed content in a `Stack` with [[update_dialog|update_dialog]]'s `UpdateOverlay` on top — see that note for why the update prompt is rendered this way instead of as a pushed route.
 
 ## Dependencies
 
 - [[app_router]] — provides `goRouterProvider`
 - [[app_theme]] — provides `AppTheme.lightTheme`
+- [[update_dialog]] — `UpdateOverlay`, rendered via `builder`
 - Used by [[auth_repository]] — imports `scaffoldMessengerKey` to wire the global error interceptor
 
 ## Data Flow

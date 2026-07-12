@@ -23,6 +23,9 @@ Flutter infrastructure: the root `App` widget, GoRouter, shared Dio instance cha
 | [[signal_r_service]] | Wraps `signalr_netcore` `HubConnection`; exposes `Stream<ChatMessage>` for real-time messages |
 | [[signal_r_provider]] | Riverpod providers that manage `SignalRService` lifecycle and auto-connect on auth state |
 | [[location_upload_service]] | Periodic 30-s background GPS upload service; started by `HomeScreen` on mount |
+| [[app_version_service]] | Fetches frontend (`pubspec.yaml`) and backend (`/api/app/version`) version strings |
+| [[update_checker]] | Compares app vs. backend version (major.minor only); holds `updateSeverityNotifier` |
+| [[update_dialog]] | `UpdateOverlay` widget — renders the update prompt, opens the Play Store listing |
 
 ## Shared Dio Instance Chain
 ```

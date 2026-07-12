@@ -16,6 +16,22 @@ How TrackMate ships: Android app distribution (Play Store internal testing track
 ## Versioning
 - `pubspec.yaml` `version: X.Y.Z+N` — `X.Y.Z` is semantic (`MAJOR.MINOR.PATCH`), `N` is the Android `versionCode` and must strictly increase on every Play Console upload.
 - Bump PATCH for fixes, MINOR for features, MAJOR for breaking changes; always bump `+N`.
+- Backend has its own independent `<Version>X.Y.Z</Version>` in [TrackMate.Api.csproj](../../Api/TrackMate.Api/TrackMate.Api.csproj), read at runtime by [[backend/AppController|AppController]] via `AssemblyInformationalVersionAttribute` reflection. `<IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>` sits next to it — without that flag the .NET SDK appends the git commit hash to the informational version whenever `.git` is present, which would otherwise leak into the public `/api/app/version` response.
+- **Convention**: only bump the backend's MAJOR/MINOR component when the *app* needs updating (see next section); routine backend-only deploys should only move the build/patch component so they don't spuriously prompt every client to update.
+
+## Version display & update-check mechanism
+The splash screen ([[../01_Startup/frontend/splash_screen|splash_screen]]) shows the app's own `pubspec.yaml` version (via [[frontend/app_version_service|app_version_service]]) — not the backend's, since the two release independently.
+
+Separately, on every cold start [[../01_Startup/frontend/main|main.dart]] fetches both versions and compares them at **major.minor granularity only** ([[frontend/update_checker|update_checker]]`.compareVersions()`):
+- Backend MAJOR ahead → `UpdateSeverity.major` → **forced** prompt, no dismiss button, stays up until the user updates.
+- Backend MINOR ahead (same MAJOR) → `UpdateSeverity.minor` → **dismissible** nudge ("Later"/"Update").
+- Otherwise → no prompt.
+
+The prompt ([[frontend/update_dialog|update_dialog]]'s `UpdateOverlay`) opens the Play Store listing (`market://details?id=com.trackmate.app`, falling back to the web URL) rather than shipping an APK directly — this is the mechanism referenced below in "Backend release process" as *not* needing a custom version-check endpoint for the update-notification itself; this endpoint/prompt exists only to proactively nudge users who haven't received Play Store's own auto-update yet, not to replace Play Store as the delivery mechanism.
+
+**Implementation note — do not render this as a pushed `Route`/`showDialog`.** The first attempt did exactly that on GoRouter's root `Navigator` and the dialog opened and closed within the same frame: GoRouter's auth `redirect` reconciles the Navigator's declarative page stack on every auth-state change, popping any imperatively-pushed route (including a `showDialog` result) that isn't part of that declarative stack. The fix renders `UpdateOverlay` as a permanent `Stack` sibling inside `MaterialApp.router`'s `builder` (see [[frontend/app|app.dart]]), driven by a plain `ValueNotifier` (`updateSeverityNotifier`) instead of route/Navigator state — this can't be touched by GoRouter's page reconciliation since it isn't a route at all.
+
+`url_launcher`'s Play Store deep link requires `<queries>` entries for the `market` and `https` schemes in [AndroidManifest.xml](../../Client/trackmate/android/app/src/main/AndroidManifest.xml) (Android 11+ package visibility) — without them `canLaunchUrl`/`launchUrl` silently fail to resolve the intent.
 
 ## Android release process (Play Store internal testing)
 1. Bump `version` in `pubspec.yaml`.
@@ -28,4 +44,5 @@ Play Console account creation, app registration, and the OAuth client / google-s
 
 ## Backend release process (EC2)
 - Deploy = pull latest, `dotnet build`/`publish`, restart the running process (systemd service or equivalent) behind Nginx.
-- Backend has no separate version-check endpoint for clients — since distribution goes through Play Store, Play's own update mechanism handles notifying users; the backend only needs to stay compatible with whatever client versions are still in the field.
+- Distribution still goes through Play Store — Play's own update mechanism is the actual delivery path; the backend only needs to stay compatible with whatever client versions are still in the field. The `/api/app/version` endpoint and update prompt (above) are a *supplementary* nudge for users who haven't picked up Play's auto-update yet, not a replacement for it.
+- If a backend deploy also requires clients to update (breaking API change, new required client feature), bump the backend csproj's MAJOR or MINOR `<Version>` component as part of that deploy so the update prompt fires; otherwise leave it unchanged.

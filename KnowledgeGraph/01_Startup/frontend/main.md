@@ -13,7 +13,8 @@ Application entry point. Initialises Flutter bindings, preserves the native spla
 ## Key Classes
 
 - **`main()`** — Calls `WidgetsFlutterBinding.ensureInitialized()`, preserves the native splash via `FlutterNativeSplash.preserve()`, then runs `ProviderScope > RootApp`.
-- **`RootApp`** (`StatefulWidget`) — Owns the `_showSplash` boolean. While `true` it renders a bare `MaterialApp` containing `SplashScreen`. After `onComplete` fires it switches to `LocationGate > App`.
+- **`RootApp`** (`StatefulWidget`) — Owns the `_showSplash` boolean. While `true` it renders a bare `MaterialApp` containing `SplashScreen`. After `onComplete` fires it switches to `LocationGate > App` and fires `_checkForUpdate()`.
+- **`_checkForUpdate()`** — fetches the frontend version ([[../../_Shared/frontend/app_version_service|app_version_service]]) and the backend's ([[../../_Shared/frontend/app_version_service|app_version_service]]`.getBackendVersion()`, `null` if unreachable — check is skipped), compares them via [[../../_Shared/frontend/update_checker|update_checker]]`.compareVersions()`, and sets `updateSeverityNotifier.value`. Fire-and-forget — not awaited by `onComplete`.
 
 ## Startup Sequence
 
@@ -34,6 +35,7 @@ main()
 - [[splash_screen]] — animated splash widget
 - [[location_gate]] — GPS permission gate
 - [[app]] — root `MaterialApp.router`
+- [[../../_Shared/frontend/app_version_service|app_version_service]], [[../../_Shared/frontend/update_checker|update_checker]] — startup update check
 
 ## Notes
 

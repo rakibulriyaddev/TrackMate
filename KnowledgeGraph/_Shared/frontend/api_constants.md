@@ -25,6 +25,12 @@ Single source of truth for every URL path and secure-storage key used in the app
 
 Email/password paths (`registerPath`, `loginPath`) were removed when the app migrated to OAuth-only authentication.
 
+### App (`/api/app/…`)
+| Constant | Path |
+|----------|------|
+| `appVersionPath` | `GET /api/app/version` — see [[../../_Shared/backend/AppController\|AppController]] |
+| `playStorePackageName` | `com.trackmate.app` — used to build the Play Store deep link in [[update_dialog]] |
+
 ### Social (`/api/social/…`)
 | Constant | Path |
 |----------|------|
@@ -55,4 +61,4 @@ Email/password paths (`registerPath`, `loginPath`) were removed when the app mig
 
 ## Dependencies
 
-Used by: [[auth_api_client]], [[auth_repository]], [[social_api_client]], [[chat_api_client]]
+Used by: [[auth_api_client]], [[auth_repository]], [[social_api_client]], [[chat_api_client]], [[app_version_service]], [[update_dialog]]

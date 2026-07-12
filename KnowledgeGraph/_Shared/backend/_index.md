@@ -22,6 +22,7 @@ ASP.NET Core infrastructure: DI registration, middleware pipeline, MongoDB conne
 | [[StringExtension]] | General string utilities used across controllers and services |
 | [[RepositoryItem]] | Generic base class for MongoDB documents (`Id`, serialization helpers) |
 | [[appsettings]] | Root API configuration — Google `WebClientId`, JWT settings, logging |
+| [[AppController]] | `GET /api/app/version` — exposes the backend's own build version for client display/update-check |
 
 ## Key Design Decisions
 
