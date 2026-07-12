@@ -11,7 +11,7 @@ Google Sign-In (OAuth-only, no password auth). A user who has never signed in (o
 [[03_Entry/backend/_index|backend/]] — OAuth sign-in + refresh endpoints, JWT + refresh token issuance.
 
 ## Frontend
-[[03_Entry/frontend/_index|frontend/]] — Login/Register screens, `AuthNotifier`, `AuthRepository`.
+[[03_Entry/frontend/_index|frontend/]] — Login screen (sole auth entry point — the separate Register screen was removed), `AuthNotifier`, `AuthRepository`.
 
 ## Cross-links
 - On success → [[04_Home/_index|04_Home]]

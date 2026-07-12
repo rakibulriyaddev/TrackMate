@@ -15,9 +15,10 @@ Namespace for auth route path constants. Prevents magic strings from being sprea
 | Constant | Value | Screen |
 |----------|-------|--------|
 | `AuthRoutes.login` | `/login` | [[presentation/screens/login_screen\|LoginScreen]] |
-| `AuthRoutes.register` | `/register` | [[presentation/screens/register_screen\|RegisterScreen]] |
 | `AuthRoutes.home` | `/` | [[../home/presentation/screens/home_screen\|HomeScreen]] |
+
+`AuthRoutes.register` was removed along with `/register` and `RegisterScreen` — see [[presentation/screens/register_screen|register_screen]].
 
 ## Dependencies
 
-- Referenced by [[../../core/router/app_router]], [[presentation/screens/login_screen]], [[presentation/screens/register_screen]]
+- Referenced by [[../../core/router/app_router]], [[presentation/screens/login_screen]], [[../../01_Startup/frontend/startup_gate|startup_gate]] (sets the router's initial route to `home` or `login`)

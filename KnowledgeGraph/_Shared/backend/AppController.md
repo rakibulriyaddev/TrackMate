@@ -12,7 +12,9 @@ Exposes the backend's own build version so clients can display it and detect whe
 
 ## Key Endpoint
 
-**`GET /api/app/version`** — no `[Authorize]`, public. Reads `AssemblyInformationalVersionAttribute` off `Assembly.GetExecutingAssembly()` via reflection and returns `{ "version": "1.0.0" }`. Falls back to `"unknown"` if the attribute is missing.
+**`GET /api/app/version`** — no `[Authorize]`, public. Reads `AssemblyInformationalVersionAttribute` off `Assembly.GetExecutingAssembly()` via reflection and returns `{ "version": "1.0.0", "isAuthenticated": true }`. `version` falls back to `"unknown"` if the attribute is missing.
+
+`isAuthenticated` is simply `User.Identity?.IsAuthenticated == true` — no manual JWT parsing. `UseAuthentication()` runs ahead of every request regardless of whether the endpoint requires `[Authorize]`, so `ControllerBase.User` is already populated (or not) by the standard JWT bearer pipeline by the time this action runs: a valid `Authorization: Bearer <token>` header → `true`; missing, malformed, expired, or wrong-signature token → `false`. This lets the client fold "is my session still good?" into the same request as the version check, sent from [[app_version_service|app_version_service]]'s `fetchStartupInfo()`.
 
 ## Notes
 

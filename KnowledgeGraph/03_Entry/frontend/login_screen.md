@@ -29,13 +29,14 @@ authStateProvider.notifier.signInWithOAuth(googleSignInProviderInstance)
 ```
 Scaffold
   └─ SafeArea > FadeTransition > SlideTransition > SingleChildScrollView
-       ├─ _buildHeader()      — icon badge + "TrackMate" title + "Sign in to your account"
-       ├─ _buildCard()        — white card with GoogleSignInButton (shared widget)
-       └─ _buildRegisterRow() — "Don't have an account? Register"
+       ├─ _buildHeader() — icon badge + "TrackMate" title + "Sign in to your account"
+       └─ _buildCard()   — white card with GoogleSignInButton (shared widget)
 ```
+
+`_buildRegisterRow()` ("Don't have an account? Register") was removed along with `RegisterScreen`/`/register` — see [[register_screen]]. This is the only entry point to auth now.
 
 ## Dependencies
 
 - [[auth_provider]] — `authStateProvider`, `googleSignInProviderInstance`
-- [[auth_routes]] — `AuthRoutes.home`, `AuthRoutes.register`
+- [[auth_routes]] — `AuthRoutes.home`
 - [[google_sign_in_button]] — shared Google sign-in button widget
