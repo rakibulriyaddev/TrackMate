@@ -19,6 +19,7 @@ Cross-cutting infrastructure used by every feature. Nothing here is specific to 
 | [[_Shared/frontend/signal_r_service\|signal_r_service]] | `HubConnection` wrapper; exposes broadcast `Stream<ChatMessage>` |
 | [[_Shared/frontend/signal_r_provider\|signal_r_provider]] | Riverpod singleton + auto-connect provider tied to auth state |
 | [[_Shared/frontend/location_upload_service\|location_upload_service]] | 30-s background GPS upload; centralises what was previously a per-tab timer |
+| [[_Shared/Release|Release]] | App identity/signing, versioning scheme, Play Store internal testing + EC2 backend release process |
 
 ## Used by all features
 - [[01_Startup/_index|01_Startup]]

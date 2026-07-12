@@ -1,0 +1,15 @@
+# Copy this file to android/key.properties (gitignored, never commit it) and
+# fill in the real values after generating your upload keystore:
+#
+#   keytool -genkey -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 \
+#     -validity 10000 -alias upload
+#
+# Run that from android/app/ so storeFile below resolves correctly, or adjust
+# the path. Keep the .jks file and these passwords safe — losing them means
+# you can't push updates to this app on Play Store under the same listing
+# (unless Play App Signing is enrolled, which lets Google re-issue an upload key).
+
+storePassword=REPLACE_ME
+keyPassword=REPLACE_ME
+keyAlias=upload
+storeFile=upload-keystore.jks

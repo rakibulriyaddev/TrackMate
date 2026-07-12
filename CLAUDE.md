@@ -28,6 +28,8 @@ flutter test test/widget_test.dart                   :: run a single test file
 
 **Android device over USB**: the client's `ApiConstants.baseUrl` is `http://localhost:7000` ([api_constants.dart](Client/trackmate/lib/core/constants/api_constants.dart)). On a physical device connected via USB, `localhost` resolves to the device itself, not the host machine — run `adb reverse tcp:7000 tcp:7000` after every USB reconnect/reboot to forward it. On an emulator, change the constant to `10.0.2.2` instead.
 
+**Release build**: `flutter build appbundle` (uploads to Play Console — see [KnowledgeGraph/_Shared/Release.md](KnowledgeGraph/_Shared/Release.md) for the full process, versioning scheme, and the Google Sign-In package/signing-cert coupling to watch out for).
+
 ## Architecture
 
 **`KnowledgeGraph/_index.md` is the source of truth for architecture** — read it first for the feature map, the backend/frontend layering diagram, and the cross-cutting patterns (deterministic MD5 IDs, upsert-first Mongo, `TellMe` ambient context, OAuth-only auth + refresh rotation, SignalR JWT-via-query-param, background location upload). Notes are organized by feature under `KnowledgeGraph/<NN_Feature>/{backend,frontend}/`, each with backend and frontend notes together so a full user flow can be understood without switching folders; `KnowledgeGraph/_Shared/` covers cross-feature infrastructure (DI, MongoDB, GoRouter, Dio, theme, utils).

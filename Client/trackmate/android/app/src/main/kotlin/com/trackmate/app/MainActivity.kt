@@ -1,4 +1,4 @@
-package com.example.trackmate
+package com.trackmate.app
 
 import io.flutter.embedding.android.FlutterActivity
 
