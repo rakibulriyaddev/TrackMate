@@ -6,8 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app.dart';
 import 'core/services/app_version_service.dart';
 import 'core/services/update_checker.dart';
+import 'core/theme/app_theme.dart';
+import 'core/widgets/update_dialog.dart';
 import 'location_gate.dart';
 import 'splash_screen.dart';
+import 'startup_gate.dart';
 
 void main() {
   WidgetsBinding widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
@@ -30,6 +33,24 @@ class RootApp extends StatefulWidget {
 class _RootAppState extends State<RootApp> {
   bool _showSplash = true;
 
+  /// Kicked off immediately at boot — in parallel with the splash animation
+  /// and the location gate, not after them — so the update dialog (driven by
+  /// [updateSeverityNotifier] below) can appear on the very first screen the
+  /// user sees rather than waiting until routing to home/login.
+  late final Future<({String version, bool isAuthenticated})>
+      _startupInfoFuture = _fetchStartupInfo();
+
+  Future<({String version, bool isAuthenticated})> _fetchStartupInfo() async {
+    final service = AppVersionService();
+    final current = await service.getFrontendVersion();
+    final info = await service.fetchStartupInfo();
+    updateSeverityNotifier.value = compareVersions(
+      currentVersion: current,
+      latestVersion: info.version,
+    );
+    return info;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -38,34 +59,39 @@ class _RootAppState extends State<RootApp> {
     });
   }
 
-  Future<void> _checkForUpdate() async {
-    final service = AppVersionService();
-    final current = await service.getFrontendVersion();
-    final latest = await service.getBackendVersion();
-    if (latest == null) return;
-    updateSeverityNotifier.value =
-        compareVersions(currentVersion: current, latestVersion: latest);
-  }
-
   @override
   Widget build(BuildContext context) {
+    // A single persistent MaterialApp hosts every phase (splash, location
+    // gate, startup gate, routed app) plus the update overlay as a Stack
+    // sibling — so the overlay can render over any of them, including the
+    // splash screen itself, not just the final routed screen.
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.lightTheme,
+      home: Stack(
+        children: [
+          _phaseContent(),
+          const UpdateOverlay(),
+        ],
+      ),
+    );
+  }
+
+  Widget _phaseContent() {
     if (_showSplash) {
-      return MaterialApp(
-        debugShowCheckedModeBanner: false,
-        home: SplashScreen(
-          onComplete: () {
-            setState(() => _showSplash = false);
-            _checkForUpdate();
-          },
-        ),
+      return SplashScreen(
+        onComplete: () => setState(() => _showSplash = false),
       );
     }
 
-    // After splash: LocationGate wraps App.
-    // If permission is granted → App() loads normally.
-    // If denied / service off → blocking screen is shown instead.
-    return const LocationGate(
-      child: App(),
+    // After splash: LocationGate (device location enabled?) wraps
+    // StartupGate (awaits the startup info fetch to set the initial route)
+    // wraps the real App.
+    return LocationGate(
+      child: StartupGate(
+        startupInfoFuture: _startupInfoFuture,
+        child: const App(),
+      ),
     );
   }
 }

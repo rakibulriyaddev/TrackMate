@@ -13,7 +13,8 @@ public class AppController : ControllerBase
         var version = Assembly.GetExecutingAssembly()
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
             ?? "unknown";
+        var isAuthenticated = User.Identity?.IsAuthenticated == true;
 
-        return Ok(new { version });
+        return Ok(new { version, isAuthenticated });
     }
 }

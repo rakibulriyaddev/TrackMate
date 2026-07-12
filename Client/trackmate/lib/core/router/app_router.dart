@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import '../../features/auth/auth_routes.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
-import '../../features/auth/presentation/screens/register_screen.dart';
 import '../../features/chat/presentation/screens/conversation_screen.dart';
 import '../../features/home/domain/models/conversation_item.dart';
 import '../../features/home/home_routes.dart';
@@ -25,17 +24,21 @@ class _AuthRefreshNotifier extends ChangeNotifier {
   void refresh() => notifyListeners();
 }
 
+/// Set by [StartupGate] before `App()` mounts, from the backend-confirmed
+/// auth status — avoids a login-screen flash on cold start when already
+/// authenticated. The redirect guard below remains the authority afterward.
+final initialRouteProvider = StateProvider<String>((ref) => AuthRoutes.login);
+
 final goRouterProvider = Provider<GoRouter>((ref) {
   final refreshNotifier = ref.watch(_authRefreshNotifierProvider);
   return GoRouter(
     refreshListenable: refreshNotifier,
-    initialLocation: AuthRoutes.login,
+    initialLocation: ref.read(initialRouteProvider),
     redirect: (context, state) {
       final auth = ref.read(authStateProvider);
       if (auth.isLoading) return null;
       final user = auth.valueOrNull;
-      final isAuthRoute = state.matchedLocation == AuthRoutes.login ||
-          state.matchedLocation == AuthRoutes.register;
+      final isAuthRoute = state.matchedLocation == AuthRoutes.login;
       if (user != null && isAuthRoute) return AuthRoutes.home;
       if (user == null && state.matchedLocation == AuthRoutes.home) {
         return AuthRoutes.login;
@@ -50,10 +53,6 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AuthRoutes.login,
         builder: (context, state) => const LoginScreen(),
-      ),
-      GoRoute(
-        path: AuthRoutes.register,
-        builder: (context, state) => const RegisterScreen(),
       ),
       GoRoute(
         path: AuthRoutes.home,

@@ -78,8 +78,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                     _buildHeader(),
                     const SizedBox(height: 40),
                     _buildCard(isLoading),
-                    const SizedBox(height: 24),
-                    _buildRegisterRow(isLoading),
                   ],
                 ),
               ),
@@ -155,32 +153,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         isLoading: isLoading,
         onPressed: _handleGoogleSignIn,
       ),
-    );
-  }
-
-  Widget _buildRegisterRow(bool isLoading) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Text(
-          "Don't have an account? ",
-          style: TextStyle(fontSize: 13, color: Colors.grey.shade500),
-        ),
-        MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            onTap: isLoading ? null : () => context.push(AuthRoutes.register),
-            child: const Text(
-              'Register',
-              style: TextStyle(
-                fontSize: 13,
-                color: Color(0xFF0077FF),
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }
