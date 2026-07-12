@@ -41,8 +41,6 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen>
     with SingleTickerProviderStateMixin {
-  final _searchController = TextEditingController();
-  String _searchQuery = '';
   late final TabController _tabController;
   StreamSubscription<dynamic>? _signalRSub;
 
@@ -63,7 +61,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   @override
   void dispose() {
     _signalRSub?.cancel();
-    _searchController.dispose();
     _tabController.dispose();
     super.dispose();
   }
@@ -122,10 +119,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   List<Conversation> _filterItems(List<Conversation> items,
       {bool unreadOnly = false}) {
-    var filtered = unreadOnly ? items.where((c) => c.hasUnread).toList() : items;
-    if (_searchQuery.isEmpty) return filtered;
-    final q = _searchQuery.toLowerCase();
-    return filtered.where((c) => c.title.toLowerCase().contains(q)).toList();
+    return unreadOnly ? items.where((c) => c.hasUnread).toList() : items;
   }
 
   @override
@@ -176,13 +170,30 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           ],
         ),
         actions: [
-          _AppBarIconButton(
-            icon: Icons.logout_rounded,
-            tooltip: 'Logout',
-            onPressed: () async {
-              await ref.read(authStateProvider.notifier).logout();
-              if (context.mounted) context.go(AuthRoutes.login);
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert_rounded,
+                color: _AppColors.textSub, size: 20),
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12)),
+            onSelected: (value) async {
+              if (value == 'logout') {
+                await ref.read(authStateProvider.notifier).logout();
+                if (context.mounted) context.go(AuthRoutes.login);
+              }
             },
+            itemBuilder: (ctx) => const [
+              PopupMenuItem(
+                value: 'logout',
+                child: Row(
+                  children: [
+                    Icon(Icons.logout_rounded,
+                        size: 18, color: _AppColors.danger),
+                    SizedBox(width: 10),
+                    Text('Logout'),
+                  ],
+                ),
+              ),
+            ],
           ),
           const SizedBox(width: 8),
         ],
@@ -199,14 +210,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 available ? const SizedBox.shrink() : const _LocationOffBanner(),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: _SearchBar(
-              controller: _searchController,
-              onChanged: (v) => setState(() => _searchQuery = v),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: _SegmentedTabBar(controller: _tabController),
           ),
           Expanded(
@@ -370,82 +374,6 @@ class _SegmentedTabBar extends StatelessWidget {
             fontWeight: FontWeight.w700,
             letterSpacing: 0.2,
             color: selected ? Colors.white : _AppColors.textSub,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────
-//  Search Bar
-// ─────────────────────────────────────────────
-class _SearchBar extends StatelessWidget {
-  const _SearchBar({required this.controller, required this.onChanged});
-  final TextEditingController controller;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return TextField(
-      controller: controller,
-      onChanged: onChanged,
-      style: const TextStyle(color: _AppColors.textPrimary, fontSize: 14),
-      decoration: InputDecoration(
-        hintText: 'Search conversations...',
-        hintStyle: const TextStyle(color: _AppColors.textMuted, fontSize: 14),
-        prefixIcon: const Icon(Icons.search_rounded,
-            color: _AppColors.textMuted, size: 20),
-        filled: true,
-        fillColor: _AppColors.surface,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(24),
-          borderSide: const BorderSide(color: _AppColors.border),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(24),
-          borderSide:
-              BorderSide(color: _AppColors.accent.withOpacity(0.5), width: 1.5),
-        ),
-      ),
-      cursorColor: _AppColors.accent,
-    );
-  }
-}
-
-// ─────────────────────────────────────────────
-//  AppBar icon button
-// ─────────────────────────────────────────────
-class _AppBarIconButton extends StatelessWidget {
-  const _AppBarIconButton({
-    required this.icon,
-    required this.onPressed,
-    this.tooltip = '',
-  });
-  final IconData icon;
-  final VoidCallback onPressed;
-  final String tooltip;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2),
-      child: Tooltip(
-        message: tooltip,
-        child: InkWell(
-          onTap: onPressed,
-          borderRadius: BorderRadius.circular(10),
-          child: Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: _AppColors.surface,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: _AppColors.border),
-            ),
-            child: Icon(icon, size: 18, color: _AppColors.textSub),
           ),
         ),
       ),

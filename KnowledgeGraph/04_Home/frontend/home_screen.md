@@ -8,7 +8,7 @@ dart_path: lib/features/home/presentation/screens/home_screen.dart
 
 ## Purpose
 
-The root screen of the app. Shows the user's conversation list with All/Unread tabs, a local search bar, and appbar actions for starting a DM, creating a group, and logging out.
+The root screen of the app. Shows the user's conversation list with All/Unread tabs and appbar actions for starting a DM, creating a group, and logging out (via a 3-dot overflow menu).
 
 ## Key Class
 
@@ -18,8 +18,6 @@ The root screen of the app. Shows the user's conversation list with All/Unread t
 
 | Field | Purpose |
 |-------|---------|
-| `_searchController` | Filters conversation titles client-side |
-| `_searchQuery` | Current search string |
 | `_tabController` | 2-tab controller (All / Unread) |
 | `_signalRSub` | `StreamSubscription<dynamic>?` — listens to `SignalRService.onNewMessage`; on each message, invalidates `conversationListProvider` so the conversation list updates in real time |
 
@@ -41,9 +39,7 @@ On mount, `_HomeScreenState.initState` performs three one-time setup tasks:
 4. Pops the bottom sheet modal.
 
 ### `_filterItems(items, {unreadOnly})`
-Applies two filters in order:
-1. If `unreadOnly`, keeps only `hasUnread` items.
-2. If `_searchQuery` is non-empty, filters by `title.toLowerCase().contains(q)`.
+If `unreadOnly`, keeps only `hasUnread` items; otherwise returns items unchanged. (Search filtering was removed — see Notes.)
 
 ## Layout
 
@@ -51,15 +47,14 @@ Applies two filters in order:
 Scaffold
   AppBar
     ├─ TrackMate logo + title
-    └─ Actions: [Add DM] [Create Group] [Logout]
+    └─ Actions: [Add DM] [Create Group] [⋮ overflow menu → Logout]
   Body Column
     ├─ ValueListenableBuilder<bool>(locationAvailableNotifier) → _LocationOffBanner or SizedBox.shrink()
-    ├─ _SearchBar (onChanged → setState _searchQuery)
     ├─ _SegmentedTabBar (All / Unread)
     └─ Expanded → asyncItems.when(...)
          └─ TabBarView
-              ├─ _ConversationList(all items, filtered)
-              └─ _ConversationList(unread only, filtered)
+              ├─ _ConversationList(all items)
+              └─ _ConversationList(unread only)
 ```
 
 ## Sub-Widgets
@@ -68,8 +63,6 @@ Scaffold
 |--------|---------|
 | `_LocationOffBanner` | Non-blocking, **non-dismissing** reminder — "Location is off — others can't see you" + Enable tap target wired to [[../../_Shared/frontend/location_status_service\|location_status_service]]'s `attemptEnableLocation()`. Shown only while `locationAvailableNotifier` is `false`; home is never blocked by it, only reminded. |
 | `_SegmentedTabBar` | Pill-style `TabBar` inside a rounded container |
-| `_SearchBar` | `TextField` with search icon prefix |
-| `_AppBarIconButton` | 36×36 bordered icon button |
 | `_ConversationList` | `RefreshIndicator` + `ListView` of tiles |
 | `_ConversationTile` | Single row: avatar, title, preview, unread badge |
 | `_ErrorState` | wifi_off icon + Retry button |
@@ -79,7 +72,7 @@ Scaffold
 
 - Tap conversation tile → `context.push(conversationPath(id), extra: conversation)`
 - Add DM → `context.push(HomeRoutes.addConversation)`
-- Logout → `authStateProvider.notifier.logout()` then `context.go(AuthRoutes.login)`
+- Logout → tap `PopupMenuButton` (⋮) in appbar actions → select "Logout" → `authStateProvider.notifier.logout()` then `context.go(AuthRoutes.login)`
 
 ## Dependencies
 
@@ -91,3 +84,7 @@ Scaffold
 - [[../../../../core/providers/signal_r_provider]] — `signalRConnectionProvider`, `signalRServiceProvider`
 - [[../../../../core/services/location_upload_service]] — `locationUploadServiceProvider`
 - [[../../../../core/services/location_status_service]] — `locationAvailableNotifier`, `attemptEnableLocation()` (drives `_LocationOffBanner`)
+
+## Notes
+
+Conversation search (search bar + `_searchQuery` filter) and the standalone `_AppBarIconButton` widget were removed. Logout, previously a standalone appbar icon, now lives inside a `PopupMenuButton` (⋮) alongside future overflow actions.
