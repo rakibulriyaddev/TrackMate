@@ -11,7 +11,7 @@ A real-time location-sharing and group chat mobile app.
 
 ## Features
 
-- **Authentication** — register/login with PBKDF2-hashed passwords; JWT + refresh token issuance and silent renewal
+- **Authentication** — Google OAuth sign-in; JWT + rotating refresh token issuance and silent renewal
 - **Friend & Group Management** — user search, direct messages, group creation and member management
 - **Real-Time Chat** — messages delivered instantly via SignalR WebSocket push (no polling)
 - **Live Location Sharing** — background GPS upload every 30 s; group member positions visible on an in-app map
@@ -45,7 +45,7 @@ MongoDB (upsert-first, deterministic MD5 IDs)
 ```
 Native Splash
     └─► Location Permission gate
-            └─► Login / Register  (JWT issued)
+            └─► Google Sign-In  (JWT issued)
                     └─► Home  (conversation list, friends, groups)
                             ├─► Conversation  (Chat tab — SignalR)
                             │       └─► Map tab  (30 s member-location poll)

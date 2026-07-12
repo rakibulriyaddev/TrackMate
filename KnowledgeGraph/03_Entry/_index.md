@@ -5,10 +5,10 @@ type: index
 
 # 03_Entry
 
-Login and registration flows. A user who has never signed in (or whose token has expired and cannot be silently refreshed) lands here. On success, the GoRouter redirect pushes them to [[04_Home/_index|Home]].
+Google Sign-In (OAuth-only, no password auth). A user who has never signed in (or whose token has expired and cannot be silently refreshed) lands here; accounts are created automatically on first sign-in. On success, the GoRouter redirect pushes them to [[04_Home/_index|Home]].
 
 ## Backend
-[[03_Entry/backend/_index|backend/]] — Auth endpoints, PBKDF2 hashing, JWT + refresh token issuance.
+[[03_Entry/backend/_index|backend/]] — OAuth sign-in + refresh endpoints, JWT + refresh token issuance.
 
 ## Frontend
 [[03_Entry/frontend/_index|frontend/]] — Login/Register screens, `AuthNotifier`, `AuthRepository`.
