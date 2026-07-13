@@ -3,8 +3,8 @@ class ApiConstants {
   ApiConstants._();
 
   /// Base URL for the TrackMate API.
-  /// Use http://10.0.2.2:7000 when testing on Android emulator.
-  static const String baseUrl = 'http://localhost:7000';
+  /// Use https://10.0.2.2:7000 when testing on Android emulator.
+  static const String baseUrl = 'https://localhost:7000';
 
   // ─── Auth ────────────────────────────────────────────────────────────────
   static const String oauthSignInPath = '/api/auth/signin/oauth';

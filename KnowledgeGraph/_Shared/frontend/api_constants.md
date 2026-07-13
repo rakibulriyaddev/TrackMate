@@ -19,7 +19,7 @@ Single source of truth for every URL path and secure-storage key used in the app
 ### Auth (`/api/auth/…`)
 | Constant | Path |
 |----------|------|
-| `baseUrl` | `http://localhost:7000` (use `10.0.2.2:7000` for Android emulator) |
+| `baseUrl` | `https://localhost:7000` (use `10.0.2.2:7000` for Android emulator). Local dev cert is mkcert-issued (trusted by debug builds via `network_security_config.xml`); prod uses a real Let's Encrypt cert via Caddy in front of Kestrel. |
 | `oauthSignInPath` | `POST /api/auth/signin/oauth` |
 | `refreshPath` | `POST /api/auth/refresh` |
 

@@ -10,10 +10,10 @@ TrackMate — real-time location-sharing and group chat mobile app. ASP.NET Core
 
 **Backend** (`Api/`, solution file is `TrackMate.slnx`)
 ```bat
-run-api.bat                                          :: restore + build + run on http://localhost:7000
+run-api.bat                                          :: restore + build + run on https://localhost:7000
 dotnet restore Api\TrackMate.slnx
 dotnet build Api\TrackMate.slnx
-dotnet run --project Api\TrackMate.Api\TrackMate.Api.csproj --launch-profile http
+dotnet run --project Api\TrackMate.Api\TrackMate.Api.csproj --launch-profile https
 ```
 No test project exists in `Api/` currently.
 
@@ -26,7 +26,7 @@ flutter test                                         :: run all tests
 flutter test test/widget_test.dart                   :: run a single test file
 ```
 
-**Android device over USB**: the client's `ApiConstants.baseUrl` is `http://localhost:7000` ([api_constants.dart](Client/trackmate/lib/core/constants/api_constants.dart)). On a physical device connected via USB, `localhost` resolves to the device itself, not the host machine — run `adb reverse tcp:7000 tcp:7000` after every USB reconnect/reboot to forward it. On an emulator, change the constant to `10.0.2.2` instead.
+**Android device over USB**: the client's `ApiConstants.baseUrl` is `https://localhost:7000` ([api_constants.dart](Client/trackmate/lib/core/constants/api_constants.dart)), served by Kestrel using a local mkcert dev certificate (`Api/TrackMate.Api/certs/trackmate-dev.pfx`, gitignored — regenerate with `mkcert -install` then `mkcert -pkcs12 -p12-file trackmate-dev.pfx localhost 127.0.0.1 ::1 10.0.2.2` on a new machine). On a physical device connected via USB, `localhost` resolves to the device itself, not the host machine — run `adb reverse tcp:7000 tcp:7000` after every USB reconnect/reboot to forward it. On an emulator, change the constant to `10.0.2.2` instead. The debug build trusts the mkcert CA via `android/app/src/debug/res/xml/network_security_config.xml`; release builds only trust the system store (real Let's Encrypt cert in prod).
 
 **Release build**: `flutter build appbundle` (uploads to Play Console — see [KnowledgeGraph/_Shared/Release.md](KnowledgeGraph/_Shared/Release.md) for the full process, versioning scheme, and the Google Sign-In package/signing-cert coupling to watch out for).
 

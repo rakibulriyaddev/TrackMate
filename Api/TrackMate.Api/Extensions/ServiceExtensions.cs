@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
+using System.Net;
 using System.Text;
 using System.Threading.RateLimiting;
 using TrackMate.Api.Hubs;
@@ -18,6 +20,16 @@ namespace TrackMate.Api.Extensions
         {
             builder.Services.AddControllers();
             builder.Services.AddSignalR();
+
+            // Caddy terminates TLS and reverse-proxies to Kestrel over loopback in prod —
+            // trust its X-Forwarded-Proto/For headers only from that loopback proxy.
+            builder.Services.Configure<ForwardedHeadersOptions>(options =>
+            {
+                options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+                options.KnownProxies.Add(IPAddress.Loopback);
+                options.KnownProxies.Add(IPAddress.IPv6Loopback);
+            });
+
             builder.Services.AddCors(options =>
             {
                 options.AddDefaultPolicy(policy =>
@@ -124,8 +136,13 @@ namespace TrackMate.Api.Extensions
 
         public static void UseApplicationServices(this WebApplication app)
         {
+            app.UseForwardedHeaders();                       // trust X-Forwarded-Proto from the loopback reverse proxy in prod
             app.UseCors();
-            // app.UseHttpsRedirection();
+            app.UseHttpsRedirection();
+            if (!app.Environment.IsDevelopment())
+            {
+                app.UseHsts();
+            }
             app.UseRateLimiter();                            // 0th - rate limit before anything else
             app.UseAuthentication();                         // 1st - who are you?
             app.UseMiddleware<RequestContextMiddleware>();   // 2nd - populate TellMe.*
