@@ -13,6 +13,12 @@ Cross-cutting infrastructure used by every feature. Nothing here is specific to 
 ## Frontend
 [[_Shared/frontend/_index|frontend/]] — GoRouter, Dio shared instance, theme, shared widgets, constants, SignalR service, background location upload service.
 
+## Conventions & History
+| File | Purpose |
+|------|---------|
+| [[_Shared/CodingStandards\|CodingStandards]] | Observed naming/error-handling/DI conventions for backend and frontend — follow these for new code |
+| [[_Shared/DecisionRecords\|DecisionRecords]] | Why past architecture/process decisions were made (OAuth-only auth, MD5 IDs, Play Store distribution, etc.) |
+
 ## New Infrastructure (this iteration)
 | File | Purpose |
 |------|---------|
