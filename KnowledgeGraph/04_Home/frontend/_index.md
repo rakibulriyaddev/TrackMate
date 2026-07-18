@@ -13,10 +13,10 @@ The post-login hub: conversation list, friend search, group management, and logo
 |------|-------|---------|
 | [[home_routes]] | — | Route constants: `/home`, `/home/add`, `/home/group/:id` |
 | [[social_api_client]] | Data | Dio HTTP client for all `/api/social/*` endpoints |
-| [[social_data_provider]] | Data | Riverpod providers: conversations, friends, friend requests, groups |
-| [[conversation_item]] | Domain | Value object: `conversationId`, `title`, `lastMessagePreview`, `unreadCount`, `isGroup`, `groupId` |
+| [[social_data_provider]] | Data | Riverpod providers: own profile, conversations, friends, friend requests, groups |
+| [[conversation_item]] | Domain | Value object: `conversationId`, `title`, `photoUrl`, `lastMessagePreview`, `unreadCount`, `isGroup`, `groupId` |
 | [[friend]] | Domain | Value object: `id`, `name`, `fullName`, `photoUrl` |
-| [[group]] | Domain | Value object: `id`, `name`, `members[]`, `avatarUrl` with embedded `GroupMember` |
+| [[group]] | Domain | Value object: `id`, `name`, `members[]`, `avatarUrl` with embedded `GroupMember` (now includes `photoUrl`) |
 | [[home_screen]] | Presentation | Conversation list; pull-to-refresh; logout button; navigate to Conversation or AddConversation |
 | [[add_conversation_screen]] | Presentation | Search friends by username; start DM or create group |
 | [[group_manage_screen]] | Presentation | Add/remove members, change roles, view group info |

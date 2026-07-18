@@ -22,6 +22,7 @@ SocialApiClient(this._dio)
 
 | Method | HTTP | Endpoint | Returns | Description |
 |--------|------|----------|---------|-------------|
+| `getMe()` | GET | `/api/social/me` | `Friend?` | Caller's own name + photo; `silent` |
 | `getConversations()` | GET | `/api/social/conversations` | `List<Conversation>` | All conversations for the current user; `silent` |
 | `getGroups()` | GET | `/api/social/groups` | `List<Group>` | All groups the user belongs to |
 | `createGroup(name, memberUserIds?)` | POST | `/api/social/groups` | `Group` | Creates a group with optional initial members |
@@ -29,10 +30,11 @@ SocialApiClient(this._dio)
 | `bulkAddMembers(groupId, userIds, role)` | POST | `/api/social/groups/{id}/members` | `Group` | Adds multiple members at once; `role` defaults to `GroupRole.member` |
 | `updateMemberRole(groupId, userId, role)` | PUT | `/api/social/groups/{id}/members/{userId}` | `GroupMember` | Changes a single member's role |
 | `removeMember(groupId, userId)` | DELETE | `/api/social/groups/{id}/members/{userId}` | `void` | Removes a member from the group |
-| `searchUsers(q)` | GET | `/api/social/users/search?q={q}` | `List<Friend>` | Prefix username search |
+| `searchUsers(q)` | GET | `/api/social/users/search?q={q}` | `List<Friend>` | Display-name search (see backend note — was previously username-only and matched nothing) |
 | `updateLocation(latitude, longitude, accuracy)` | PUT | `/api/social/location` | `void` | Updates the current user's location in the server |
 | `getGroup(groupId)` | GET | `/api/social/groups/{id}` | `Group` | Fetches a single group with members and locations; `silent` |
 | `startDm(targetUserId)` | POST | `/api/social/dm` | `Conversation` | Opens (or returns existing) DM with a user |
+| `getDmLocation(conversationId)` | GET | `/api/social/conversations/{id}/location` | `List<GroupMember>` | `[me, peer]` with live locations for a DM; `silent` |
 
 ### Private Helpers
 
@@ -42,7 +44,8 @@ SocialApiClient(this._dio)
 ## Notes
 
 - `bulkAddMembers` sends `role` as its integer index (0 = member, 2 = admin) — though the caller ([[../presentation/screens/group_manage_screen|group_manage_screen]]'s `_AddMembersSheet`) always passes `GroupRole.member`, and the backend ignores this field anyway and forces `Member` server-side.
-- `searchUsers` returns `Friend` objects mapped inline; no dedicated parser method.
+- `searchUsers`/`getMe` return `Friend` objects mapped inline; no dedicated parser method.
+- `getDmLocation` deliberately reuses `_parseMember`/`GroupMember` (the same model groups use) rather than a DM-specific model — the backend's `GetDmLocation` endpoint returns the exact same JSON shape as `getGroupMembers`, so [[../../06_Map/frontend/map_tab|map_tab.dart]] can render a DM's 2-person "group" with zero special-casing.
 
 ## Dependencies
 

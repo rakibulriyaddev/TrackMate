@@ -12,7 +12,7 @@ The chat panel inside `ConversationScreen`. Renders a scrollable message list, a
 
 ## Key Classes / Functions
 
-- **`ChatTab`** (`ConsumerStatefulWidget`) — Accepts `conversationId`, `title`, `senderAvatars`, `initialUnreadCount`, and `lastReadMessageOrder`
+- **`ChatTab`** (`ConsumerStatefulWidget`) — Accepts `conversationId`, `title`, `senderAvatars`, `dmPhotoUrl`, `myPhotoUrl`, `initialUnreadCount`, and `lastReadMessageOrder`
 - **`_ChatTabState`** — Owns scroll controller, message keys map, send state, SignalR subscription, and initial-scroll flag
 - **`_InputBar`** — Stateful send bar; animates opacity based on whether text is present; shows a spinner while `_sending`
 - **`_MessageRow`** — Renders a single message bubble (mine vs theirs), avatar, and optional sender label
@@ -75,3 +75,17 @@ _markAsRead
 - Real-time delivery replaced the previous 5-second polling timer. `_signalRSub` is cancelled in `dispose()` to prevent memory leaks.
 - Initial scroll uses two nested `addPostFrameCallback` calls: the first jump forces the target item to render; only then can `Scrollable.ensureVisible` locate its `GlobalKey`. Message keys are stored by `message.order` (not index) so they survive list reorders.
 - The `silent: true` extra on `getMessages` and `markAsRead` suppresses the global SnackBar for background errors.
+
+### Per-message avatar resolution
+
+Each `_MessageRow`'s `photoUrl` is resolved as:
+
+```
+isMe ? widget.myPhotoUrl : (widget.senderAvatars[m.senderId] ?? widget.dmPhotoUrl)
+```
+
+- **Other members in a group** — looked up by `senderId` in `senderAvatars` (keyed by every group member's userId, built by [[conversation_screen]]).
+- **The DM peer** — `senderAvatars` is empty for DMs, so it falls through to `dmPhotoUrl` (there's exactly one possible non-`isMe` sender in a DM, so no userId lookup is needed).
+- **The caller's own messages** — always `myPhotoUrl` (from `myProfileProvider`), never looked up in `senderAvatars`/`dmPhotoUrl` even though a group's `senderAvatars` map technically also contains the caller's own entry.
+
+Before this, `photoUrl` for `isMe` messages was hardcoded to `null` — every self-sent message showed a generic "me" initial regardless of the caller's real photo.

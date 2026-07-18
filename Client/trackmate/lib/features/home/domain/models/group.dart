@@ -58,11 +58,13 @@ class GroupMember {
     required this.userId,
     required this.name,
     required this.role,
+    this.photoUrl,
     this.location,
   });
 
   final String userId;
   final String name;
+  final String? photoUrl;
   final GroupRole role;
 
   /// Last known location — null if the member hasn't shared their location yet.
@@ -75,6 +77,7 @@ class GroupMember {
       userId: userId,
       name: name,
       role: role,
+      photoUrl: photoUrl,
       location: newLocation,
     );
   }
@@ -94,6 +97,7 @@ class GroupMember {
     return GroupMember(
       userId: userId,
       name: json['name'] as String? ?? userId,
+      photoUrl: json['photoUrl'] as String?,
       role: roleFromString(json['role']?.toString()),
       location: json['location'] != null
           ? MemberLocation.fromJson(json['location'] as Map<String, dynamic>)
@@ -104,6 +108,7 @@ class GroupMember {
   Map<String, dynamic> toJson() => {
         'userId': userId,
         'name': name,
+        if (photoUrl != null) 'photoUrl': photoUrl,
         'role': role.name,
         if (location != null) 'location': location!.toJson(),
       };

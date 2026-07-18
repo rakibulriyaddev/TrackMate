@@ -88,6 +88,23 @@ class SocialApiClient {
     await _dio.delete(ApiConstants.groupMemberPath(groupId, userId));
   }
 
+  // ─── Own profile ───────────────────────────────────────────────────────────
+
+  Future<Friend?> getMe() async {
+    final response = await _dio.get(
+      ApiConstants.mePath,
+      options: Options(extra: {'silent': true}),
+    );
+    final m = response.data as Map<String, dynamic>?;
+    if (m == null) return null;
+    return Friend(
+      id: m['id'] as String? ?? '',
+      name: m['name'] as String? ?? '',
+      fullName: m['fullName'] as String?,
+      photoUrl: m['photoUrl'] as String?,
+    );
+  }
+
   // ─── User search ───────────────────────────────────────────────────────────
 
   Future<List<Friend>> searchUsers(String q) async {
@@ -139,6 +156,16 @@ class SocialApiClient {
       data: {'targetUserId': targetUserId},
     );
     return Conversation.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  /// Returns [me, peer] with their live locations for a DM conversation.
+  Future<List<GroupMember>> getDmLocation(String conversationId) async {
+    final response = await _dio.get(
+      ApiConstants.dmLocationPath(conversationId),
+      options: Options(extra: {'silent': true}),
+    );
+    final list = response.data as List<dynamic>? ?? [];
+    return list.map(_parseMember).toList();
   }
 
   // ─── Parsing helpers ───────────────────────────────────────────────────────

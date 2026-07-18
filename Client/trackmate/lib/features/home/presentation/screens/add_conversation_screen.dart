@@ -191,16 +191,19 @@ class _AddConversationScreenState
                       color: _C.accent.withOpacity(0.1),
                       border: Border.all(color: _C.accent.withOpacity(0.2)),
                     ),
-                    child: Center(
-                      child: Text(
-                        user.avatarInitial,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: _C.accent,
-                        ),
-                      ),
-                    ),
+                    child: user.photoUrl != null && user.photoUrl!.isNotEmpty
+                        ? ClipRRect(
+                            borderRadius: BorderRadius.circular(12.5),
+                            child: Image.network(
+                              user.photoUrl!,
+                              fit: BoxFit.cover,
+                              width: 46,
+                              height: 46,
+                              errorBuilder: (_, __, ___) =>
+                                  _SearchResultAvatarInitial(user.avatarInitial),
+                            ),
+                          )
+                        : _SearchResultAvatarInitial(user.avatarInitial),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -246,6 +249,25 @@ class _AddConversationScreenState
           ),
         );
       },
+    );
+  }
+}
+
+class _SearchResultAvatarInitial extends StatelessWidget {
+  const _SearchResultAvatarInitial(this.initial);
+  final String initial;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Text(
+        initial,
+        style: const TextStyle(
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          color: _C.accent,
+        ),
+      ),
     );
   }
 }

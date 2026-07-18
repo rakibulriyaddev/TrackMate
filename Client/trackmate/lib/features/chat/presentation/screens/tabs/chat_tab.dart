@@ -103,6 +103,8 @@ class ChatTab extends ConsumerStatefulWidget {
     required this.conversationId,
     required this.title,
     this.senderAvatars = const {},
+    this.dmPhotoUrl,
+    this.myPhotoUrl,
     this.initialUnreadCount = 0,
     this.lastReadMessageOrder = 0,
   });
@@ -110,6 +112,13 @@ class ChatTab extends ConsumerStatefulWidget {
   final String conversationId;
   final String title;
   final Map<String, String?> senderAvatars;
+
+  /// Fallback avatar for 1:1 DMs, where the peer's userId isn't known up
+  /// front — used whenever [senderAvatars] has no entry for the sender.
+  final String? dmPhotoUrl;
+
+  /// The caller's own avatar, shown next to their own messages.
+  final String? myPhotoUrl;
   final int initialUnreadCount;
   final int lastReadMessageOrder;
 
@@ -311,8 +320,9 @@ class _ChatTabState extends ConsumerState<ChatTab> {
                               showAvatar: isLastInRun,
                               showSenderLabel: !isMe && isFirstInRun,
                               photoUrl: isMe
-                                  ? null
-                                  : widget.senderAvatars[m.senderId],
+                                  ? widget.myPhotoUrl
+                                  : widget.senderAvatars[m.senderId] ??
+                                      widget.dmPhotoUrl,
                               myUserId: currentUserId,
                               isFirstInRun: isFirstInRun,
                               isLastInRun: isLastInRun,
@@ -589,7 +599,7 @@ class _MessageRow extends StatelessWidget {
             SizedBox(
               width: 28,
               child: showAvatar
-                  ? const _Avatar(username: 'me', photoUrl: null)
+                  ? _Avatar(username: 'me', photoUrl: photoUrl)
                   : const SizedBox(),
             ),
           ],

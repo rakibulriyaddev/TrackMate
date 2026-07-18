@@ -421,6 +421,22 @@ class _AddMembersSheetState extends ConsumerState<_AddMembersSheet> {
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     backgroundColor: _K.indigoSft,
                     side: BorderSide(color: _K.indigo.withOpacity(0.3)),
+                    avatar: CircleAvatar(
+                      backgroundColor: _K.indigo.withOpacity(0.15),
+                      backgroundImage: u.photoUrl != null && u.photoUrl!.isNotEmpty
+                          ? NetworkImage(u.photoUrl!)
+                          : null,
+                      child: u.photoUrl == null || u.photoUrl!.isEmpty
+                          ? Text(
+                              u.avatarInitial,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: _K.indigo,
+                              ),
+                            )
+                          : null,
+                    ),
                     label: Text(
                       '@${u.name}',
                       style: const TextStyle(
@@ -516,16 +532,20 @@ class _AddMembersSheetState extends ConsumerState<_AddMembersSheet> {
                                 border: Border.all(
                                     color: _K.indigo.withOpacity(0.2)),
                               ),
-                              child: Center(
-                                child: Text(
-                                  initial,
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                    color: _K.indigo,
-                                  ),
-                                ),
-                              ),
+                              child: user.photoUrl != null &&
+                                      user.photoUrl!.isNotEmpty
+                                  ? ClipRRect(
+                                      borderRadius: BorderRadius.circular(8.5),
+                                      child: Image.network(
+                                        user.photoUrl!,
+                                        fit: BoxFit.cover,
+                                        width: 34,
+                                        height: 34,
+                                        errorBuilder: (_, __, ___) =>
+                                            _SearchTileAvatarInitial(initial),
+                                      ),
+                                    )
+                                  : _SearchTileAvatarInitial(initial),
                             ),
                             const SizedBox(width: 10),
                             Expanded(
@@ -696,18 +716,19 @@ class _MemberCard extends StatelessWidget {
               border: Border.all(
                   color: _avatarColor.withOpacity(0.3), width: 1.5),
             ),
-            child: Center(
-              child: Text(
-                member.name.isNotEmpty
-                    ? member.name[0].toUpperCase()
-                    : '?',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: _avatarColor,
-                ),
-              ),
-            ),
+            child: member.photoUrl != null && member.photoUrl!.isNotEmpty
+                ? ClipRRect(
+                    borderRadius: BorderRadius.circular(11.5),
+                    child: Image.network(
+                      member.photoUrl!,
+                      fit: BoxFit.cover,
+                      width: 44,
+                      height: 44,
+                      errorBuilder: (_, __, ___) =>
+                          _MemberAvatarInitial(member.name, _avatarColor),
+                    ),
+                  )
+                : _MemberAvatarInitial(member.name, _avatarColor),
           ),
           const SizedBox(width: 12),
 
@@ -841,6 +862,45 @@ class _MemberCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _SearchTileAvatarInitial extends StatelessWidget {
+  const _SearchTileAvatarInitial(this.initial);
+  final String initial;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Text(
+        initial,
+        style: const TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w700,
+          color: _K.indigo,
+        ),
+      ),
+    );
+  }
+}
+
+class _MemberAvatarInitial extends StatelessWidget {
+  const _MemberAvatarInitial(this.name, this.color);
+  final String name;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Text(
+        name.isNotEmpty ? name[0].toUpperCase() : '?',
+        style: TextStyle(
+          fontSize: 17,
+          fontWeight: FontWeight.w800,
+          color: color,
+        ),
       ),
     );
   }

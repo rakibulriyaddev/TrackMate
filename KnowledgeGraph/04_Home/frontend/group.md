@@ -44,6 +44,7 @@ Two roles only — `moderator` was removed. Indices (0, 1) don't need to match t
 |-------|------|-------------|
 | `userId` | `String` | The member's user ID |
 | `name` | `String` | Resolved display name from the server (`AccountModel.FullName` or username). Falls back to `userId` when absent. Used in marker initials, bottom sheet labels, and manage screen tiles. |
+| `photoUrl` | `String?` | Member's profile photo. Rendered (with an initials fallback) in [[group_manage_screen]]'s member card/add-people sheet and every avatar in [[../../../chat/presentation/screens/tabs/map_tab\|map_tab]] (marker, selected-member row, bottom chip scroller). |
 | `role` | `GroupRole` | Their role in the group |
 | `location` | `MemberLocation?` | Last known location; null if never shared |
 
@@ -55,7 +56,7 @@ Two roles only — `moderator` was removed. Indices (0, 1) don't need to match t
 | `roleLabel` | `String` | "Admin" / "Member" |
 | `initials` | `String` | 1-2 uppercase chars derived from `name`. Splits on whitespace, `_`, or `-`; takes first char of first two segments. |
 
-**`copyWithLocation(MemberLocation?)`** — returns a new `GroupMember` with a replaced location.
+**`copyWithLocation(MemberLocation?)`** — returns a new `GroupMember` with a replaced location (preserves `photoUrl`).
 
 **`roleFromString(String?)`** — static parser: handles `"admin"`/`"2"`, defaults to `member` for anything else (including the old `"moderator"`/`"1"` values, should any linger in old data).
 

@@ -4,6 +4,7 @@ class Conversation {
     required this.conversationId,
     required this.title,
     required this.updatedAt,
+    this.photoUrl,
     this.lastMessagePreview,
     this.unreadCount = 0,
     this.lastReadMessageOrder = 0,
@@ -17,6 +18,7 @@ class Conversation {
 
   final String conversationId;
   final String title;
+  final String? photoUrl;
   final String? lastMessagePreview;
   final int unreadCount;
   final int lastReadMessageOrder;
@@ -36,6 +38,7 @@ class Conversation {
     return Conversation(
       conversationId: json['conversationId'] as String? ?? '',
       title: json['title'] as String? ?? '',
+      photoUrl: json['photoUrl'] as String?,
       lastMessagePreview: json['lastMessagePreview'] as String?,
       unreadCount: json['unreadCount'] as int? ?? 0,
       lastReadMessageOrder: json['lastReadMessageOrder'] as int? ?? 0,

@@ -64,7 +64,7 @@ Scaffold
 | `_LocationOffBanner` | Non-blocking, **non-dismissing** reminder — "Location is off — others can't see you" + Enable tap target wired to [[../../_Shared/frontend/location_status_service\|location_status_service]]'s `attemptEnableLocation()`. Shown only while `locationAvailableNotifier` is `false`; home is never blocked by it, only reminded. |
 | `_SegmentedTabBar` | Pill-style `TabBar` inside a rounded container |
 | `_ConversationList` | `RefreshIndicator` + `ListView` of tiles |
-| `_ConversationTile` | Single row: avatar, title, preview, unread badge |
+| `_ConversationTile` | Single row: avatar (`conversation.photoUrl` via `Image.network`, falling back to `_ConversationAvatarInitial` when null/on load error), title, preview, unread badge |
 | `_ErrorState` | wifi_off icon + Retry button |
 | `_CreateGroupSheet` | Modal bottom sheet with group name input |
 

@@ -41,7 +41,7 @@ Root scaffold for an open conversation. Holds a two-tab layout (Chat + Map) and 
 | `_ToggleIcon` | Single animated circle within `_InlineTabToggle` — filled black when active |
 | `_StyledBackButton` | Rounded back button — navigates to `HomeRoutes.home` |
 | `_StyledSettingsButton` | Info-circle icon (`Icons.info_outline_rounded`, 24px, no border/box) — pushes `/group/{id}/manage` with title as extra |
-| `_SingleAvatar` / `_GroupAvatar` | Avatar types for the AppBar |
+| `_SingleAvatar` / `_GroupAvatar` | Avatar types for the AppBar. `_SingleAvatar` renders `photoUrl` via `Image.network` with a person-icon fallback; `_GroupAvatar` is still a static group icon (no per-member photo/collage). |
 
 ## Navigation
 
@@ -56,11 +56,19 @@ Root scaffold for an open conversation. Holds a two-tab layout (Chat + Map) and 
 
 ```
 TabBarView
-  [0] ChatTab(conversationId, title, initialUnreadCount, lastReadMessageOrder)
-  [1] MapTab(conversationId, group, groupId)
+  [0] ChatTab(conversationId, title, senderAvatars, dmPhotoUrl, myPhotoUrl,
+              initialUnreadCount, lastReadMessageOrder)
+  [1] MapTab(conversationId, group, groupId, isGroup)
 ```
 
-`initialUnreadCount` and `lastReadMessageOrder` are forwarded from `widget.item` (defaulting to 0 if `item` is null). `MapTab` receives `group` from the `_groupProvider` result, falling back to `Group(id, name)` when still loading.
+`initialUnreadCount` and `lastReadMessageOrder` are forwarded from `widget.item` (defaulting to 0 if `item` is null). `MapTab` receives `group` from the `_groupProvider` result, falling back to `Group(id, name)` when still loading, plus `isGroup: _isGroup` so it knows whether to poll `getGroup` or `getDmLocation` (see [[../../../chat/presentation/screens/tabs/map_tab\|map_tab]]).
+
+### Avatar/photo wiring
+
+- `_AppBarTitle.photoUrl` — `_isGroup ? null : widget.item?.photoUrl` (the DM peer's photo; groups still show the static `_GroupAvatar`).
+- `ChatTab.senderAvatars` — `{ for m in group?.members ?? [] : m.userId: m.photoUrl }`, i.e. a group's per-sender photo map built fresh each build from the already-fetched `_groupProvider` result. Empty for DMs (no `GroupModel`).
+- `ChatTab.dmPhotoUrl` — `_isGroup ? null : widget.item?.photoUrl`. Fallback used by `ChatTab`/`_MessageRow` whenever `senderAvatars` has no entry for a sender — covers the DM peer, whose raw userId isn't otherwise known here.
+- `ChatTab.myPhotoUrl` — `ref.watch(myProfileProvider).valueOrNull?.photoUrl`. Used for the caller's own message bubbles in both DMs and groups (previously hardcoded to `null`, always showing an "M"/generic initial regardless of the real photo).
 
 ## Design Tokens
 
@@ -68,7 +76,7 @@ Local `_AppColors` and `_AppTypography` classes — not imported from theme. Col
 
 ## Dependencies
 
-- [[../../../home/data/social_data_provider]] — `socialApiClientProvider`
+- [[../../../home/data/social_data_provider]] — `socialApiClientProvider`, `myProfileProvider`
 - [[../../../home/domain/models/conversation_item]] — `Conversation`
 - [[../../../home/domain/models/group]] — `Group`
 - [[../../../home/home_routes]] — `HomeRoutes`

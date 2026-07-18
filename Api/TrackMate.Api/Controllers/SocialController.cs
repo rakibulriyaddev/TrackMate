@@ -23,7 +23,8 @@ public class SocialController : ControllerBase
 
     private static GroupDto ToGroupDto(GroupModel g,
         Dictionary<string, UserLocation>? locationMap = null,
-        Dictionary<string, string>? nameMap = null) => new()
+        Dictionary<string, string>? nameMap = null,
+        Dictionary<string, string?>? photoMap = null) => new()
     {
         Id = g.Id,
         Name = g.GroupName ?? string.Empty,
@@ -33,6 +34,7 @@ public class SocialController : ControllerBase
             {
                 UserId = m.UserId,
                 Name = nameMap?.GetValueOrDefault(m.UserId),
+                PhotoUrl = photoMap?.GetValueOrDefault(m.UserId),
                 Role = m.Role
             };
             if (locationMap is null)
@@ -77,11 +79,45 @@ public class SocialController : ControllerBase
                     ?? id);
     }
 
+    private async Task<Dictionary<string, string?>> GetPhotoMapAsync(IEnumerable<string> userIds)
+    {
+        var ids = userIds.ToHashSet();
+        var accounts = await _databaseContext.GetItemsAsync<AccountModel>();
+        return ids.ToDictionary(
+            id => id,
+            id => accounts.FirstOrDefault(a => a.Id == id)?.PhotoUrl is { Length: > 0 } photoUrl
+                  ? photoUrl
+                  : null);
+    }
+
+    // ─── Own profile ────────────────────────────────────────────────────────────
+
+    /// <summary>Returns the caller's own account (name + photo).</summary>
+    [Authorize]
+    [HttpGet("me")]
+    public async Task<ActionResult<FriendDto>> GetMe()
+    {
+        var callerId = TellMe.UserId;
+        if (string.IsNullOrWhiteSpace(callerId)) return Unauthorized();
+
+        var account = await _databaseContext.GetItemByIdAsync<AccountModel>(callerId);
+        if (account is null) return NotFound();
+
+        return Ok(new FriendDto
+        {
+            Id = account.Id,
+            Name = account.FullName,
+            FullName = account.FullName,
+            PhotoUrl = string.IsNullOrEmpty(account.PhotoUrl) ? null : account.PhotoUrl,
+            IsOnline = true
+        });
+    }
+
     // ─── User search ──────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Searches users by username (queries AuthModel.Identifier where Type == UsernamePassword).
-    /// Excludes the caller.
+    /// Searches users by display name (AccountModel.FullName), falling back to the
+    /// username for legacy UsernamePassword accounts. Excludes the caller.
     /// </summary>
     [Authorize]
     [HttpGet("users/search")]
@@ -91,36 +127,31 @@ public class SocialController : ControllerBase
 
         var callerId = TellMe.UserId;
 
-        // Find all username-password auth records whose identifier matches the query
-        var allAuthModels = await _databaseContext.GetItemsAsync<AuthModel>();
-        var matchingAuth = allAuthModels
-            .Where(a =>
-                a.Type == AuthType.UsernamePassword &&
-                a.UserId != callerId &&
-                a.Identifier.Contains(q, StringComparison.OrdinalIgnoreCase))
-            .ToList();
-
-        if (matchingAuth.Count == 0) return Ok(new List<FriendDto>());
-
-        // Load accounts for the matched user IDs
         var allAccounts = await _databaseContext.GetItemsAsync<AccountModel>();
-        var accountLookup = allAccounts.ToDictionary(a => a.Id);
+        var allAuth = await _databaseContext.GetItemsAsync<AuthModel>();
 
-        var results = matchingAuth
-            .Where(auth => accountLookup.ContainsKey(auth.UserId))
-            .Select(auth =>
+        var results = new List<FriendDto>();
+        foreach (var account in allAccounts.Where(a => a.Id != callerId))
+        {
+            var usernameAuth = allAuth.FirstOrDefault(a =>
+                a.UserId == account.Id && a.Type == AuthType.UsernamePassword);
+            var displayName = account.FullName?.Trim() is { Length: > 0 } fn
+                ? fn
+                : usernameAuth?.Identifier ?? account.Id;
+
+            var matches = displayName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                (usernameAuth != null && usernameAuth.Identifier.Contains(q, StringComparison.OrdinalIgnoreCase));
+            if (!matches) continue;
+
+            results.Add(new FriendDto
             {
-                var account = accountLookup[auth.UserId];
-                return new FriendDto
-                {
-                    Id = account.Id,
-                    Name = auth.Identifier,
-                    FullName = account.FullName,
-                    PhotoUrl = account.PhotoUrl,
-                    IsOnline = false
-                };
-            })
-            .ToList();
+                Id = account.Id,
+                Name = usernameAuth?.Identifier ?? displayName,
+                FullName = account.FullName,
+                PhotoUrl = account.PhotoUrl,
+                IsOnline = false
+            });
+        }
 
         return Ok(results);
     }
@@ -149,6 +180,9 @@ public class SocialController : ControllerBase
         Array.Sort(ids, StringComparer.Ordinal);
         var conversationId = $"dm/{ids[0]}/{ids[1]}".ChecksumId();
 
+        var targetAccount = await _databaseContext.GetItemByIdAsync<AccountModel>(request.TargetUserId);
+        var targetPhotoUrl = string.IsNullOrEmpty(targetAccount?.PhotoUrl) ? null : targetAccount.PhotoUrl;
+
         var existing = await _databaseContext.GetItemByIdAsync<Conversation>(conversationId);
         if (existing != null)
         {
@@ -156,16 +190,13 @@ public class SocialController : ControllerBase
             var callerUcId = $"{callerId}/{conversationId}".ChecksumId();
             var callerUc = await _databaseContext.GetItemByIdAsync<UserConversation>(callerUcId);
             if (callerUc != null)
-                return Ok(ToUserConversationDto(callerUc, existing));
+                return Ok(ToUserConversationDto(callerUc, existing, targetPhotoUrl));
         }
 
-        // Resolve usernames for titles
-        var allAuth = await _databaseContext.GetItemsAsync<AuthModel>();
-        var callerAuth = allAuth.FirstOrDefault(a => a.UserId == callerId && a.Type == AuthType.UsernamePassword);
-        var targetAuth = allAuth.FirstOrDefault(a => a.UserId == request.TargetUserId && a.Type == AuthType.UsernamePassword);
-
-        var callerName = callerAuth?.Identifier ?? callerId;
-        var targetName = targetAuth?.Identifier ?? request.TargetUserId;
+        // Resolve display names for titles
+        var dmNameMap = await GetNameMapAsync(new[] { callerId, request.TargetUserId });
+        var callerName = dmNameMap.GetValueOrDefault(callerId, callerId);
+        var targetName = dmNameMap.GetValueOrDefault(request.TargetUserId, request.TargetUserId);
 
         // Create conversation
         var conversation = new Conversation { Id = conversationId };
@@ -189,13 +220,14 @@ public class SocialController : ControllerBase
         };
         await _databaseContext.SaveItemAsync(targetUserConversation);
 
-        return Ok(ToUserConversationDto(callerUserConversation, conversation));
+        return Ok(ToUserConversationDto(callerUserConversation, conversation, targetPhotoUrl));
     }
 
-    private static UserConversationDto ToUserConversationDto(UserConversation uc, Conversation c) => new()
+    private static UserConversationDto ToUserConversationDto(UserConversation uc, Conversation c, string? photoUrl = null) => new()
     {
         ConversationId = uc.ConversationId,
         Title = uc.Title,
+        PhotoUrl = photoUrl,
         LastMessagePreview = c.LastMessagePreview,
         UnreadCount = c.MessageCnt - uc.LastReadMessageOrder,
         LastReadMessageOrder = uc.LastReadMessageOrder,
@@ -231,14 +263,27 @@ public class SocialController : ControllerBase
         var allConversations = await _databaseContext.GetItemsAsync<Conversation>();
         var conversationLookup = allConversations.ToDictionary(c => c.Id);
 
+        // For DMs, the peer is the other UserConversation row sharing the same ConversationId.
+        var peerIdByConversationId = userConversations
+            .Where(uc => !uc.IsGroup)
+            .ToDictionary(
+                uc => uc.ConversationId,
+                uc => allUserConversations.FirstOrDefault(o => o.ConversationId == uc.ConversationId && o.UserId != userId)?.UserId);
+        var peerIds = peerIdByConversationId.Values.Where(v => v != null).Select(v => v!).Distinct();
+        var photoMap = await GetPhotoMapAsync(peerIds);
+
         var result = userConversations
             .Select(uc =>
             {
                 conversationLookup.TryGetValue(uc.ConversationId, out var conversation);
+                string? photoUrl = null;
+                if (peerIdByConversationId.TryGetValue(uc.ConversationId, out var peerId) && peerId != null)
+                    photoUrl = photoMap.GetValueOrDefault(peerId);
                 return new UserConversationDto
                 {
                     ConversationId = uc.ConversationId,
                     Title = uc.Title,
+                    PhotoUrl = photoUrl,
                     LastMessagePreview = conversation?.LastMessagePreview,
                     UnreadCount = (conversation?.MessageCnt ?? 0) - uc.LastReadMessageOrder,
                     LastReadMessageOrder = uc.LastReadMessageOrder,
@@ -253,6 +298,56 @@ public class SocialController : ControllerBase
             })
             .OrderByDescending(uc => uc.UpdatedAt)
             .ToList();
+
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// Returns the caller's and the DM peer's live locations, shaped as a
+    /// 2-entry member list so the client can reuse its group-map rendering.
+    /// </summary>
+    [Authorize]
+    [HttpGet("conversations/{conversationId}/location")]
+    public async Task<ActionResult<List<GroupMemberDto>>> GetDmLocation(string conversationId)
+    {
+        var callerId = TellMe.UserId;
+        if (string.IsNullOrWhiteSpace(callerId)) return Unauthorized();
+
+        var callerUcId = $"{callerId}/{conversationId}".ChecksumId();
+        var callerUc = await _databaseContext.GetItemByIdAsync<UserConversation>(callerUcId);
+        if (callerUc is null || callerUc.IsGroup) return NotFound();
+
+        var allUserConversations = await _databaseContext.GetItemsAsync<UserConversation>();
+        var peerUc = allUserConversations.FirstOrDefault(
+            uc => uc.ConversationId == conversationId && uc.UserId != callerId);
+        if (peerUc is null) return NotFound();
+
+        var userIds = new[] { callerId, peerUc.UserId };
+        var locationMap = await GetLocationMapAsync(userIds);
+        var nameMap = await GetNameMapAsync(userIds);
+        var photoMap = await GetPhotoMapAsync(userIds);
+
+        var result = userIds.Select(id =>
+        {
+            var dto = new GroupMemberDto
+            {
+                UserId = id,
+                Name = nameMap.GetValueOrDefault(id),
+                PhotoUrl = photoMap.GetValueOrDefault(id),
+                Role = GroupMemberRole.Member
+            };
+            if (locationMap.TryGetValue(id, out var loc))
+            {
+                dto.Location = new LocationDto
+                {
+                    Latitude = loc.Latitude,
+                    Longitude = loc.Longitude,
+                    Accuracy = loc.Accuracy,
+                    UpdatedAt = loc.LastUpdated
+                };
+            }
+            return dto;
+        }).ToList();
 
         return Ok(result);
     }
@@ -302,8 +397,9 @@ public class SocialController : ControllerBase
         var memberIds = myGroups.SelectMany(g => g.Members.Select(m => m.UserId)).Distinct();
         var locationMap = await GetLocationMapAsync(memberIds);
         var nameMap = await GetNameMapAsync(memberIds);
+        var photoMap = await GetPhotoMapAsync(memberIds);
 
-        return Ok(myGroups.Select(g => ToGroupDto(g, locationMap, nameMap)).ToList());
+        return Ok(myGroups.Select(g => ToGroupDto(g, locationMap, nameMap, photoMap)).ToList());
     }
 
     /// <summary>Returns a single group by ID, including member locations.</summary>
@@ -317,8 +413,9 @@ public class SocialController : ControllerBase
         var memberIds = group.Members.Select(m => m.UserId);
         var locationMap = await GetLocationMapAsync(memberIds);
         var nameMap = await GetNameMapAsync(memberIds);
+        var photoMap = await GetPhotoMapAsync(memberIds);
 
-        return Ok(ToGroupDto(group, locationMap, nameMap));
+        return Ok(ToGroupDto(group, locationMap, nameMap, photoMap));
     }
 
     /// <summary>Creates a new group. Caller is automatically assigned the Admin role.</summary>
@@ -390,7 +487,8 @@ public class SocialController : ControllerBase
         });
 
         var createNameMap = await GetNameMapAsync(group.Members.Select(m => m.UserId));
-        return Ok(ToGroupDto(group, nameMap: createNameMap));
+        var createPhotoMap = await GetPhotoMapAsync(group.Members.Select(m => m.UserId));
+        return Ok(ToGroupDto(group, nameMap: createNameMap, photoMap: createPhotoMap));
     }
 
     // ─── Member management ────────────────────────────────────────────────────
@@ -408,10 +506,12 @@ public class SocialController : ControllerBase
         if (group is null) return NotFound($"Group '{id}' not found.");
 
         var memberNameMap = await GetNameMapAsync(group.Members.Select(m => m.UserId));
+        var memberPhotoMap = await GetPhotoMapAsync(group.Members.Select(m => m.UserId));
         return Ok(group.Members.Select(m => new GroupMemberDto
         {
             UserId = m.UserId,
             Name = memberNameMap.GetValueOrDefault(m.UserId),
+            PhotoUrl = memberPhotoMap.GetValueOrDefault(m.UserId),
             Role = m.Role
         }).ToList());
     }
@@ -464,10 +564,9 @@ public class SocialController : ControllerBase
 
         if (newUserIds.Count > 0)
         {
-            var allAuth = await _databaseContext.GetItemsAsync<AuthModel>();
+            var addedNameMap = await GetNameMapAsync(newUserIds);
             var names = newUserIds
-                .Select(uid => allAuth.FirstOrDefault(a =>
-                    a.UserId == uid && a.Type == AuthType.UsernamePassword)?.Identifier ?? uid)
+                .Select(uid => addedNameMap.GetValueOrDefault(uid, uid))
                 .ToList();
 
             var preview = names.Count switch
@@ -497,7 +596,8 @@ public class SocialController : ControllerBase
         }
 
         var bulkNameMap = await GetNameMapAsync(group.Members.Select(m => m.UserId));
-        return Ok(ToGroupDto(group, nameMap: bulkNameMap));
+        var bulkPhotoMap = await GetPhotoMapAsync(group.Members.Select(m => m.UserId));
+        return Ok(ToGroupDto(group, nameMap: bulkNameMap, photoMap: bulkPhotoMap));
     }
 
     /// <summary>Updates the role of a single member. Admin-only; an admin can't
@@ -528,10 +628,12 @@ public class SocialController : ControllerBase
         await _databaseContext.SaveItemAsync(group);
 
         var roleNameMap = await GetNameMapAsync(new[] { member.UserId });
+        var rolePhotoMap = await GetPhotoMapAsync(new[] { member.UserId });
         return Ok(new GroupMemberDto
         {
             UserId = member.UserId,
             Name = roleNameMap.GetValueOrDefault(member.UserId),
+            PhotoUrl = rolePhotoMap.GetValueOrDefault(member.UserId),
             Role = member.Role
         });
     }

@@ -15,6 +15,7 @@ class ApiConstants {
   static const String playStorePackageName = 'com.trackmate.app';
 
   // ─── Social ──────────────────────────────────────────────────────────────
+  static const String mePath = '/api/social/me';
   static const String conversationsPath = '/api/social/conversations';
   static const String groupsPath = '/api/social/groups';
   static String groupPath(String id) => '/api/social/groups/$id';
@@ -25,6 +26,8 @@ class ApiConstants {
   static String searchUsersPath(String q) =>
       '/api/social/users/search?q=${Uri.encodeQueryComponent(q)}';
   static const String startDmPath = '/api/social/conversations/dm';
+  static String dmLocationPath(String conversationId) =>
+      '/api/social/conversations/$conversationId/location';
 
   // ─── Chat ────────────────────────────────────────────────────────────────
   static String messagesPath(String conversationId) =>

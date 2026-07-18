@@ -4,6 +4,7 @@ namespace TrackMate.Domain.DTOs
     {
         public required string ConversationId { get; set; }
         public required string Title { get; set; }
+        public string? PhotoUrl { get; set; }
         public string? LastMessagePreview { get; set; }
         public int UnreadCount { get; set; }
         public int LastReadMessageOrder { get; set; }

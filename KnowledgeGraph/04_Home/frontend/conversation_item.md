@@ -20,6 +20,7 @@ Value object representing a single row in the home conversation list, as returne
 |-------|------|-------------|
 | `conversationId` | `String` | MongoDB conversation ID |
 | `title` | `String` | Display name (DM: other user's name; Group: group name) |
+| `photoUrl` | `String?` | DM: the other user's profile photo. Group: always `null`. Rendered by the conversation tile ([[home_screen]]) and the chat header/message avatars ([[../../../chat/presentation/screens/conversation_screen\|conversation_screen]]) with an initial-letter fallback when null. |
 | `lastMessagePreview` | `String?` | Truncated text of the last message |
 | `unreadCount` | `int` | Number of unread messages for this user |
 | `lastReadMessageOrder` | `int` | The highest message `order` the user has read. Forwarded to `ChatTab` so it can scroll to the first unread message (`order == lastReadMessageOrder + 1`). |

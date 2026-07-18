@@ -11,7 +11,7 @@ Social graph API: friend search, friend requests, direct message creation, group
 
 | Name | Purpose |
 |------|---------|
-| [[SocialController]] | All social endpoints — friends, DMs, groups, members, conversations |
+| [[SocialController]] | All social endpoints — own profile, friends, DMs (+ DM location), groups, members, conversations |
 | [[GroupModel]] | MongoDB document: group name, embedded `members[]` list |
 | [[GroupMember]] | Embedded value object: `userId` + `GroupMemberRole` |
 | [[GroupMemberRole]] | Enum: `Member` (0), `Admin` (2) — no Moderator |
@@ -19,8 +19,8 @@ Social graph API: friend search, friend requests, direct message creation, group
 | [[FriendRequestDto]] | Response: pending friend request details |
 | [[SendFriendRequestDto]] | Request: `targetUsername` to send a friend request to |
 | [[GroupDto]] | Response: group metadata + member list |
-| [[GroupMemberDto]] | Embedded DTO: `userId`, `role`, last known `location` |
-| [[UserConversationDto]] | Response: per-user conversation view (title, isGroup, unread count) |
+| [[GroupMemberDto]] | Embedded DTO: `userId`, `role`, `photoUrl`, last known `location`. Also reused for DM location responses. |
+| [[UserConversationDto]] | Response: per-user conversation view (title, photoUrl, isGroup, unread count) |
 | [[CreateGroupRequest]] | Request: `groupName`, initial `memberIds[]` |
 | [[BulkAddMembersRequest]] | Request: add multiple `userIds[]` to a group |
 | [[UpdateMemberRoleRequest]] | Request: change a member's role (Admin / Member) |

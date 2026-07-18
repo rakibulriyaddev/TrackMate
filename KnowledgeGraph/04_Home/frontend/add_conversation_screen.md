@@ -52,7 +52,7 @@ No debouncing — fires on every keystroke.
 | `_results.isEmpty && input is non-empty` | "No users found" |
 | `_results.isNotEmpty` | `ListView` of user tiles |
 
-Each tile shows a 46×46 initials avatar, username (bold), optional full name, and a chevron (or spinner while opening).
+Each tile shows a 46×46 avatar (real photo via `Image.network(user.photoUrl)` with an initials fallback when null/on load error), username (bold), optional full name, and a chevron (or spinner while opening).
 
 ## Dependencies
 

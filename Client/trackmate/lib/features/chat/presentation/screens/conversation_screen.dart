@@ -414,6 +414,7 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen>
 
     final group = groupAsync.valueOrNull;
     final memberCount = group?.members.length ?? 0;
+    final myPhotoUrl = ref.watch(myProfileProvider).valueOrNull?.photoUrl;
 
     return Theme(
       data: Theme.of(context).copyWith(
@@ -441,7 +442,7 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen>
             title: title,
             isGroup: _isGroup,
             memberCount: memberCount,
-            photoUrl: null,
+            photoUrl: _isGroup ? null : widget.item?.photoUrl,
           ),
           titleSpacing: 0,
           actions: [
@@ -467,6 +468,12 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen>
             ChatTab(
               conversationId: widget.conversationId,
               title: title,
+              senderAvatars: {
+                for (final m in group?.members ?? const <GroupMember>[])
+                  m.userId: m.photoUrl,
+              },
+              dmPhotoUrl: _isGroup ? null : widget.item?.photoUrl,
+              myPhotoUrl: myPhotoUrl,
               initialUnreadCount: widget.item?.unreadCount ?? 0,
               lastReadMessageOrder: widget.item?.lastReadMessageOrder ?? 0,
             ),
@@ -475,6 +482,7 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen>
               group: group ??
                   Group(id: widget.conversationId, name: title),
               groupId: _groupId,
+              isGroup: _isGroup,
             ),
           ],
         ),

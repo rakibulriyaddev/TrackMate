@@ -51,6 +51,8 @@ In `build()`, `currentUserId` is also read directly (from `authStateProvider`) s
 | `_selectedUsers` | `List<Friend>` | Staged as chips before confirming |
 | `_isAdding` | `bool` | Disables the button mid-request |
 
+Search-suggestion tiles and selected-user chips both render `user.photoUrl` (via `Image.network`/`CircleAvatar.backgroundImage`) with an initials fallback, same pattern as `_MemberCard` below.
+
 **`_addToGroup()`** calls `client.bulkAddMembers(groupId, userIds, role: GroupRole.member)` — always `member`, there is no role picker in this UI anymore (the backend also enforces this server-side; see [[../../../../../../Api/TrackMate.Api/Controllers/SocialController|SocialController]]). Pops the sheet with the added count on success.
 
 Layout (top to bottom): drag handle → "Add members" title + "Everyone added joins as Member..." hint → selected-user chips → search field → suggestion list → "Add N to group" button (gradient when `_selectedUsers` is non-empty).
@@ -59,7 +61,7 @@ Layout (top to bottom): drag handle → "Add members" title + "Everyone added jo
 
 | Widget | Purpose |
 |--------|---------|
-| `_MemberCard` | Card: colour-coded initials avatar (from `member.name`), name + `(You)` tag when `isSelf`, role badge with icon, `PopupMenuButton` for role change and remove — only rendered when `canManage && !isSelf` |
+| `_MemberCard` | Card: `member.photoUrl` via `Image.network`, falling back to a colour-coded initials avatar (from `member.name`) when null or on load error, name + `(You)` tag when `isSelf`, role badge with icon, `PopupMenuButton` for role change and remove — only rendered when `canManage && !isSelf` |
 | `_ConfirmRemoveDialog` | `Dialog` asking for remove confirmation ("Remove {name} from this group?") with Cancel / Remove buttons |
 | `_ErrorView` | Error state with retry button |
 

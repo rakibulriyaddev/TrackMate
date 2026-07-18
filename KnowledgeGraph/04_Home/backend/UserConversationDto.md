@@ -13,7 +13,8 @@ A single row in the conversation list. Returned by `GET /api/social/conversation
 | Property | Type | Description |
 |----------|------|-------------|
 | `ConversationId` | `string` | The MongoDB conversation ID |
-| `Title` | `string` | DM: other user's username. Group: group name. |
+| `Title` | `string` | DM: other user's resolved display name. Group: group name. |
+| `PhotoUrl` | `string?` | DM: the other user's profile photo. Group: always `null` (no group-avatar feature yet). Populated via `SocialController.GetPhotoMapAsync`. |
 | `LastMessagePreview` | `string?` | Last message truncated to ~100 chars |
 | `UnreadCount` | `int` | `Conversation.MessageCnt - UserConversation.LastReadMessageOrder` |
 | `LastReadMessageOrder` | `int` | The highest message `Order` the user has read. Used by the client to scroll to the first unread message. |
@@ -29,3 +30,5 @@ A single row in the conversation list. Returned by `GET /api/social/conversation
 
 - `LastReadMessageOrder` was added alongside `UnreadCount` so the client has enough information to identify the exact first unread message (`order == LastReadMessageOrder + 1`) without needing a separate API call.
 - Both fields are populated by `SocialController.ToUserConversationDto()` and the inline mapping in `GetConversations()`.
+- `PhotoUrl` resolution for DMs doesn't need a stored `OtherUserId` — `GetConversations()` finds the peer by looking for the *other* `UserConversation` row sharing the same `ConversationId`, since every DM has exactly two such rows (one per participant).
+- `Title` used to be resolved via a restrictive `AuthType.UsernamePassword`-only auth lookup, which produced a raw userId for any Google-OAuth-only account (the only real account type this app creates). Now resolved via `GetNameMapAsync` (prefers `AccountModel.FullName`).

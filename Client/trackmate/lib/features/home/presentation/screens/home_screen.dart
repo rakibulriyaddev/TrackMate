@@ -458,16 +458,19 @@ class _ConversationTile extends StatelessWidget {
                       border: Border.all(
                           color: _AppColors.accent.withOpacity(0.2)),
                     ),
-                    child: Center(
-                      child: Text(
-                        conversation.avatarInitial,
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                          color: _AppColors.accent,
-                        ),
-                      ),
-                    ),
+                    child: conversation.photoUrl != null &&
+                            conversation.photoUrl!.isNotEmpty
+                        ? ClipOval(
+                            child: Image.network(
+                              conversation.photoUrl!,
+                              fit: BoxFit.cover,
+                              width: 44,
+                              height: 44,
+                              errorBuilder: (_, __, ___) =>
+                                  _ConversationAvatarInitial(conversation),
+                            ),
+                          )
+                        : _ConversationAvatarInitial(conversation),
                   ),
                   const SizedBox(width: 12),
                   // Info
@@ -549,6 +552,25 @@ class _ConversationTile extends StatelessWidget {
               child: Container(height: 1, color: _AppColors.border),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ConversationAvatarInitial extends StatelessWidget {
+  const _ConversationAvatarInitial(this.conversation);
+  final Conversation conversation;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Text(
+        conversation.avatarInitial,
+        style: const TextStyle(
+          fontSize: 17,
+          fontWeight: FontWeight.w700,
+          color: _AppColors.accent,
         ),
       ),
     );

@@ -16,13 +16,23 @@ All social operations: user search, DM creation, conversation list, location upd
 
 ## Endpoints
 
+### Own Profile
+
+| Method | Route | Auth | Description |
+|--------|-------|------|-------------|
+| `GET` | `me` | `[Authorize]` | Caller's own account as a `FriendDto` (name + photo) |
+
+Used by the client (`myProfileProvider`) to get the caller's own avatar for chat — the caller isn't returned by `users/search` (self-excluded) and isn't a member of a DM's synthetic member list the way group members are, so this is the only way the client learns its own `PhotoUrl`.
+
+---
+
 ### User Search
 
 | Method | Route | Auth | Description |
 |--------|-------|------|-------------|
-| `GET` | `users/search?q=` | `[Authorize]` | Prefix search on username. Excludes caller. |
+| `GET` | `users/search?q=` | `[Authorize]` | Search by display name (or legacy username). Excludes caller. |
 
-Searches `AuthModel` where `Type == UsernamePassword` and `Identifier.Contains(q, OrdinalIgnoreCase)`. Joins with `AccountModel` to return `FriendDto` (id, name, fullName, photoUrl).
+Matches against `AccountModel.FullName` (case-insensitive `Contains`) for every account, falling back to `AuthModel.Identifier` for legacy `UsernamePassword` accounts. **Important:** this app's only real sign-in path is Google OAuth (`AuthType.OAuthGoogle`) — no `UsernamePassword` accounts are ever created through the API, so the old "search by `AuthModel.Identifier` where `Type == UsernamePassword`" implementation matched zero real users. Fixed to search `AccountModel.FullName` instead, which is populated for every OAuth account. Returns `FriendDto` (id, name, fullName, photoUrl) per match.
 
 ---
 
@@ -32,18 +42,27 @@ Searches `AuthModel` where `Type == UsernamePassword` and `Identifier.Contains(q
 |--------|-------|------|-------------|
 | `POST` | `conversations/dm` | `[Authorize]` | Get or create a DM conversation |
 | `GET` | `conversations` | *(no [Authorize])* | Caller's conversation list |
+| `GET` | `conversations/{conversationId}/location` | `[Authorize]` | Caller's + DM peer's live locations |
 
 **`POST conversations/dm`**
 - Sorts `[callerId, targetUserId]` lexicographically and hashes: `$"dm/{ids[0]}/{ids[1]}".ChecksumId()` → deterministic conversation ID.
+- Resolves both parties' display names via `GetNameMapAsync` (previously used a separate, more restrictive `AuthType.UsernamePassword`-only lookup that produced a raw userId as the title for any OAuth-only account — same underlying bug as the search endpoint, now consistently fixed).
+- Looks up the target's `AccountModel.PhotoUrl` directly (by id) and threads it into the response `PhotoUrl` regardless of whether the conversation already existed or was just created.
 - If conversation already exists: returns the caller's existing `UserConversation`.
-- If new: creates `Conversation` + two `UserConversation` records (each user's title = the other's username).
+- If new: creates `Conversation` + two `UserConversation` records (each user's title = the other's resolved display name).
 
 **`GET conversations`**
 - Reads `TellMe.UserId` (no `[Authorize]` attribute, but uses the ambient context — fails with `401` if unauthenticated since `UserId` will be null).
 - Returns all non-deleted `UserConversation` records for the caller.
 - `UnreadCount = Conversation.MessageCnt - UserConversation.LastReadMessageOrder`.
 - `LastReadMessageOrder` is now included in the response so the client can scroll to the first unread message.
+- For each non-group conversation, resolves the peer's userId by finding the *other* `UserConversation` row sharing the same `ConversationId` (no `OtherUserId` field needed on the model — this reverse lookup works even for conversations created before this endpoint existed), then maps it to `PhotoUrl` via `GetPhotoMapAsync`. Group conversations get `PhotoUrl = null` (no group-avatar feature yet).
 - Sorted by `UpdatedAt` descending.
+
+**`GET conversations/{conversationId}/location`**
+- DM-only counterpart to the group `GetGroup`/`GetGroupMembers` location data — the map tab was previously hard-disabled for DMs because there was no `GroupModel` backing a 1:1 conversation, and thus no member/location list to poll.
+- Verifies the caller has a non-group `UserConversation` for this `conversationId` (`404` otherwise), then finds the peer via the same reverse-lookup trick used in `GetConversations`.
+- Returns `[caller, peer]` as a 2-entry `List<GroupMemberDto>` (name, photo, location) — deliberately reuses `GroupMemberDto`'s shape so the Flutter client's existing group-map rendering code works unchanged for DMs (see [[../../../06_Map/frontend/map_tab|map_tab.dart]]).
 
 ---
 
@@ -61,10 +80,10 @@ Saves a `UserLocation` with `Id = userId` (upsert — overwrites previous locati
 
 | Method | Route | Auth | Description |
 |--------|-------|------|-------------|
-| `GET` | `groups` | `[Authorize]` | All groups the caller belongs to (with locations + resolved names) |
-| `GET` | `groups/{id}` | `[Authorize]` | Single group with member locations + resolved names |
+| `GET` | `groups` | `[Authorize]` | All groups the caller belongs to (with locations, names, photos) |
+| `GET` | `groups/{id}` | `[Authorize]` | Single group with member locations, names, photos |
 | `POST` | `groups` | `[Authorize]` | Create a group; caller becomes Admin |
-| `GET` | `groups/{id}/members` | `[Authorize]` | Member list with resolved names (no locations) |
+| `GET` | `groups/{id}/members` | `[Authorize]` | Member list with resolved names + photos (no locations) |
 | `POST` | `groups/{id}/members` | `[Authorize]`, caller must be a group member | Bulk-add members; skips duplicates; always adds as `Member` regardless of what the request asks for |
 | `PUT` | `groups/{id}/members/{userId}` | `[Authorize]`, caller must be group Admin | Update a member's role |
 | `DELETE` | `groups/{id}/members/{userId}` | `[Authorize]`, caller must be group Admin | Remove a member |
@@ -78,7 +97,7 @@ Saves a `UserLocation` with `Id = userId` (upsert — overwrites previous locati
 - Caller must already be a member of the group (`Forbid()` otherwise) — any member can add people, not just admins.
 - New members are always added with `Role = GroupMemberRole.Member`; the request's `Role` field is ignored (defense in depth — the client no longer sends anything else, but the API doesn't trust it either).
 - For each new member, creates a `UserConversation` so the group appears in their list.
-- Fetches `AuthModel.Identifier` (username) for newly added users and composes a preview:
+- Resolves display names for newly added users via `GetNameMapAsync` (previously a restrictive `AuthType.UsernamePassword`-only lookup, same bug/fix as above) and composes a preview:
   - 1 user → `"{Name} added."`
   - 2 users → `"{A} and {B} added."`
   - 3+ users → `"{A}, {B} and {N-2} others added."`
@@ -91,10 +110,11 @@ Saves a `UserLocation` with `Id = userId` (upsert — overwrites previous locati
 
 ## Private Helpers
 
-- `ToGroupDto(GroupModel, locationMap?, nameMap?)` — maps group + optional location and name dictionaries → `GroupDto`. When `nameMap` is provided, `GroupMemberDto.Name` is populated with the resolved display name.
+- `ToGroupDto(GroupModel, locationMap?, nameMap?, photoMap?)` — maps group + optional location/name/photo dictionaries → `GroupDto`. When `nameMap`/`photoMap` are provided, `GroupMemberDto.Name`/`PhotoUrl` are populated.
 - `GetLocationMapAsync(userIds)` — loads all `UserLocation` records and returns a `Dictionary<string, UserLocation>` filtered to the given userIds.
 - `GetNameMapAsync(userIds)` — resolves display names: prefers `AccountModel.FullName`, falls back to `AuthModel.Identifier` (username), then raw userId.
-- `ToUserConversationDto(UserConversation, Conversation)` — maps the combined data → `UserConversationDto`, including the new `LastReadMessageOrder` field.
+- `GetPhotoMapAsync(userIds)` — resolves `AccountModel.PhotoUrl` per userId, normalizing empty string to `null`. Used everywhere a `PhotoUrl` needs to be attached (conversations, DM location, group member endpoints).
+- `ToUserConversationDto(UserConversation, Conversation, photoUrl?)` — maps the combined data → `UserConversationDto`, including `LastReadMessageOrder` and (new) `PhotoUrl`.
 - `IsAdmin(GroupModel, string? userId)` — true if `userId` is non-empty and belongs to a member with `Role == GroupMemberRole.Admin`. Used to gate `UpdateMemberRole` and `RemoveMember`.
 
 ## Dependencies

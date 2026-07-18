@@ -8,7 +8,7 @@ dart_path: lib/features/chat/presentation/screens/tabs/map_tab.dart
 
 ## Purpose
 
-The Map tab inside `ConversationScreen`. Renders a live OpenStreetMap with member location pins and a bottom sheet listing all group members. Only active for group conversations — `groupId` is empty for DMs and polling is skipped.
+The Map tab inside `ConversationScreen`. Renders a live OpenStreetMap with member location pins and a bottom sheet listing all group members. Works for **both groups and DMs** — DMs poll a dedicated 2-person location endpoint since there's no `GroupModel` backing a 1:1 conversation.
 
 This is the **one place in the app where location is genuinely mandatory** — viewing others' live location requires your own location to be on. Everywhere else (home, splash) location is a non-blocking reminder at most; see [[../../02_LocationPermission/_index|02_LocationPermission]].
 
@@ -18,9 +18,10 @@ This is the **one place in the app where location is genuinely mandatory** — v
 
 | Param | Type | Description |
 |-------|------|-------------|
-| `conversationId` | `String` | The conversation ID (informational) |
-| `group` | `Group` | Initial group data (passed from `ConversationScreen`) |
-| `groupId` | `String` | The actual MongoDB group ID. Empty for DMs (disables polling). |
+| `conversationId` | `String` | The conversation ID — used to poll `getDmLocation` for DMs |
+| `group` | `Group` | Initial group data (passed from `ConversationScreen`). For DMs this is an inert empty placeholder (`Group(id: conversationId, name: title)`) — see the `didUpdateWidget` note below. |
+| `groupId` | `String` | The actual MongoDB group ID. Empty for DMs. |
+| `isGroup` | `bool` | Whether this conversation is a group vs. a 1:1 DM. Controls which endpoint `_pollLocations` calls. |
 
 ## State (`_MapTabState`)
 
@@ -29,14 +30,14 @@ This is the **one place in the app where location is genuinely mandatory** — v
 | `_mapController` | `MapController` — programmatic map centering |
 | `_selected` | `GroupMember?` — currently tapped member |
 | `_liveGroup` | `Group` — refreshed by polling; starts as `widget.group` |
-| `_pollTimer` | `Timer?` — calls `_pollLocations()` every 30 s (groups only) |
+| `_pollTimer` | `Timer?` — calls `_pollLocations()` every 30 s |
 | `_pulseController` | `AnimationController` — drives me-pin pulse (1.6 s repeat) |
 | `_pulseAnimation` | `Tween(0.82 → 1.18)` — scale animation for me-marker |
 
 ## Lifecycle
 
-- `initState` — starts `_pollTimer` (groups only); initialises pulse animation.
-- `didUpdateWidget` — accepts fresh `Group` data pushed from `ConversationScreen` (`setState(_liveGroup = widget.group)`).
+- `initState` — starts `_pollTimer` (groups: only if `groupId` non-empty; DMs: always); initialises pulse animation. For DMs, also fires an immediate `_pollLocations()` call so the map doesn't sit empty for up to 30s waiting for the first tick (groups don't need this since `widget.group` already arrives pre-fetched from `ConversationScreen`'s `_groupProvider`).
+- `didUpdateWidget` — accepts fresh `Group` data pushed from `ConversationScreen`, but **only when `widget.isGroup` is true**. **Bug fixed:** this used to run unconditionally (`if (old.group != widget.group)`), and for DMs `ConversationScreen` constructs a brand-new empty placeholder `Group` object on *every* rebuild (object identity always differs since it's a plain `group ?? Group(...)` inline construction, and `ConversationScreen`'s own `TabController` listener calls `setState` on every tab-switch animation tick) — so opening the Map tab on a DM would trigger a rebuild that stomped the just-fetched `_liveGroup` back to the empty placeholder, permanently showing "0/0 on map" / "No locations shared yet" even though `_pollLocations` had successfully fetched real data moments earlier. Gating the sync on `isGroup` fixes it: DMs manage `_liveGroup` entirely through their own polling.
 - `dispose` — cancels `_pollTimer` and disposes `_pulseController`.
 - `build()` — wraps everything in `ValueListenableBuilder<bool>(valueListenable: locationAvailableNotifier, ...)`: when `false`, renders `_LocationRequiredGate` **instead of** the map entirely; when `true`, renders the `child` (the actual map content, extracted into `_buildMapContent(BuildContext)` so it can be passed as the builder's `child` and not rebuild on every notifier tick).
 
@@ -44,9 +45,9 @@ This is the **one place in the app where location is genuinely mandatory** — v
 
 | Timer | Interval | Action |
 |-------|----------|--------|
-| `_pollTimer` | 30 s | `socialApiClient.getGroup(groupId)` → `setState(_liveGroup)` |
+| `_pollTimer` | 30 s | **Group** (`isGroup == true`): `socialApiClient.getGroup(groupId)` → `setState(_liveGroup = updated)`, skipped if `groupId` is empty. **DM** (`isGroup == false`): `socialApiClient.getDmLocation(conversationId)` → `setState(_liveGroup = Group(id: conversationId, name: _liveGroup.name, members: members))` |
 
-Polling is skipped entirely when `groupId.isEmpty` (DM conversations). Location uploading is handled globally by [[location_upload_service]] — `MapTab` no longer manages a location-upload timer.
+Location uploading (this device's own position) is handled globally by [[location_upload_service]] — `MapTab` only *reads* other members'/the peer's locations; it doesn't manage a location-upload timer of its own.
 
 ## Map
 
@@ -60,7 +61,7 @@ Polling is skipped entirely when `groupId.isEmpty` (DM conversations). Location 
 | Marker | Widget | Description |
 |--------|--------|-------------|
 | Current user | `_MeMarker` | Pulsing black dot with scale animation |
-| Other members | `_UserMarker` | Initials circle + stem + base dot; enlarges when selected |
+| Other members | `_UserMarker` | `member.photoUrl` via `Image.network` (sized to match the marker's selected/unselected diameter), falling back to `_MarkerInitial` when null/on load error; enlarges when selected |
 
 Tapping a marker calls `_selectMember(m)` → pans map to `latLng` at zoom 15.5, or shows a toast if no location.
 
@@ -79,8 +80,12 @@ Tapping a marker calls `_selectMember(m)` → pans map to `latLng` at zoom 15.5,
 
 ## Bottom Sheet
 
-- Horizontal `ListView` of `_AvatarChip` — shows initials, green dot if has location, inverted colours when selected.
-- `_SelectedMemberRow` (animated height) — shown for non-me selected members with location. Contains name, role, and "Navigate" button (currently a stub — `url_launcher` is commented out).
+- Horizontal `ListView` of `_AvatarChip` — shows `member.photoUrl` (falling back to `_ChipAvatarInitial`), green dot if has location, inverted colours when selected.
+- `_SelectedMemberRow` (animated height) — shown for non-me selected members with location. Shows `member.photoUrl` (falling back to `_RowAvatarInitial`), name, role, and "Navigate" button (currently a stub — `url_launcher` is commented out).
+
+## DM Support
+
+Since a DM has no `GroupModel`, `_liveGroup` for a DM is assembled entirely client-side from `SocialApiClient.getDmLocation(conversationId)` (backend: `SocialController.GetDmLocation`, see [[../../04_Home/backend/SocialController|SocialController]]) — which returns `[me, peer]` shaped as `List<GroupMemberDto>`, the exact same JSON shape `getGroup`/`getGroupMembers` return for group members. Because the shape matches, every widget on this screen (`_UserMarker`, `_AvatarChip`, `_SelectedMemberRow`, `_MemberCountChip`, `_membersWithLocation`) needed **zero** special-casing to support DMs — they just operate on `_liveGroup.members` regardless of where that list came from.
 
 ## Dependencies
 

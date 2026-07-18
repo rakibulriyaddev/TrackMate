@@ -48,14 +48,19 @@ class MapTab extends ConsumerStatefulWidget {
     required this.conversationId,
     required this.group,
     required this.groupId,
+    required this.isGroup,
   });
 
   final String conversationId;
   final Group group;
 
   /// The actual GroupModel ID — used for polling location updates.
-  /// Empty string for DM conversations (map is disabled for DMs).
+  /// Empty string for DM conversations.
   final String groupId;
+
+  /// Whether this conversation is a group (vs. a 1:1 DM). DMs poll
+  /// GET conversations/{id}/location instead of a GroupModel.
+  final bool isGroup;
 
   @override
   ConsumerState<MapTab> createState() => _MapTabState();
@@ -88,20 +93,26 @@ class _MapTabState extends ConsumerState<MapTab>
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
 
-    // Poll member locations every 30 s (groups only).
-    if (widget.groupId.isNotEmpty) {
+    // Poll member locations every 30 s.
+    if (widget.isGroup ? widget.groupId.isNotEmpty : true) {
       _pollTimer = Timer.periodic(
         const Duration(seconds: 30),
         (_) => _pollLocations(),
       );
     }
+    // DMs have no pre-fetched group data — fetch immediately rather than
+    // waiting up to 30s for the first poll.
+    if (!widget.isGroup) _pollLocations();
   }
 
   @override
   void didUpdateWidget(MapTab old) {
     super.didUpdateWidget(old);
-    // Accept fresh group data pushed from ConversationScreen.
-    if (old.group != widget.group) {
+    // Accept fresh group data pushed from ConversationScreen. DMs manage
+    // _liveGroup entirely via polling — widget.group is just an inert
+    // placeholder there (a new empty instance every parent rebuild), so
+    // syncing from it would stomp the real data _pollLocations just fetched.
+    if (widget.isGroup && old.group != widget.group) {
       setState(() => _liveGroup = widget.group);
     }
   }
@@ -116,11 +127,23 @@ class _MapTabState extends ConsumerState<MapTab>
   // ── Location polling ──────────────────────────
 
   Future<void> _pollLocations() async {
-    if (!mounted || widget.groupId.isEmpty) return;
+    if (!mounted) return;
     try {
       final client = ref.read(socialApiClientProvider);
-      final updated = await client.getGroup(widget.groupId);
-      if (mounted) setState(() => _liveGroup = updated);
+      if (widget.isGroup) {
+        if (widget.groupId.isEmpty) return;
+        final updated = await client.getGroup(widget.groupId);
+        if (mounted) setState(() => _liveGroup = updated);
+      } else {
+        final members = await client.getDmLocation(widget.conversationId);
+        if (mounted) {
+          setState(() => _liveGroup = Group(
+                id: widget.conversationId,
+                name: _liveGroup.name,
+                members: members,
+              ));
+        }
+      }
     } catch (_) {
       // Silently ignore polling errors.
     }
@@ -400,6 +423,27 @@ class _MeMarker extends StatelessWidget {
   }
 }
 
+class _MarkerInitial extends StatelessWidget {
+  const _MarkerInitial(this.initials, this.isSelected);
+  final String initials;
+  final bool isSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Text(
+        initials,
+        style: TextStyle(
+          fontSize: isSelected ? 15 : 13,
+          fontWeight: FontWeight.w600,
+          color: _C.textPrimary,
+          letterSpacing: -0.2,
+        ),
+      ),
+    );
+  }
+}
+
 // ─────────────────────────────────────────────
 //  User Marker — avatar circle + stem + dot
 // ─────────────────────────────────────────────
@@ -435,17 +479,18 @@ class _UserMarker extends StatelessWidget {
               ),
             ],
           ),
-          child: Center(
-            child: Text(
-              member.initials,
-              style: TextStyle(
-                fontSize: isSelected ? 15 : 13,
-                fontWeight: FontWeight.w600,
-                color: _C.textPrimary,
-                letterSpacing: -0.2,
-              ),
-            ),
-          ),
+          child: member.photoUrl != null && member.photoUrl!.isNotEmpty
+              ? ClipOval(
+                  child: Image.network(
+                    member.photoUrl!,
+                    fit: BoxFit.cover,
+                    width: isSelected ? 44 : 36,
+                    height: isSelected ? 44 : 36,
+                    errorBuilder: (_, __, ___) =>
+                        _MarkerInitial(member.initials, isSelected),
+                  ),
+                )
+              : _MarkerInitial(member.initials, isSelected),
         ),
         // Stem
         AnimatedContainer(
@@ -738,6 +783,25 @@ class _BottomSheet extends StatelessWidget {
   }
 }
 
+class _RowAvatarInitial extends StatelessWidget {
+  const _RowAvatarInitial(this.initials);
+  final String initials;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Text(
+        initials,
+        style: const TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+          color: _C.textPrimary,
+        ),
+      ),
+    );
+  }
+}
+
 // ─────────────────────────────────────────────
 //  Selected Member Row
 // ─────────────────────────────────────────────
@@ -761,16 +825,18 @@ class _SelectedMemberRow extends StatelessWidget {
               color: _C.background,
               border: Border.all(color: _C.border, width: 1),
             ),
-            child: Center(
-              child: Text(
-                member.initials,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: _C.textPrimary,
-                ),
-              ),
-            ),
+            child: member.photoUrl != null && member.photoUrl!.isNotEmpty
+                ? ClipOval(
+                    child: Image.network(
+                      member.photoUrl!,
+                      fit: BoxFit.cover,
+                      width: 40,
+                      height: 40,
+                      errorBuilder: (_, __, ___) =>
+                          _RowAvatarInitial(member.initials),
+                    ),
+                  )
+                : _RowAvatarInitial(member.initials),
           ),
           const SizedBox(width: 12),
           // Name + role + status
@@ -851,6 +917,27 @@ class _SelectedMemberRow extends StatelessWidget {
   }
 }
 
+class _ChipAvatarInitial extends StatelessWidget {
+  const _ChipAvatarInitial(this.initials, this.isSelected);
+  final String initials;
+  final bool isSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Text(
+        initials,
+        style: TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+          color: isSelected ? Colors.white : _C.textPrimary,
+          letterSpacing: -0.2,
+        ),
+      ),
+    );
+  }
+}
+
 // ─────────────────────────────────────────────
 //  Avatar Chip (bottom scroll)
 // ─────────────────────────────────────────────
@@ -902,17 +989,18 @@ class _AvatarChip extends StatelessWidget {
                             ]
                           : null,
                     ),
-                    child: Center(
-                      child: Text(
-                        member.initials,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: isSelected ? Colors.white : _C.textPrimary,
-                          letterSpacing: -0.2,
-                        ),
-                      ),
-                    ),
+                    child: member.photoUrl != null && member.photoUrl!.isNotEmpty
+                        ? ClipOval(
+                            child: Image.network(
+                              member.photoUrl!,
+                              fit: BoxFit.cover,
+                              width: 44,
+                              height: 44,
+                              errorBuilder: (_, __, ___) => _ChipAvatarInitial(
+                                  member.initials, isSelected),
+                            ),
+                          )
+                        : _ChipAvatarInitial(member.initials, isSelected),
                   ),
                   // Location dot indicator
                   if (member.hasLocation)

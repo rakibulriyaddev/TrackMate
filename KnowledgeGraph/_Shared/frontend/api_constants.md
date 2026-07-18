@@ -34,6 +34,7 @@ Email/password paths (`registerPath`, `loginPath`) were removed when the app mig
 ### Social (`/api/social/…`)
 | Constant | Path |
 |----------|------|
+| `mePath` | `GET /api/social/me` — caller's own name + photo |
 | `conversationsPath` | `GET /api/social/conversations` |
 | `groupsPath` | `GET/POST /api/social/groups` |
 | `groupPath(id)` | `GET /api/social/groups/{id}` |
@@ -41,6 +42,7 @@ Email/password paths (`registerPath`, `loginPath`) were removed when the app mig
 | `groupMemberPath(id, userId)` | `PUT/DELETE /api/social/groups/{id}/members/{userId}` |
 | `searchUsersPath(q)` | `GET /api/social/users/search?q={encoded_q}` |
 | `startDmPath` | `POST /api/social/conversations/dm` |
+| `dmLocationPath(conversationId)` | `GET /api/social/conversations/{id}/location` — caller's + DM peer's live locations |
 | `updateLocationPath` | `PUT /api/social/location` |
 
 ### Chat (`/api/chat/…`)
@@ -61,4 +63,4 @@ Email/password paths (`registerPath`, `loginPath`) were removed when the app mig
 
 ## Dependencies
 
-Used by: [[auth_api_client]], [[auth_repository]], [[social_api_client]], [[chat_api_client]], [[app_version_service]], [[update_dialog]]
+Used by: [[auth_api_client]], [[auth_repository]], [[../../04_Home/frontend/social_api_client|social_api_client]], [[chat_api_client]], [[app_version_service]], [[update_dialog]]
