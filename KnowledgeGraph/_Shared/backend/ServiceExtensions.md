@@ -15,6 +15,7 @@ All DI registration and middleware pipeline configuration in one place, split in
 ### `AddApplicationServices(WebApplicationBuilder)`
 - Registers `AddControllers()`.
 - Registers `AddSignalR()` — enables the `ChatHub` WebSocket endpoint.
+- Configures `ForwardedHeadersOptions` (`XForwardedFor` + `XForwardedProto`), trusting only `IPAddress.Loopback`/`IPv6Loopback` — nginx terminates TLS and reverse-proxies to Kestrel over loopback in prod; this is what lets the app see the real client IP/scheme through that proxy.
 - Configures CORS: `AllowAnyOrigin`, `AllowAnyMethod`, `AllowAnyHeader` (open policy for development).
 - Registers as **Singleton**:
   - `MongoClientFactory` — connection pool
@@ -40,13 +41,16 @@ Adds an `"AdminOnly"` policy (`RequireRole("Admin")`). Not currently applied to 
 
 ### `UseApplicationServices(WebApplication)`
 Registers middleware in this order:
-1. `UseCors()` — must be before auth
-2. `UseRateLimiter()` — reject before auth work
-3. `UseAuthentication()` — JWT validation
-4. `UseMiddleware<RequestContextMiddleware>()` — populate `TellMe.*`
-5. `UseAuthorization()` — policy enforcement
-6. `MapControllers()` — route to endpoints
-7. `MapHub<ChatHub>("/hubs/chat")` — mounts the SignalR chat hub
+1. `UseForwardedHeaders()` — trust `X-Forwarded-Proto`/`-For` from the loopback reverse proxy in prod
+2. `UseCors()` — must be before auth
+3. `UseRateLimiter()` — reject before auth work
+4. `UseAuthentication()` — JWT validation
+5. `UseMiddleware<RequestContextMiddleware>()` — populate `TellMe.*`
+6. `UseAuthorization()` — policy enforcement
+7. `MapControllers()` — route to endpoints
+8. `MapHub<ChatHub>("/hubs/chat")` — mounts the SignalR chat hub
+
+**No `UseHttpsRedirection`/`UseHsts`.** Kestrel only ever speaks plain HTTP — in dev directly (`http://localhost:7000`), in prod behind nginx which terminates TLS and proxies to Kestrel over loopback. The API itself never redirects or enforces HTTPS.
 
 ## Dependencies
 

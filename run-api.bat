@@ -18,5 +18,5 @@ if %errorlevel% neq 0 (
     exit /b %errorlevel%
 )
 
-echo [TrackMate] Starting TrackMate.Api on https://localhost:7000 ...
-dotnet run --project TrackMate.Api\TrackMate.Api.csproj --no-build --launch-profile https
+echo [TrackMate] Starting TrackMate.Api on http://localhost:7000 ...
+dotnet run --project TrackMate.Api\TrackMate.Api.csproj --no-build --launch-profile http

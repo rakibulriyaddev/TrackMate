@@ -1,16 +1,14 @@
-﻿{
+{
   "$schema": "https://json.schemastore.org/launchsettings.json",
   "profiles": {
-    "https": {
+    "http": {
       "commandName": "Project",
       "dotnetRunMessages": true,
       "launchBrowser": true,
       "launchUrl": "scalar",
-      "applicationUrl": "https://localhost:7000",
+      "applicationUrl": "http://localhost:7000",
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development",
-        "ASPNETCORE_Kestrel__Certificates__Default__Path": "certs/trackmate-dev.pfx",
-        "ASPNETCORE_Kestrel__Certificates__Default__Password": "changeit"
+        "ASPNETCORE_ENVIRONMENT": "Development"
       }
     }
   }

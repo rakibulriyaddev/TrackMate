@@ -14,5 +14,5 @@ A single group member as returned in group responses.
 |----------|------|-------------|
 | `UserId` | `string` (required) | Member's user ID |
 | `Name` | `string?` | Resolved display name — `AccountModel.FullName` if set, otherwise `AuthModel.Identifier` (username). Populated by `SocialController.GetNameMapAsync`. |
-| `Role` | `GroupMemberRole` | `Member` / `Moderator` / `Admin` |
+| `Role` | `GroupMemberRole` | `Member` / `Admin` |
 | `Location` | `LocationDto?` | Last known location; null if not shared |

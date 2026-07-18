@@ -395,7 +395,12 @@ public class SocialController : ControllerBase
 
     // ─── Member management ────────────────────────────────────────────────────
 
+    private static bool IsAdmin(GroupModel group, string? userId) =>
+        !string.IsNullOrWhiteSpace(userId) &&
+        group.Members.Any(m => m.UserId == userId && m.Role == GroupMemberRole.Admin);
+
     /// <summary>Returns the full member list for a group.</summary>
+    [Authorize]
     [HttpGet("groups/{id}/members")]
     public async Task<ActionResult<List<GroupMemberDto>>> GetGroupMembers(string id)
     {
@@ -411,7 +416,10 @@ public class SocialController : ControllerBase
         }).ToList());
     }
 
-    /// <summary>Bulk-adds members to a group. Skips duplicates.</summary>
+    /// <summary>Bulk-adds members to a group. Skips duplicates. Caller must already
+    /// be a member; new members always join as Member regardless of what the
+    /// request asks for — role is only ever raised afterward via UpdateMemberRole.</summary>
+    [Authorize]
     [HttpPost("groups/{id}/members")]
     public async Task<ActionResult<GroupDto>> BulkAddMembers(
         string id,
@@ -423,12 +431,17 @@ public class SocialController : ControllerBase
         var group = await _databaseContext.GetItemByIdAsync<GroupModel>(id);
         if (group is null) return NotFound($"Group '{id}' not found.");
 
+        var callerId = TellMe.UserId;
+        if (string.IsNullOrWhiteSpace(callerId)) return Unauthorized();
+        if (!group.Members.Any(m => m.UserId == callerId))
+            return Forbid();
+
         var newUserIds = new List<string>();
         foreach (var uid in request.MemberUserIds)
         {
             if (!group.Members.Any(m => m.UserId == uid))
             {
-                group.Members.Add(new GroupMember { UserId = uid, Role = request.Role });
+                group.Members.Add(new GroupMember { UserId = uid, Role = GroupMemberRole.Member });
                 newUserIds.Add(uid);
             }
         }
@@ -487,7 +500,10 @@ public class SocialController : ControllerBase
         return Ok(ToGroupDto(group, nameMap: bulkNameMap));
     }
 
-    /// <summary>Updates the role of a single member.</summary>
+    /// <summary>Updates the role of a single member. Admin-only; an admin can't
+    /// change their own role, and the last remaining admin can't be demoted —
+    /// a group must always keep at least one.</summary>
+    [Authorize]
     [HttpPut("groups/{id}/members/{userId}")]
     public async Task<ActionResult<GroupMemberDto>> UpdateMemberRole(
         string id,
@@ -497,8 +513,16 @@ public class SocialController : ControllerBase
         var group = await _databaseContext.GetItemByIdAsync<GroupModel>(id);
         if (group is null) return NotFound($"Group '{id}' not found.");
 
+        var callerId = TellMe.UserId;
+        if (!IsAdmin(group, callerId)) return Forbid();
+        if (userId == callerId) return BadRequest("You can't change your own role.");
+
         var member = group.Members.FirstOrDefault(m => m.UserId == userId);
         if (member is null) return NotFound($"User '{userId}' is not a member of this group.");
+
+        if (member.Role == GroupMemberRole.Admin && request.Role != GroupMemberRole.Admin &&
+            group.Members.Count(m => m.Role == GroupMemberRole.Admin) <= 1)
+            return BadRequest("A group must have at least one admin.");
 
         member.Role = request.Role;
         await _databaseContext.SaveItemAsync(group);
@@ -512,17 +536,27 @@ public class SocialController : ControllerBase
         });
     }
 
-    /// <summary>Removes a member from a group.</summary>
+    /// <summary>Removes a member from a group. Admin-only; an admin can't remove
+    /// themselves, and the last remaining admin can't be removed.</summary>
+    [Authorize]
     [HttpDelete("groups/{id}/members/{userId}")]
     public async Task<IActionResult> RemoveMember(string id, string userId)
     {
         var group = await _databaseContext.GetItemByIdAsync<GroupModel>(id);
         if (group is null) return NotFound($"Group '{id}' not found.");
 
-        var removed = group.Members.RemoveAll(m => m.UserId == userId);
-        if (removed == 0)
-            return NotFound($"User '{userId}' is not a member of this group.");
+        var callerId = TellMe.UserId;
+        if (!IsAdmin(group, callerId)) return Forbid();
+        if (userId == callerId) return BadRequest("You can't remove yourself.");
 
+        var target = group.Members.FirstOrDefault(m => m.UserId == userId);
+        if (target is null) return NotFound($"User '{userId}' is not a member of this group.");
+
+        if (target.Role == GroupMemberRole.Admin &&
+            group.Members.Count(m => m.Role == GroupMemberRole.Admin) <= 1)
+            return BadRequest("A group must have at least one admin.");
+
+        group.Members.Remove(target);
         await _databaseContext.SaveItemAsync(group);
         return Ok();
     }

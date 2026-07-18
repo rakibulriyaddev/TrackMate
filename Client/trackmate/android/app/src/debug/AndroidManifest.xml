@@ -5,8 +5,7 @@
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
 
-    <!-- Debug-only: trust the local mkcert dev CA so the app can hit
-         https://localhost / https://10.0.2.2 during development. Never
-         merged into release builds, which use the system trust store only. -->
+    <!-- Debug-only: permit cleartext HTTP to localhost/10.0.2.2 so the app can
+         hit the dev backend directly. Never merged into release builds. -->
     <application android:networkSecurityConfig="@xml/network_security_config"/>
 </manifest>

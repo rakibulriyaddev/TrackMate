@@ -46,7 +46,7 @@ class MemberLocation {
 // ─────────────────────────────────────────────
 
 /// Roles a member can have inside a group.
-enum GroupRole { member, moderator, admin }
+enum GroupRole { member, admin }
 
 // ─────────────────────────────────────────────
 //  GroupMember
@@ -84,9 +84,6 @@ class GroupMember {
       case 'admin':
       case '2':
         return GroupRole.admin;
-      case 'moderator':
-      case '1':
-        return GroupRole.moderator;
       default:
         return GroupRole.member;
     }
@@ -115,8 +112,6 @@ class GroupMember {
     switch (role) {
       case GroupRole.admin:
         return 'Admin';
-      case GroupRole.moderator:
-        return 'Moderator';
       case GroupRole.member:
         return 'Member';
     }

@@ -17,7 +17,6 @@ class _K {
   static const border    = Color(0xFFD4DAE6);   // slate border
   static const indigo    = Color(0xFF2C4A8F);   // navy — primary action
   static const indigoSft = Color(0xFFDDE4F5);   // navy soft
-  static const violet    = Color(0xFF3A5F8A);   // slate-blue moderator
   static const gold      = Color(0xFF1A306B);   // deep navy admin
   static const goldSft   = Color(0xFFD6DDF0);
   static const red       = Color(0xFFC0392B);
@@ -29,33 +28,29 @@ class _K {
 
 String _roleName(GroupRole role) {
   switch (role) {
-    case GroupRole.admin:     return 'Admin';
-    case GroupRole.moderator: return 'Moderator';
-    case GroupRole.member:    return 'Member';
+    case GroupRole.admin:  return 'Admin';
+    case GroupRole.member: return 'Member';
   }
 }
 
 Color _roleColor(GroupRole role) {
   switch (role) {
-    case GroupRole.admin:     return _K.gold;
-    case GroupRole.moderator: return _K.violet;
-    case GroupRole.member:    return _K.indigo;
+    case GroupRole.admin:  return _K.gold;
+    case GroupRole.member: return _K.indigo;
   }
 }
 
 Color _roleSoft(GroupRole role) {
   switch (role) {
-    case GroupRole.admin:     return _K.goldSft;
-    case GroupRole.moderator: return const Color(0xFF1E1530);
-    case GroupRole.member:    return _K.indigoSft;
+    case GroupRole.admin:  return _K.goldSft;
+    case GroupRole.member: return _K.indigoSft;
   }
 }
 
 IconData _roleIcon(GroupRole role) {
   switch (role) {
-    case GroupRole.admin:     return Icons.shield_rounded;
-    case GroupRole.moderator: return Icons.manage_accounts_rounded;
-    case GroupRole.member:    return Icons.person_rounded;
+    case GroupRole.admin:  return Icons.shield_rounded;
+    case GroupRole.member: return Icons.person_rounded;
   }
 }
 
@@ -77,83 +72,30 @@ class GroupManageScreen extends ConsumerStatefulWidget {
 }
 
 class _GroupManageScreenState extends ConsumerState<GroupManageScreen> {
-  final _bulkController = TextEditingController();
-  GroupRole _selectedRole = GroupRole.member;
-  bool _isAdding = false;
-
-  List<Friend> _searchResults = [];
-  bool _searchLoading = false;
-  List<Friend> _selectedUsers = [];
-
-  @override
-  void dispose() {
-    _bulkController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _searchUsers(String q) async {
-    if (q.trim().isEmpty) {
-      setState(() => _searchResults = []);
-      return;
-    }
-    setState(() => _searchLoading = true);
-    try {
-      final client = ref.read(socialApiClientProvider);
-      final results = await client.searchUsers(q.trim());
-      setState(() {
-        _searchResults = results
-            .where((r) => !_selectedUsers.any((s) => s.id == r.id))
-            .toList();
-        _searchLoading = false;
-      });
-    } catch (_) {
-      setState(() {
-        _searchResults = [];
-        _searchLoading = false;
-      });
-    }
-  }
-
-  // ── Bulk add ──────────────────────────────────────────────────────────────
-  Future<void> _bulkAdd() async {
-    if (_selectedUsers.isEmpty) return;
-
-    final count = _selectedUsers.length;
-    setState(() => _isAdding = true);
-    try {
-      final client = ref.read(socialApiClientProvider);
-      await client.bulkAddMembers(
-        widget.groupId,
-        _selectedUsers.map((u) => u.id).toList(),
-        role: _selectedRole,
-      );
-      setState(() {
-        _selectedUsers = [];
-        _searchResults = [];
-      });
-      _bulkController.clear();
+  Future<void> _openAddMembersSheet() async {
+    final existingMembers = ref.read(groupMembersProvider(widget.groupId)).valueOrNull ?? const [];
+    final existingMemberIds = existingMembers.map((m) => m.userId).toSet();
+    final addedCount = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _AddMembersSheet(
+        groupId: widget.groupId,
+        existingMemberIds: existingMemberIds,
+      ),
+    );
+    if (addedCount != null && addedCount > 0) {
       ref.invalidate(groupMembersProvider(widget.groupId));
       ref.invalidate(conversationListProvider);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Added $count member(s)'),
+            content: Text('Added $addedCount member(s)'),
             behavior: SnackBarBehavior.floating,
             backgroundColor: _K.text,
           ),
         );
       }
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Failed to add members'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isAdding = false);
     }
   }
 
@@ -179,7 +121,7 @@ class _GroupManageScreenState extends ConsumerState<GroupManageScreen> {
   Future<void> _removeMember(GroupMember member) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => _ConfirmRemoveDialog(userId: member.userId),
+      builder: (ctx) => _ConfirmRemoveDialog(name: member.name),
     );
     if (confirmed != true) return;
     try {
@@ -207,7 +149,7 @@ class _GroupManageScreenState extends ConsumerState<GroupManageScreen> {
       (m) => m.userId == currentUserId,
       orElse: () => const GroupMember(userId: '', name: '', role: GroupRole.member),
     );
-    return self.role == GroupRole.admin || self.role == GroupRole.moderator;
+    return self.role == GroupRole.admin;
   }
 
   @override
@@ -270,6 +212,17 @@ class _GroupManageScreenState extends ConsumerState<GroupManageScreen> {
         ),
       ),
 
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _openAddMembersSheet,
+        backgroundColor: _K.indigo,
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+        label: const Text(
+          'Add members',
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+        ),
+      ),
+
       body: asyncMembers.when(
         loading: () => const Center(
           child: CircularProgressIndicator(color: _K.indigo, strokeWidth: 2),
@@ -279,30 +232,11 @@ class _GroupManageScreenState extends ConsumerState<GroupManageScreen> {
         ),
         data: (members) {
           final canManage = _canManage(members);
+          final currentUserId =
+              ref.read(authStateProvider).valueOrNull?.userId ?? '';
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 20, 16, 40),
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 100),
             children: [
-              // ── Add members card ────────────────────────────────────
-              _BulkAddCard(
-                controller: _bulkController,
-                selectedRole: _selectedRole,
-                onRoleChanged: (r) => setState(() => _selectedRole = r!),
-                onAdd: (_isAdding || _selectedUsers.isEmpty) ? null : _bulkAdd,
-                isAdding: _isAdding,
-                searchResults: _searchResults,
-                selectedUsers: _selectedUsers,
-                searchLoading: _searchLoading,
-                onSearch: _searchUsers,
-                onSelectUser: (f) => setState(() {
-                  _selectedUsers.add(f);
-                  _searchResults.removeWhere((r) => r.id == f.id);
-                  _bulkController.clear();
-                }),
-                onRemoveUser: (f) => setState(() => _selectedUsers.remove(f)),
-              ),
-
-              const SizedBox(height: 28),
-
               // ── Members header ──────────────────────────────────────
               Row(
                 children: [
@@ -343,6 +277,7 @@ class _GroupManageScreenState extends ConsumerState<GroupManageScreen> {
                       member: e.value,
                       index: e.key,
                       canManage: canManage,
+                      isSelf: e.value.userId == currentUserId,
                       onChangeRole: (role) => _changeRole(e.value, role),
                       onRemove: () => _removeMember(e.value),
                     ),
@@ -356,384 +291,347 @@ class _GroupManageScreenState extends ConsumerState<GroupManageScreen> {
 }
 
 // ─────────────────────────────────────────────
-//  Bulk Add Card
+//  Add Members bottom sheet
 // ─────────────────────────────────────────────
-class _BulkAddCard extends StatelessWidget {
-  const _BulkAddCard({
-    required this.controller,
-    required this.selectedRole,
-    required this.onRoleChanged,
-    required this.onAdd,
-    required this.isAdding,
-    required this.searchResults,
-    required this.selectedUsers,
-    required this.searchLoading,
-    required this.onSearch,
-    required this.onSelectUser,
-    required this.onRemoveUser,
-  });
+class _AddMembersSheet extends ConsumerStatefulWidget {
+  const _AddMembersSheet({required this.groupId, required this.existingMemberIds});
+  final String groupId;
+  final Set<String> existingMemberIds;
 
-  final TextEditingController controller;
-  final GroupRole selectedRole;
-  final ValueChanged<GroupRole?> onRoleChanged;
-  final VoidCallback? onAdd;
-  final bool isAdding;
-  final List<Friend> searchResults;
-  final List<Friend> selectedUsers;
-  final bool searchLoading;
-  final ValueChanged<String> onSearch;
-  final ValueChanged<Friend> onSelectUser;
-  final ValueChanged<Friend> onRemoveUser;
+  @override
+  ConsumerState<_AddMembersSheet> createState() => _AddMembersSheetState();
+}
+
+class _AddMembersSheetState extends ConsumerState<_AddMembersSheet> {
+  final _searchController = TextEditingController();
+  List<Friend> _searchResults = [];
+  bool _searchLoading = false;
+  final List<Friend> _selectedUsers = [];
+  bool _isAdding = false;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _searchUsers(String q) async {
+    if (q.trim().isEmpty) {
+      setState(() => _searchResults = []);
+      return;
+    }
+    setState(() => _searchLoading = true);
+    try {
+      final client = ref.read(socialApiClientProvider);
+      final results = await client.searchUsers(q.trim());
+      if (!mounted) return;
+      setState(() {
+        _searchResults = results
+            .where((r) =>
+                !_selectedUsers.any((s) => s.id == r.id) &&
+                !widget.existingMemberIds.contains(r.id))
+            .toList();
+        _searchLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _searchResults = [];
+        _searchLoading = false;
+      });
+    }
+  }
+
+  Future<void> _addToGroup() async {
+    if (_selectedUsers.isEmpty) return;
+    final count = _selectedUsers.length;
+    setState(() => _isAdding = true);
+    try {
+      final client = ref.read(socialApiClientProvider);
+      await client.bulkAddMembers(
+        widget.groupId,
+        _selectedUsers.map((u) => u.id).toList(),
+        role: GroupRole.member,
+      );
+      if (mounted) Navigator.of(context).pop(count);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isAdding = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Failed to add members'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: _K.card,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _K.border),
-        boxShadow: [
-          BoxShadow(
-            color: _K.indigo.withOpacity(0.06),
-            blurRadius: 24,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Card header
-          Row(
-            children: [
-              Container(
+    return Padding(
+      // Keep the sheet clear of the on-screen keyboard.
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: Container(
+        decoration: const BoxDecoration(
+          color: _K.surface,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Drag handle
+            Center(
+              child: Container(
                 width: 36,
-                height: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 16),
                 decoration: BoxDecoration(
-                  color: _K.indigoSft,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                      color: _K.indigo.withOpacity(0.3)),
+                  color: _K.border,
+                  borderRadius: BorderRadius.circular(3),
                 ),
-                child: const Icon(Icons.group_add_rounded,
-                    size: 18, color: _K.indigo),
               ),
-              const SizedBox(width: 12),
-              const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Bulk Add Members',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: _K.text,
-                      letterSpacing: -0.2,
-                    ),
-                  ),
-                  Text(
-                    'Search and select members to add',
-                    style: TextStyle(fontSize: 11, color: _K.textSub),
-                  ),
-                ],
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 18),
-
-          // Selected user chips
-          if (selectedUsers.isNotEmpty) ...[
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: selectedUsers.map((u) {
-                return Chip(
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  backgroundColor: _K.indigoSft,
-                  side: BorderSide(color: _K.indigo.withOpacity(0.3)),
-                  label: Text(
-                    '@${u.name}',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: _K.indigo,
-                    ),
-                  ),
-                  deleteIcon: const Icon(Icons.close, size: 14, color: _K.indigo),
-                  onDeleted: () => onRemoveUser(u),
-                );
-              }).toList(),
             ),
-            const SizedBox(height: 12),
-          ],
 
-          // Username search input
-          TextField(
-            controller: controller,
-            style: const TextStyle(color: _K.text, fontSize: 13),
-            cursorColor: _K.indigo,
-            textInputAction: TextInputAction.search,
-            onChanged: onSearch,
-            decoration: InputDecoration(
-              hintText: 'Search by username...',
-              hintStyle:
-                  const TextStyle(color: _K.textMut, fontSize: 13),
-              prefixIcon: searchLoading
-                  ? const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 1.5, color: _K.indigo),
+            const Text(
+              'Add members',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: _K.text,
+                letterSpacing: -0.3,
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Everyone added joins as Member. Promote them from the list afterward.',
+              style: TextStyle(fontSize: 11.5, color: _K.textSub, height: 1.4),
+            ),
+            const SizedBox(height: 14),
+
+            // Selected user chips
+            if (_selectedUsers.isNotEmpty) ...[
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: _selectedUsers.map((u) {
+                  return Chip(
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    backgroundColor: _K.indigoSft,
+                    side: BorderSide(color: _K.indigo.withOpacity(0.3)),
+                    label: Text(
+                      '@${u.name}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: _K.indigo,
                       ),
-                    )
-                  : const Icon(Icons.search_rounded,
-                      size: 17, color: _K.textSub),
-              filled: true,
-              fillColor: _K.surface2,
-              contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16, vertical: 13),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: _K.border),
+                    ),
+                    deleteIcon: const Icon(Icons.close, size: 14, color: _K.indigo),
+                    onDeleted: () => setState(() => _selectedUsers.remove(u)),
+                  );
+                }).toList(),
               ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(
-                    color: _K.indigo.withOpacity(0.6), width: 1.5),
+              const SizedBox(height: 10),
+            ],
+
+            // Username search input
+            TextField(
+              controller: _searchController,
+              autofocus: true,
+              style: const TextStyle(color: _K.text, fontSize: 13),
+              cursorColor: _K.indigo,
+              textInputAction: TextInputAction.search,
+              onChanged: _searchUsers,
+              decoration: InputDecoration(
+                hintText: 'Search by username...',
+                hintStyle: const TextStyle(color: _K.textMut, fontSize: 13),
+                prefixIcon: _searchLoading
+                    ? const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 1.5, color: _K.indigo),
+                        ),
+                      )
+                    : const Icon(Icons.search_rounded,
+                        size: 17, color: _K.textSub),
+                filled: true,
+                fillColor: _K.surface2,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: _K.border),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide:
+                      BorderSide(color: _K.indigo.withOpacity(0.6), width: 1.5),
+                ),
               ),
             ),
-          ),
 
-          // Search suggestions
-          if (searchResults.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Container(
-              constraints: const BoxConstraints(maxHeight: 200),
-              decoration: BoxDecoration(
-                color: _K.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: _K.border),
-                boxShadow: [
-                  BoxShadow(
-                    color: _K.indigo.withOpacity(0.08),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: ListView.separated(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                shrinkWrap: true,
-                itemCount: searchResults.length,
-                separatorBuilder: (_, __) =>
-                    Divider(height: 1, color: _K.border),
-                itemBuilder: (context, i) {
-                  final user = searchResults[i];
-                  final initial = user.name.isNotEmpty
-                      ? user.name[0].toUpperCase()
-                      : '?';
-                  return InkWell(
-                    onTap: () => onSelectUser(user),
-                    borderRadius: i == 0
-                        ? const BorderRadius.vertical(
-                            top: Radius.circular(12))
-                        : i == searchResults.length - 1
-                            ? const BorderRadius.vertical(
-                                bottom: Radius.circular(12))
-                            : BorderRadius.zero,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 9),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(
-                              color: _K.indigoSft,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                  color: _K.indigo.withOpacity(0.2)),
-                            ),
-                            child: Center(
-                              child: Text(
-                                initial,
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                  color: _K.indigo,
+            // Search suggestions
+            if (_searchResults.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Container(
+                constraints: const BoxConstraints(maxHeight: 220),
+                decoration: BoxDecoration(
+                  color: _K.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: _K.border),
+                ),
+                child: ListView.separated(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  shrinkWrap: true,
+                  itemCount: _searchResults.length,
+                  separatorBuilder: (_, __) =>
+                      Divider(height: 1, color: _K.border),
+                  itemBuilder: (context, i) {
+                    final user = _searchResults[i];
+                    final initial =
+                        user.name.isNotEmpty ? user.name[0].toUpperCase() : '?';
+                    return InkWell(
+                      onTap: () => setState(() {
+                        _selectedUsers.add(user);
+                        _searchResults.removeWhere((r) => r.id == user.id);
+                        _searchController.clear();
+                      }),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 9),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: _K.indigoSft,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                    color: _K.indigo.withOpacity(0.2)),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  initial,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: _K.indigo,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  user.name,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: _K.text,
-                                  ),
-                                ),
-                                if (user.fullName != null &&
-                                    user.fullName!.isNotEmpty)
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
                                   Text(
-                                    user.fullName!,
+                                    user.name,
                                     style: const TextStyle(
-                                      fontSize: 11,
-                                      color: _K.textSub,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: _K.text,
                                     ),
                                   ),
-                              ],
-                            ),
-                          ),
-                          const Icon(Icons.add_circle_outline_rounded,
-                              size: 17, color: _K.indigo),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-
-          const SizedBox(height: 12),
-
-          // Role selector row
-          Row(
-            children: GroupRole.values.map((role) {
-              final selected = selectedRole == role;
-              return Expanded(
-                child: Padding(
-                  padding: EdgeInsets.only(
-                      right: role != GroupRole.member ? 8 : 0),
-                  child: MouseRegion(
-                    cursor: SystemMouseCursors.click,
-                    child: GestureDetector(
-                      onTap: () => onRoleChanged(role),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? _roleSoft(role)
-                              : _K.surface2,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: selected
-                                ? _roleColor(role).withOpacity(0.4)
-                                : _K.border,
-                            width: selected ? 1.5 : 1,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              _roleIcon(role),
-                              size: 14,
-                              color: selected
-                                  ? _roleColor(role)
-                                  : _K.textSub,
-                            ),
-                            const SizedBox(width: 5),
-                            Text(
-                              _roleName(role),
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: selected
-                                    ? _roleColor(role)
-                                    : _K.textSub,
+                                  if (user.fullName != null &&
+                                      user.fullName!.isNotEmpty)
+                                    Text(
+                                      user.fullName!,
+                                      style: const TextStyle(
+                                          fontSize: 11, color: _K.textSub),
+                                    ),
+                                ],
                               ),
                             ),
+                            const Icon(Icons.add_circle_outline_rounded,
+                                size: 17, color: _K.indigo),
                           ],
                         ),
                       ),
-                    ),
-                  ),
+                    );
+                  },
                 ),
-              );
-            }).toList(),
-          ),
+              ),
+            ],
 
-          const SizedBox(height: 14),
+            const SizedBox(height: 16),
 
-          // Add button
-          MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: onAdd,
-                borderRadius: BorderRadius.circular(12),
-                splashColor: Colors.white.withOpacity(0.1),
-                child: Ink(
-                  height: 46,
-                  decoration: BoxDecoration(
-                    gradient: onAdd != null
-                        ? const LinearGradient(
-                            colors: [
-                              Color(0xFF2C4A8F),
-                              Color(0xFF1A306B),
-                            ],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
+            // Add button
+            MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: (_isAdding || _selectedUsers.isEmpty)
+                      ? null
+                      : _addToGroup,
+                  borderRadius: BorderRadius.circular(12),
+                  splashColor: Colors.white.withOpacity(0.1),
+                  child: Ink(
+                    height: 46,
+                    decoration: BoxDecoration(
+                      gradient: _selectedUsers.isNotEmpty
+                          ? const LinearGradient(
+                              colors: [Color(0xFF2C4A8F), Color(0xFF1A306B)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            )
+                          : null,
+                      color: _selectedUsers.isEmpty ? _K.surface2 : null,
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: _selectedUsers.isNotEmpty
+                          ? [
+                              BoxShadow(
+                                color: _K.indigo.withOpacity(0.35),
+                                blurRadius: 14,
+                                offset: const Offset(0, 4),
+                              ),
+                            ]
+                          : null,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (_isAdding)
+                          const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: Colors.white),
                           )
-                        : null,
-                    color: onAdd == null ? _K.surface2 : null,
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: onAdd != null
-                        ? [
-                            BoxShadow(
-                              color: _K.indigo.withOpacity(0.35),
-                              blurRadius: 14,
-                              offset: const Offset(0, 4),
-                            ),
-                          ]
-                        : null,
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (isAdding)
-                        const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white),
-                        )
-                      else
-                        const Icon(Icons.add_rounded,
-                            size: 18, color: Colors.white),
-                      const SizedBox(width: 8),
-                      Text(
-                        isAdding ? 'Adding...' : 'Add Members',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: onAdd != null
-                              ? Colors.white
-                              : _K.textMut,
+                        else
+                          const Icon(Icons.add_rounded,
+                              size: 18, color: Colors.white),
+                        const SizedBox(width: 8),
+                        Text(
+                          _isAdding
+                              ? 'Adding...'
+                              : _selectedUsers.isEmpty
+                                  ? 'Add to group'
+                                  : 'Add ${_selectedUsers.length} to group',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: _selectedUsers.isNotEmpty
+                                ? Colors.white
+                                : _K.textMut,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -747,6 +645,7 @@ class _MemberCard extends StatelessWidget {
     required this.member,
     required this.index,
     required this.canManage,
+    required this.isSelf,
     required this.onChangeRole,
     required this.onRemove,
   });
@@ -754,6 +653,7 @@ class _MemberCard extends StatelessWidget {
   final GroupMember member;
   final int index;
   final bool canManage;
+  final bool isSelf;
   final ValueChanged<GroupRole> onChangeRole;
   final VoidCallback onRemove;
 
@@ -798,8 +698,8 @@ class _MemberCard extends StatelessWidget {
             ),
             child: Center(
               child: Text(
-                member.userId.isNotEmpty
-                    ? member.userId[0].toUpperCase()
+                member.name.isNotEmpty
+                    ? member.name[0].toUpperCase()
                     : '?',
                 style: TextStyle(
                   fontSize: 17,
@@ -816,14 +716,32 @@ class _MemberCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  member.userId,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: _K.text,
-                    letterSpacing: -0.2,
-                  ),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        member.name,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: _K.text,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                    ),
+                    if (isSelf) ...[
+                      const SizedBox(width: 5),
+                      const Text(
+                        '(You)',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: _K.textSub,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
                 const SizedBox(height: 4),
                 Row(
@@ -856,8 +774,10 @@ class _MemberCard extends StatelessWidget {
             ),
           ),
 
-          // Actions menu
-          if (canManage)
+          // Actions menu — admins only, and never on their own row (an
+          // admin can't demote or remove themselves, which keeps the group
+          // from ever dropping to zero admins).
+          if (canManage && !isSelf)
             MouseRegion(
               cursor: SystemMouseCursors.click,
               child: PopupMenuButton<String>(
@@ -878,12 +798,12 @@ class _MemberCard extends StatelessWidget {
                   }
                 },
                 itemBuilder: (_) => [
-                  _popupItem('admin', Icons.shield_rounded,
-                      'Make Admin', _K.gold),
-                  _popupItem('moderator', Icons.manage_accounts_rounded,
-                      'Make Moderator', _K.violet),
-                  _popupItem('member', Icons.person_rounded,
-                      'Make Member', _K.indigo),
+                  if (member.role == GroupRole.member)
+                    _popupItem('admin', Icons.shield_rounded,
+                        'Make Admin', _K.gold)
+                  else
+                    _popupItem('member', Icons.person_rounded,
+                        'Make Member', _K.indigo),
                   const PopupMenuDivider(height: 1),
                   _popupItem('remove', Icons.person_remove_rounded,
                       'Remove', _K.red),
@@ -930,8 +850,8 @@ class _MemberCard extends StatelessWidget {
 //  Confirm Remove Dialog
 // ─────────────────────────────────────────────
 class _ConfirmRemoveDialog extends StatelessWidget {
-  const _ConfirmRemoveDialog({required this.userId});
-  final String userId;
+  const _ConfirmRemoveDialog({required this.name});
+  final String name;
 
   @override
   Widget build(BuildContext context) {
@@ -969,7 +889,7 @@ class _ConfirmRemoveDialog extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'Remove @$userId from this group?',
+              'Remove $name from this group?',
               textAlign: TextAlign.center,
               style: const TextStyle(
                   fontSize: 13, color: _K.textSub, height: 1.5),

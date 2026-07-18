@@ -31,10 +31,10 @@ A member's last known GPS position.
 ### `GroupRole`
 
 ```dart
-enum GroupRole { member, moderator, admin }
+enum GroupRole { member, admin }
 ```
 
-Integer indices (0, 1, 2) match the API's `role` field. `GroupMember.roleFromString` parses both string names and numeric strings.
+Two roles only — `moderator` was removed. Indices (0, 1) don't need to match the API's numeric `Admin = 2` — `roleFromString` maps the wire value explicitly rather than relying on index parity. `GroupMember.roleFromString` parses both string names and numeric strings.
 
 ---
 
@@ -52,12 +52,12 @@ Integer indices (0, 1, 2) match the API's `role` field. `GroupMember.roleFromStr
 | Property | Returns | Description |
 |----------|---------|-------------|
 | `hasLocation` | `bool` | `location != null` |
-| `roleLabel` | `String` | "Admin" / "Moderator" / "Member" |
+| `roleLabel` | `String` | "Admin" / "Member" |
 | `initials` | `String` | 1-2 uppercase chars derived from `name`. Splits on whitespace, `_`, or `-`; takes first char of first two segments. |
 
 **`copyWithLocation(MemberLocation?)`** — returns a new `GroupMember` with a replaced location.
 
-**`roleFromString(String?)`** — static parser: handles `"admin"`, `"2"`, `"moderator"`, `"1"`, defaults to `member`.
+**`roleFromString(String?)`** — static parser: handles `"admin"`/`"2"`, defaults to `member` for anything else (including the old `"moderator"`/`"1"` values, should any linger in old data).
 
 ---
 

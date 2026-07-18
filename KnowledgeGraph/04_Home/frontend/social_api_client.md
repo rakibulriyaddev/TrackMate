@@ -41,7 +41,7 @@ SocialApiClient(this._dio)
 
 ## Notes
 
-- `bulkAddMembers` sends `role` as its integer index (0 = member, 1 = moderator, 2 = admin).
+- `bulkAddMembers` sends `role` as its integer index (0 = member, 2 = admin) — though the caller ([[../presentation/screens/group_manage_screen|group_manage_screen]]'s `_AddMembersSheet`) always passes `GroupRole.member`, and the backend ignores this field anyway and forces `Member` server-side.
 - `searchUsers` returns `Friend` objects mapped inline; no dedicated parser method.
 
 ## Dependencies

@@ -12,11 +12,11 @@ Enum defining the permission level of a group member. Stored as an integer index
 
 ## Key Classes / Functions
 
-- **`GroupMemberRole`** — `Member` (0), `Moderator` (1), `Admin` (2)
+- **`GroupMemberRole`** — `Member = 0`, `Admin = 2`. Only two roles exist; `Moderator` (formerly `1`) was removed. `Admin` keeps its original numeric value explicitly (rather than renumbering to `1`) so any group already persisted with `Role: 2` in MongoDB still deserializes correctly — no migration needed, the gap at `1` is just unused.
 
 ## Notes
 
-Sent as an integer in API requests (`UpdateMemberRoleRequest.Role`). Only `Admin` is currently checked for permission gates (e.g. adding/removing members, changing roles). `Moderator` is defined but not yet enforced.
+Sent as an integer in API requests (`UpdateMemberRoleRequest.Role`, `BulkAddMembersRequest.Role`). `SocialController` enforces `Admin`-only for role changes and member removal (see [[SocialController]] — `IsAdmin` helper), and bulk-add always forces `Member` server-side regardless of what the request sends.
 
 ## Dependencies
 

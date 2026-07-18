@@ -21,7 +21,7 @@ namespace TrackMate.Api.Extensions
             builder.Services.AddControllers();
             builder.Services.AddSignalR();
 
-            // Caddy terminates TLS and reverse-proxies to Kestrel over loopback in prod —
+            // nginx terminates TLS and reverse-proxies to Kestrel over loopback in prod —
             // trust its X-Forwarded-Proto/For headers only from that loopback proxy.
             builder.Services.Configure<ForwardedHeadersOptions>(options =>
             {
@@ -138,11 +138,7 @@ namespace TrackMate.Api.Extensions
         {
             app.UseForwardedHeaders();                       // trust X-Forwarded-Proto from the loopback reverse proxy in prod
             app.UseCors();
-            app.UseHttpsRedirection();
-            if (!app.Environment.IsDevelopment())
-            {
-                app.UseHsts();
-            }
+            // TLS is terminated by nginx in prod; Kestrel only ever speaks plain HTTP.
             app.UseRateLimiter();                            // 0th - rate limit before anything else
             app.UseAuthentication();                         // 1st - who are you?
             app.UseMiddleware<RequestContextMiddleware>();   // 2nd - populate TellMe.*
