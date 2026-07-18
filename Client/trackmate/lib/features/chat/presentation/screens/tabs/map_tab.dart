@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import 'package:flutter_map_cancellable_tile_provider/flutter_map_cancellable_tile_provider.dart';
@@ -37,6 +39,7 @@ class _C {
   static const selectedRing   = Color(0xFF111111);
   static const navBtnBg       = Color(0xFF111111);
   static const sheetHandle    = Color(0xFFDDDDDD);
+  static const routeLine      = Color(0xFF111111);
 }
 
 // ─────────────────────────────────────────────
@@ -76,6 +79,14 @@ class _MapTabState extends ConsumerState<MapTab>
 
   // ── Location polling (30 s) ───────────────────
   Timer? _pollTimer;
+
+  // ── In-app navigation (OSRM route) ────────────
+  final _routeDio = Dio();
+  GroupMember? _navTarget;
+  List<LatLng> _routePoints = [];
+  double? _routeDistanceM;
+  double? _routeDurationS;
+  bool _routeLoading = false;
 
   late AnimationController _pulseController;
   late Animation<double> _pulseAnimation;
@@ -121,6 +132,7 @@ class _MapTabState extends ConsumerState<MapTab>
   void dispose() {
     _pulseController.dispose();
     _pollTimer?.cancel();
+    _routeDio.close();
     super.dispose();
   }
 
@@ -144,8 +156,121 @@ class _MapTabState extends ConsumerState<MapTab>
               ));
         }
       }
+      if (mounted) _syncNavTarget();
     } catch (_) {
       // Silently ignore polling errors.
+    }
+  }
+
+  // ── In-app navigation ─────────────────────────
+
+  /// Re-point [_navTarget] at the freshly polled member instance and redraw
+  /// the route with the new coordinates.
+  void _syncNavTarget() {
+    final target = _navTarget;
+    if (target == null) return;
+    final fresh = _liveGroup.members
+        .where((m) => m.userId == target.userId)
+        .toList();
+    if (fresh.isEmpty || !fresh.first.hasLocation) {
+      _stopNavigation();
+      _showToast('${target.name} is no longer sharing their location');
+      return;
+    }
+    _navTarget = fresh.first;
+    _refreshRoute();
+  }
+
+  Future<void> _startNavigation(GroupMember member) async {
+    if (!member.hasLocation) return;
+    setState(() {
+      _navTarget = member;
+      _routePoints = [];
+      _routeDistanceM = null;
+      _routeDurationS = null;
+      _routeLoading = true;
+    });
+    await _refreshRoute(fitCamera: true);
+  }
+
+  void _stopNavigation() {
+    setState(() {
+      _navTarget = null;
+      _routePoints = [];
+      _routeDistanceM = null;
+      _routeDurationS = null;
+      _routeLoading = false;
+    });
+  }
+
+  /// Own position for routing — live GPS fix first, last uploaded location
+  /// as fallback so navigation still works if the fix times out.
+  Future<LatLng?> _myPosition() async {
+    try {
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 8),
+        ),
+      );
+      return LatLng(pos.latitude, pos.longitude);
+    } catch (_) {
+      final me = _liveGroup.members
+          .where((m) => m.userId == _myUserId && m.hasLocation)
+          .toList();
+      return me.isEmpty ? null : me.first.location!.latLng;
+    }
+  }
+
+  Future<void> _refreshRoute({bool fitCamera = false}) async {
+    final target = _navTarget;
+    if (target == null || !target.hasLocation) return;
+
+    try {
+      final from = await _myPosition();
+      if (from == null) throw Exception('own position unavailable');
+      final to = target.location!.latLng;
+
+      final res = await _routeDio.get<Map<String, dynamic>>(
+        'https://router.project-osrm.org/route/v1/driving/'
+        '${from.longitude},${from.latitude};${to.longitude},${to.latitude}',
+        queryParameters: {'overview': 'full', 'geometries': 'geojson'},
+      );
+      final routes = res.data?['routes'] as List? ?? [];
+      if (routes.isEmpty) throw Exception('no route');
+      final route = routes.first as Map<String, dynamic>;
+      final coords = (route['geometry']['coordinates'] as List)
+          .map((c) =>
+              LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()))
+          .toList();
+
+      // Bail if navigation was cancelled or retargeted mid-fetch.
+      if (!mounted || _navTarget?.userId != target.userId) return;
+
+      setState(() {
+        _routePoints = coords;
+        _routeDistanceM = (route['distance'] as num).toDouble();
+        _routeDurationS = (route['duration'] as num).toDouble();
+        _routeLoading = false;
+      });
+
+      if (fitCamera && coords.length >= 2) {
+        _mapController.fitCamera(
+          CameraFit.coordinates(
+            coordinates: coords,
+            padding: const EdgeInsets.fromLTRB(48, 120, 48, 240),
+          ),
+        );
+      }
+    } catch (_) {
+      if (!mounted || _navTarget?.userId != target.userId) return;
+      setState(() => _routeLoading = false);
+      // Only surface the error on the initial tap — silent on background
+      // refreshes so a flaky network doesn't spam toasts every 30 s.
+      if (fitCamera) {
+        _stopNavigation();
+        _showToast('Could not calculate a route');
+      }
     }
   }
 
@@ -187,16 +312,6 @@ class _MapTabState extends ConsumerState<MapTab>
   }
 
   void _clearSelection() => setState(() => _selected = null);
-
-void _openGoogleMaps(GroupMember member) {
-    if (!member.hasLocation) return;
-    // Uncomment once url_launcher is added:
-    // final uri = Uri.parse(
-    //   'https://www.google.com/maps/dir/?api=1'
-    //   '&destination=${member.location!.latitude},${member.location!.longitude}',
-    // );
-    // launchUrl(uri, mode: LaunchMode.externalApplication);
-  }
 
   LatLng get _initialCenter {
     for (final m in _liveGroup.members) {
@@ -244,6 +359,20 @@ void _openGoogleMaps(GroupMember member) {
               tileProvider: CancellableNetworkTileProvider(),
               tileBuilder: _lightTileBuilder,
             ),
+            if (_routePoints.length >= 2)
+              PolylineLayer(
+                polylines: [
+                  Polyline(
+                    points: _routePoints,
+                    strokeWidth: 5,
+                    color: _C.routeLine,
+                    borderStrokeWidth: 2,
+                    borderColor: Colors.white,
+                    strokeCap: StrokeCap.round,
+                    strokeJoin: StrokeJoin.round,
+                  ),
+                ],
+              ),
             MarkerLayer(
               markers: withLocation.map((m) {
                 final isMe = m.userId == myUserId;
@@ -273,6 +402,21 @@ void _openGoogleMaps(GroupMember member) {
             withLocation: withLocation.length,
           ),
         ),
+
+        // ── Navigation banner ───────────────────
+        if (_navTarget != null)
+          Positioned(
+            top: 64,
+            left: 16,
+            right: 16,
+            child: _NavBanner(
+              targetName: _navTarget!.name,
+              loading: _routeLoading,
+              distanceM: _routeDistanceM,
+              durationS: _routeDurationS,
+              onStop: _stopNavigation,
+            ),
+          ),
 
 
 
@@ -348,10 +492,18 @@ void _openGoogleMaps(GroupMember member) {
             myUserId: myUserId,
             selected: _selected,
             onMemberTap: _selectMember,
+            isNavigating: _selected != null &&
+                _navTarget?.userId == _selected!.userId,
             onNavigate: _selected != null &&
                     !_isMe(_selected!) &&
                     _selected!.hasLocation
-                ? () => _openGoogleMaps(_selected!)
+                ? () {
+                    if (_navTarget?.userId == _selected!.userId) {
+                      _stopNavigation();
+                    } else {
+                      _startNavigation(_selected!);
+                    }
+                  }
                 : null,
           ),
         ),
@@ -567,6 +719,105 @@ class _MemberCountChip extends StatelessWidget {
 
 
 // ─────────────────────────────────────────────
+//  Nav Banner — route summary while navigating in-app
+// ─────────────────────────────────────────────
+class _NavBanner extends StatelessWidget {
+  const _NavBanner({
+    required this.targetName,
+    required this.loading,
+    required this.onStop,
+    this.distanceM,
+    this.durationS,
+  });
+
+  final String targetName;
+  final bool loading;
+  final double? distanceM;
+  final double? durationS;
+  final VoidCallback onStop;
+
+  String get _subtitle {
+    if (loading) return 'Finding route…';
+    if (distanceM == null || durationS == null) return 'Route unavailable';
+    return '${_fmtDistance(distanceM!)} · ${_fmtDuration(durationS!)}';
+  }
+
+  static String _fmtDistance(double m) =>
+      m < 1000 ? '${m.round()} m' : '${(m / 1000).toStringAsFixed(1)} km';
+
+  static String _fmtDuration(double s) {
+    final min = (s / 60).ceil();
+    if (min < 60) return '$min min';
+    return '${min ~/ 60} hr ${min % 60} min';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+      decoration: BoxDecoration(
+        color: _C.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _C.border, width: 1),
+        boxShadow: const [
+          BoxShadow(color: _C.shadowMd, blurRadius: 12, offset: Offset(0, 3)),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              color: _C.navBtnBg,
+            ),
+            child: const Icon(Icons.navigation_rounded,
+                size: 15, color: Colors.white),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'To $targetName',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: _C.textPrimary,
+                    letterSpacing: -0.1,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  _subtitle,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: _C.textSecondary,
+                    letterSpacing: 0.1,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: onStop,
+            icon: const Icon(Icons.close_rounded,
+                size: 18, color: _C.iconDefault),
+            visualDensity: VisualDensity.compact,
+            tooltip: 'Stop navigation',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
 //  Location Required Gate — replaces the map entirely; viewing others'
 //  location is mandatory here, unlike home's non-blocking reminder banner.
 // ─────────────────────────────────────────────
@@ -699,6 +950,7 @@ class _BottomSheet extends StatelessWidget {
     required this.myUserId,
     required this.selected,
     required this.onMemberTap,
+    this.isNavigating = false,
     this.onNavigate,
   });
 
@@ -706,6 +958,7 @@ class _BottomSheet extends StatelessWidget {
   final String myUserId;
   final GroupMember? selected;
   final ValueChanged<GroupMember> onMemberTap;
+  final bool isNavigating;
   final VoidCallback? onNavigate;
 
   bool get _showDetail =>
@@ -745,6 +998,7 @@ class _BottomSheet extends StatelessWidget {
             child: _showDetail
                 ? _SelectedMemberRow(
                     member: selected!,
+                    isNavigating: isNavigating,
                     onNavigate: onNavigate,
                   )
                 : const SizedBox.shrink(),
@@ -806,8 +1060,13 @@ class _RowAvatarInitial extends StatelessWidget {
 //  Selected Member Row
 // ─────────────────────────────────────────────
 class _SelectedMemberRow extends StatelessWidget {
-  const _SelectedMemberRow({required this.member, this.onNavigate});
+  const _SelectedMemberRow({
+    required this.member,
+    this.isNavigating = false,
+    this.onNavigate,
+  });
   final GroupMember member;
+  final bool isNavigating;
   final VoidCallback? onNavigate;
 
   @override
@@ -893,13 +1152,18 @@ class _SelectedMemberRow extends StatelessWidget {
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
-                  children: const [
-                    Icon(Icons.navigation_rounded,
-                        size: 13, color: Colors.white),
-                    SizedBox(width: 5),
+                  children: [
+                    Icon(
+                      isNavigating
+                          ? Icons.close_rounded
+                          : Icons.navigation_rounded,
+                      size: 13,
+                      color: Colors.white,
+                    ),
+                    const SizedBox(width: 5),
                     Text(
-                      'Navigate',
-                      style: TextStyle(
+                      isNavigating ? 'Stop' : 'Navigate',
+                      style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
                         color: Colors.white,

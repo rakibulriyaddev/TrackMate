@@ -33,12 +33,17 @@ This is the **one place in the app where location is genuinely mandatory** — v
 | `_pollTimer` | `Timer?` — calls `_pollLocations()` every 30 s |
 | `_pulseController` | `AnimationController` — drives me-pin pulse (1.6 s repeat) |
 | `_pulseAnimation` | `Tween(0.82 → 1.18)` — scale animation for me-marker |
+| `_routeDio` | `Dio` — dedicated client for OSRM route requests |
+| `_navTarget` | `GroupMember?` — member currently being navigated to, or `null` |
+| `_routePoints` | `List<LatLng>` — decoded route geometry, drawn as a `Polyline` |
+| `_routeDistanceM` / `_routeDurationS` | `double?` — route distance/duration from OSRM, shown in the nav banner |
+| `_routeLoading` | `bool` — true while the first route fetch for a `_startNavigation` call is in flight |
 
 ## Lifecycle
 
 - `initState` — starts `_pollTimer` (groups: only if `groupId` non-empty; DMs: always); initialises pulse animation. For DMs, also fires an immediate `_pollLocations()` call so the map doesn't sit empty for up to 30s waiting for the first tick (groups don't need this since `widget.group` already arrives pre-fetched from `ConversationScreen`'s `_groupProvider`).
 - `didUpdateWidget` — accepts fresh `Group` data pushed from `ConversationScreen`, but **only when `widget.isGroup` is true**. **Bug fixed:** this used to run unconditionally (`if (old.group != widget.group)`), and for DMs `ConversationScreen` constructs a brand-new empty placeholder `Group` object on *every* rebuild (object identity always differs since it's a plain `group ?? Group(...)` inline construction, and `ConversationScreen`'s own `TabController` listener calls `setState` on every tab-switch animation tick) — so opening the Map tab on a DM would trigger a rebuild that stomped the just-fetched `_liveGroup` back to the empty placeholder, permanently showing "0/0 on map" / "No locations shared yet" even though `_pollLocations` had successfully fetched real data moments earlier. Gating the sync on `isGroup` fixes it: DMs manage `_liveGroup` entirely through their own polling.
-- `dispose` — cancels `_pollTimer` and disposes `_pulseController`.
+- `dispose` — cancels `_pollTimer`, disposes `_pulseController`, closes `_routeDio`.
 - `build()` — wraps everything in `ValueListenableBuilder<bool>(valueListenable: locationAvailableNotifier, ...)`: when `false`, renders `_LocationRequiredGate` **instead of** the map entirely; when `true`, renders the `child` (the actual map content, extracted into `_buildMapContent(BuildContext)` so it can be passed as the builder's `child` and not rebuild on every notifier tick).
 
 ## Polling
@@ -47,7 +52,22 @@ This is the **one place in the app where location is genuinely mandatory** — v
 |-------|----------|--------|
 | `_pollTimer` | 30 s | **Group** (`isGroup == true`): `socialApiClient.getGroup(groupId)` → `setState(_liveGroup = updated)`, skipped if `groupId` is empty. **DM** (`isGroup == false`): `socialApiClient.getDmLocation(conversationId)` → `setState(_liveGroup = Group(id: conversationId, name: _liveGroup.name, members: members))` |
 
+Each tick also calls `_syncNavTarget()` — if a navigation is active, re-points `_navTarget` at the freshly polled member instance and calls `_refreshRoute()` so the route redraws as the target moves. If the target no longer has a location (stopped sharing), navigation auto-stops with a toast.
+
 Location uploading (this device's own position) is handled globally by [[location_upload_service]] — `MapTab` only *reads* other members'/the peer's locations; it doesn't manage a location-upload timer of its own.
+
+## In-App Navigation
+
+Tapping **Navigate** on the selected member's row no longer opens Google Maps — it draws a route on the map itself, using the free [OSRM](http://project-osrm.org/) demo routing server (`https://router.project-osrm.org`), driving profile, no API key required.
+
+| Function | Purpose |
+|----------|---------|
+| `_startNavigation(member)` | Sets `_navTarget`, clears prior route state, fetches the route, fits the camera to it (`fitCamera: true`) |
+| `_stopNavigation()` | Clears `_navTarget` and all route state |
+| `_myPosition()` | Own coordinates for the route origin — live GPS fix (`Geolocator.getCurrentPosition`, 8 s timeout, high accuracy), falling back to this device's last known location from `_liveGroup.members` if the fix fails/times out |
+| `_refreshRoute({fitCamera})` | GET `router.project-osrm.org/route/v1/driving/{from};{to}?overview=full&geometries=geojson` via `_routeDio`; decodes `routes[0].geometry.coordinates` into `_routePoints`, stores `distance`/`duration`; on error, silently no-ops on background refreshes (so a flaky network doesn't spam toasts every 30 s) but shows a toast + stops navigation if the *initial* fetch (`fitCamera == true`) fails |
+
+The route is rendered as a `PolylineLayer` (black line, white border, rounded caps/joins) beneath the `MarkerLayer`, drawn whenever `_routePoints.length >= 2`. A `_NavBanner` overlay (below the member-count chip) shows "To {name}", distance/ETA (formatted via `_NavBanner._fmtDistance`/`_fmtDuration`), and an X to stop. The Navigate button on `_SelectedMemberRow` toggles to a "Stop" label/icon while `_navTarget` matches the selected member.
 
 ## Map
 
@@ -81,7 +101,7 @@ Tapping a marker calls `_selectMember(m)` → pans map to `latLng` at zoom 15.5,
 ## Bottom Sheet
 
 - Horizontal `ListView` of `_AvatarChip` — shows `member.photoUrl` (falling back to `_ChipAvatarInitial`), green dot if has location, inverted colours when selected.
-- `_SelectedMemberRow` (animated height) — shown for non-me selected members with location. Shows `member.photoUrl` (falling back to `_RowAvatarInitial`), name, role, and "Navigate" button (currently a stub — `url_launcher` is commented out).
+- `_SelectedMemberRow` (animated height) — shown for non-me selected members with location. Shows `member.photoUrl` (falling back to `_RowAvatarInitial`), name, role, and the Navigate/Stop button (see **In-App Navigation** above).
 
 ## DM Support
 
@@ -95,3 +115,5 @@ Since a DM has no `GroupModel`, `_liveGroup` for a DM is assembled entirely clie
 - [[location_upload_service]] — global location upload (replaces per-tab timer)
 - [[../../_Shared/frontend/location_status_service]] — `locationAvailableNotifier`, `attemptEnableLocation()` (drives `_LocationRequiredGate`)
 - `flutter_map`, `flutter_map_cancellable_tile_provider`, `latlong2`
+- `dio` — routing requests to OSRM (`_routeDio`, separate `Dio()` instance from the app's main API client)
+- `geolocator` — `Geolocator.getCurrentPosition()` for own position when starting navigation

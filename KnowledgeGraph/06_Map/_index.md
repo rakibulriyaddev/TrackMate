@@ -5,13 +5,13 @@ type: index
 
 # 06_Map
 
-Live location sharing inside a group conversation. The Map tab polls member positions every 30 s. Location uploading is handled globally by `LocationUploadService` (started in `HomeScreen`) — `MapTab` no longer owns an upload timer. Rendered as the second tab inside [[05_Conversation/_index|ConversationScreen]].
+Live location sharing inside a group conversation. The Map tab polls member positions every 30 s and offers in-app navigation to a selected member (route + ETA drawn on the map itself, via the public OSRM routing API — no more handing off to Google Maps). Location uploading is handled globally by `LocationUploadService` (started in `HomeScreen`) — `MapTab` no longer owns an upload timer. Rendered as the second tab inside [[05_Conversation/_index|ConversationScreen]].
 
 ## Backend
 [[06_Map/backend/_index|backend/]] — `UserLocation` document, `LocationDto`, location upsert endpoint on `SocialController`.
 
 ## Frontend
-[[06_Map/frontend/_index|frontend/]] — `MapTab` widget (30 s poll loop for member locations).
+[[06_Map/frontend/_index|frontend/]] — `MapTab` widget (30 s poll loop for member locations; OSRM-based in-app navigation to a selected member).
 
 ## Architectural Change (previous → current)
 | Concern | Before | After |
