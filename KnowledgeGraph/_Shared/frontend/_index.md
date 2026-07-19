@@ -16,6 +16,7 @@ Flutter infrastructure: the root `App` widget, GoRouter, shared Dio instance cha
 | [[api_constants]] | Base URL and all endpoint path constants |
 | [[app_theme]] | Material 3 `ThemeData` — light theme only |
 | [[error_utils]] | Extracts user-friendly error messages from `DioException` and server responses |
+| [[geo_utils]] | Straight-line (haversine) distance + formatting — shared by the map tab and DM distance subtitle |
 | [[validators]] | Form field validators: required, email, min-length, password match |
 | [[app_scaffold]] | Shared `Scaffold` wrapper with consistent `AppBar` styling |
 | [[loading_button]] | `ElevatedButton` that shows a `CircularProgressIndicator` while `isLoading` |

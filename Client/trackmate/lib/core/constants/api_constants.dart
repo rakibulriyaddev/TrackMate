@@ -25,6 +25,7 @@ class ApiConstants {
       '/api/social/groups/$id/members/$userId';
   static String searchUsersPath(String q) =>
       '/api/social/users/search?q=${Uri.encodeQueryComponent(q)}';
+  static const String nearbyUsersPath = '/api/social/users/nearby';
   static const String startDmPath = '/api/social/conversations/dm';
   static String dmLocationPath(String conversationId) =>
       '/api/social/conversations/$conversationId/location';

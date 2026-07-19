@@ -41,6 +41,7 @@ Email/password paths (`registerPath`, `loginPath`) were removed when the app mig
 | `groupMembersPath(id)` | `GET/POST /api/social/groups/{id}/members` |
 | `groupMemberPath(id, userId)` | `PUT/DELETE /api/social/groups/{id}/members/{userId}` |
 | `searchUsersPath(q)` | `GET /api/social/users/search?q={encoded_q}` |
+| `nearbyUsersPath` | `GET /api/social/users/nearby` — top-10 closest users by straight-line distance |
 | `startDmPath` | `POST /api/social/conversations/dm` |
 | `dmLocationPath(conversationId)` | `GET /api/social/conversations/{id}/location` — caller's + DM peer's live locations |
 | `updateLocationPath` | `PUT /api/social/location` |

@@ -36,6 +36,25 @@ Matches against `AccountModel.FullName` (case-insensitive `Contains`) for every 
 
 ---
 
+### Nearby Users
+
+| Method | Route | Auth | Description |
+|--------|-------|------|-------------|
+| `GET` | `users/nearby` | `[Authorize]` | Top 10 closest users by straight-line distance |
+
+Proximity-based discovery for [[../../frontend/add_conversation_screen\|add_conversation_screen]]'s nearby-users banner — distinct from `users/search`, which requires knowing a username. No relationship/consent check: any user with a fresh location shows up in any other user's nearby list — flagged as an open gap during this feature's development, not yet resolved.
+
+**`GetNearbyUsers`**
+- Reads the caller's own `UserLocation` (by `Id = callerId`); if none on file yet, returns `Ok([])` immediately — nothing to compute distance against.
+- Loads every `UserLocation`, filters out: the caller, anything last updated more than **15 minutes** ago (`staleBefore`), and anything farther than **50 km** (`MaxNearbyRadiusMeters`) — without the radius cap, a user with fewer than 10 people nearby would see someone hundreds of km away mislabeled "nearby".
+- Computes `HaversineMeters(lat1, lon1, lat2, lon2)` (private static helper, standard formula, `EarthRadiusMeters = 6371000`) against the caller's position for each remaining location.
+- Orders ascending by distance, takes 10, resolves names/photos via the existing `GetNameMapAsync`/`GetPhotoMapAsync` helpers (same pattern as `SearchUsers`), plus a direct `AccountModel.FullName` lookup for the DTO's `FullName` field.
+- Returns `List<NearbyUserDto>` (see [[NearbyUserDto]]), closest first.
+
+Client polls this every 30s while the add-conversation screen is open and location is on (see [[../frontend/add_conversation_screen|add_conversation_screen]]) — same cadence as the DM/map distance polling below, for a consistent freshness model across "how far away" features.
+
+---
+
 ### Conversations
 
 | Method | Route | Auth | Description |
@@ -110,6 +129,7 @@ Saves a `UserLocation` with `Id = userId` (upsert — overwrites previous locati
 
 ## Private Helpers
 
+- `HaversineMeters(lat1, lon1, lat2, lon2)` — straight-line distance in meters between two coordinates. Used only by `GetNearbyUsers`; the Flutter client has its own equivalent, [[../../_Shared/frontend/geo_utils|geo_utils.dart]]'s `GeoUtils.haversineMeters`, for the map tab and DM-distance features — no code sharing across the client/server boundary, just the same formula on both sides.
 - `ToGroupDto(GroupModel, locationMap?, nameMap?, photoMap?)` — maps group + optional location/name/photo dictionaries → `GroupDto`. When `nameMap`/`photoMap` are provided, `GroupMemberDto.Name`/`PhotoUrl` are populated.
 - `GetLocationMapAsync(userIds)` — loads all `UserLocation` records and returns a `Dictionary<string, UserLocation>` filtered to the given userIds.
 - `GetNameMapAsync(userIds)` — resolves display names: prefers `AccountModel.FullName`, falls back to `AuthModel.Identifier` (username), then raw userId.
@@ -125,5 +145,5 @@ Saves a `UserLocation` with `Id = userId` (upsert — overwrites previous locati
 - [[../../TrackMate.Domain/Models/GroupModel]] — `GroupModel`, `GroupMember`, `GroupMemberRole`
 - [[../../TrackMate.Domain/Models/MessageModel]] — `Conversation`, `UserConversation`
 - [[../../TrackMate.Domain/Models/UserLocation]] — `UserLocation`
-- [[../../TrackMate.Domain/DTOs/GroupDto]], [[../../TrackMate.Domain/DTOs/FriendDto]], [[../../TrackMate.Domain/DTOs/UserConversationDto]]
+- [[../../TrackMate.Domain/DTOs/GroupDto]], [[../../TrackMate.Domain/DTOs/FriendDto]], [[../../TrackMate.Domain/DTOs/UserConversationDto]], [[NearbyUserDto]]
 - [[../../TrackMate.Domain/Extensions/ChecksumExtension]] — `ChecksumId()`

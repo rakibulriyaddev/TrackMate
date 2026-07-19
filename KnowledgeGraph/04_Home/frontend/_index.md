@@ -16,6 +16,7 @@ The post-login hub: conversation list, friend search, group management, and logo
 | [[social_data_provider]] | Data | Riverpod providers: own profile, conversations, friends, friend requests, groups |
 | [[conversation_item]] | Domain | Value object: `conversationId`, `title`, `photoUrl`, `lastMessagePreview`, `unreadCount`, `isGroup`, `groupId` |
 | [[friend]] | Domain | Value object: `id`, `name`, `fullName`, `photoUrl` |
+| [[nearby_user]] | Domain | Value object: same shape as `friend` plus `distanceMeters`/`distanceLabel` |
 | [[group]] | Domain | Value object: `id`, `name`, `members[]`, `avatarUrl` with embedded `GroupMember` (now includes `photoUrl`) |
 | [[home_screen]] | Presentation | Conversation list; pull-to-refresh; logout button; navigate to Conversation or AddConversation |
 | [[add_conversation_screen]] | Presentation | Search friends by username; start DM or create group |

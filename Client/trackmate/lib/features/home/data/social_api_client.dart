@@ -4,6 +4,7 @@ import '../../../core/constants/api_constants.dart';
 import '../domain/models/conversation_item.dart';
 import '../domain/models/friend.dart';
 import '../domain/models/group.dart';
+import '../domain/models/nearby_user.dart';
 
 /// API client for conversations and groups. Uses the same Dio as auth (token set after login).
 class SocialApiClient {
@@ -117,6 +118,26 @@ class SocialApiClient {
         name: m['name'] as String? ?? '',
         fullName: m['fullName'] as String?,
         photoUrl: m['photoUrl'] as String?,
+      );
+    }).toList();
+  }
+
+  // ─── Nearby users ──────────────────────────────────────────────────────────
+
+  Future<List<NearbyUser>> getNearbyUsers() async {
+    final response = await _dio.get(
+      ApiConstants.nearbyUsersPath,
+      options: Options(extra: {'silent': true}),
+    );
+    final list = response.data as List<dynamic>? ?? [];
+    return list.map((e) {
+      final m = e as Map<String, dynamic>;
+      return NearbyUser(
+        id: m['id'] as String? ?? '',
+        name: m['name'] as String? ?? '',
+        fullName: m['fullName'] as String?,
+        photoUrl: m['photoUrl'] as String?,
+        distanceMeters: (m['distanceMeters'] as num?)?.toDouble() ?? 0,
       );
     }).toList();
   }

@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/services/location_status_service.dart';
 import '../../data/social_data_provider.dart';
 import '../../domain/models/friend.dart';
+import '../../domain/models/nearby_user.dart';
 import '../../home_routes.dart';
 
 // ─────────────────────────────────────────────
@@ -35,18 +39,68 @@ class _AddConversationScreenState
   bool _loading = false;
   String? _error;
   String? _startingDmFor; // userId being opened
+  Timer? _debounce;
+
+  List<NearbyUser> _nearby = [];
+  bool _nearbyLoading = false;
+  Timer? _nearbyTimer;
+
+  String get _nearbyCountLabel =>
+      _nearby.length == 1 ? '1 person near you' : '${_nearby.length} people near you';
+
+  @override
+  void initState() {
+    super.initState();
+    locationAvailableNotifier.addListener(_onLocationChanged);
+    _onLocationChanged();
+  }
 
   @override
   void dispose() {
+    locationAvailableNotifier.removeListener(_onLocationChanged);
+    _nearbyTimer?.cancel();
+    _debounce?.cancel();
     _controller.dispose();
     super.dispose();
   }
 
-  Future<void> _search(String q) async {
+  void _onLocationChanged() {
+    if (locationAvailableNotifier.value) {
+      _loadNearby();
+      // Same 30s cadence as the map tab / DM distance subtitle.
+      _nearbyTimer ??=
+          Timer.periodic(const Duration(seconds: 30), (_) => _loadNearby());
+    } else {
+      _nearbyTimer?.cancel();
+      _nearbyTimer = null;
+      if (_nearby.isNotEmpty) setState(() => _nearby = []);
+    }
+  }
+
+  Future<void> _loadNearby() async {
+    if (_nearbyLoading) return;
+    _nearbyLoading = true;
+    try {
+      final client = ref.read(socialApiClientProvider);
+      final nearby = await client.getNearbyUsers();
+      if (mounted) setState(() => _nearby = nearby);
+    } catch (_) {
+      // Secondary feature — fail silently, search still works.
+    } finally {
+      _nearbyLoading = false;
+    }
+  }
+
+  void _onQueryChanged(String q) {
+    _debounce?.cancel();
     if (q.trim().isEmpty) {
-      setState(() { _results = []; _error = null; });
+      setState(() { _results = []; _error = null; _loading = false; });
       return;
     }
+    _debounce = Timer(const Duration(milliseconds: 350), () => _search(q));
+  }
+
+  Future<void> _search(String q) async {
     setState(() { _loading = true; _error = null; });
     try {
       final client = ref.read(socialApiClientProvider);
@@ -57,11 +111,11 @@ class _AddConversationScreenState
     }
   }
 
-  Future<void> _startDm(Friend user) async {
-    setState(() => _startingDmFor = user.id);
+  Future<void> _startDm(String userId) async {
+    setState(() => _startingDmFor = userId);
     try {
       final client = ref.read(socialApiClientProvider);
-      final conversation = await client.startDm(user.id);
+      final conversation = await client.startDm(userId);
       ref.invalidate(conversationListProvider);
       if (mounted) {
         context.pushReplacement(
@@ -81,6 +135,73 @@ class _AddConversationScreenState
     } finally {
       if (mounted) setState(() => _startingDmFor = null);
     }
+  }
+
+  void _openNearbySheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: _C.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(top: 10, bottom: 4),
+                decoration: BoxDecoration(
+                  color: _C.border,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _nearbyCountLabel,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: _C.textPrimary,
+                    ),
+                  ),
+                ),
+              ),
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.only(bottom: 8),
+                  itemCount: _nearby.length,
+                  itemBuilder: (context, index) {
+                    final user = _nearby[index];
+                    final isOpening = _startingDmFor == user.id;
+                    return _PersonRow(
+                      photoUrl: user.photoUrl,
+                      avatarInitial: user.avatarInitial,
+                      title: user.name,
+                      subtitle: user.fullName,
+                      isBusy: isOpening,
+                      trailing: _DistancePill(user.distanceLabel),
+                      onTap: isOpening
+                          ? null
+                          : () {
+                              Navigator.of(sheetContext).pop();
+                              _startDm(user.id);
+                            },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   @override
@@ -113,7 +234,7 @@ class _AddConversationScreenState
             child: TextField(
               controller: _controller,
               autofocus: true,
-              onChanged: _search,
+              onChanged: _onQueryChanged,
               style: const TextStyle(color: _C.textPrimary, fontSize: 14),
               decoration: InputDecoration(
                 hintText: 'Search by username...',
@@ -137,9 +258,120 @@ class _AddConversationScreenState
               cursorColor: _C.accent,
             ),
           ),
+          ValueListenableBuilder<bool>(
+            valueListenable: locationAvailableNotifier,
+            builder: (context, locationOn, _) {
+              if (!locationOn) return _buildLocationPrompt();
+              if (_nearby.isNotEmpty) return _buildNearbyBanner();
+              return const SizedBox.shrink();
+            },
+          ),
           const SizedBox(height: 8),
           Expanded(child: _buildBody()),
         ],
+      ),
+    );
+  }
+
+  Widget _buildLocationPrompt() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          border: Border.all(color: _C.border, width: 1),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: _C.surface2,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(Icons.location_off_rounded,
+                  color: _C.textMuted, size: 16),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'Turn on location to see who\'s nearby',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: _C.textSub,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              onPressed: attemptEnableLocation,
+              style: TextButton.styleFrom(
+                foregroundColor: _C.accent,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                textStyle:
+                    const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+              ),
+              child: const Text('Enable'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNearbyBanner() {
+    final closest = _nearby.first;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: _openNearbySheet,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          decoration: BoxDecoration(
+            color: _C.accent.withOpacity(0.08),
+            border: Border.all(color: _C.accent.withOpacity(0.25)),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: const BoxDecoration(
+                  color: _C.accent,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _nearbyCountLabel,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: _C.accent,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      'Closest: ${closest.displayName} · ${closest.distanceLabel}',
+                      style: const TextStyle(fontSize: 11, color: _C.textSub),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded,
+                  color: _C.accent, size: 18),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -170,85 +402,144 @@ class _AddConversationScreenState
       itemBuilder: (context, index) {
         final user = _results[index];
         final isOpening = _startingDmFor == user.id;
-        return InkWell(
-          onTap: isOpening ? null : () => _startDm(user),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-            child: Container(
-              decoration: const BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(color: _C.border, width: 1),
-                ),
-              ),
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Row(
-                children: [
-                  Container(
-                    width: 46,
-                    height: 46,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
-                      color: _C.accent.withOpacity(0.1),
-                      border: Border.all(color: _C.accent.withOpacity(0.2)),
-                    ),
-                    child: user.photoUrl != null && user.photoUrl!.isNotEmpty
-                        ? ClipRRect(
-                            borderRadius: BorderRadius.circular(12.5),
-                            child: Image.network(
-                              user.photoUrl!,
-                              fit: BoxFit.cover,
-                              width: 46,
-                              height: 46,
-                              errorBuilder: (_, __, ___) =>
-                                  _SearchResultAvatarInitial(user.avatarInitial),
-                            ),
-                          )
-                        : _SearchResultAvatarInitial(user.avatarInitial),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          user.name,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: _C.textPrimary,
-                            letterSpacing: -0.2,
-                          ),
-                        ),
-                        if (user.fullName != null &&
-                            user.fullName!.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            user.fullName!,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: _C.textSub,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  if (isOpening)
-                    const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                          color: _C.accent, strokeWidth: 2),
-                    )
-                  else
-                    const Icon(Icons.chevron_right_rounded,
-                        color: _C.textMuted, size: 18),
-                ],
-              ),
-            ),
-          ),
+        return _PersonRow(
+          photoUrl: user.photoUrl,
+          avatarInitial: user.avatarInitial,
+          title: user.name,
+          subtitle: user.fullName,
+          isBusy: isOpening,
+          onTap: isOpening ? null : () => _startDm(user.id),
         );
       },
+    );
+  }
+}
+
+/// Shared row for a person entry — used by both the username-search results
+/// and the nearby-users bottom sheet.
+class _PersonRow extends StatelessWidget {
+  const _PersonRow({
+    required this.photoUrl,
+    required this.avatarInitial,
+    required this.title,
+    required this.onTap,
+    this.subtitle,
+    this.isBusy = false,
+    this.trailing,
+  });
+
+  final String? photoUrl;
+  final String avatarInitial;
+  final String title;
+  final String? subtitle;
+  final bool isBusy;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+        child: Container(
+          decoration: const BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: _C.border, width: 1),
+            ),
+          ),
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  color: _C.accent.withOpacity(0.1),
+                  border: Border.all(color: _C.accent.withOpacity(0.2)),
+                ),
+                child: photoUrl != null && photoUrl!.isNotEmpty
+                    ? ClipRRect(
+                        borderRadius: BorderRadius.circular(12.5),
+                        child: Image.network(
+                          photoUrl!,
+                          fit: BoxFit.cover,
+                          width: 46,
+                          height: 46,
+                          errorBuilder: (_, __, ___) =>
+                              _SearchResultAvatarInitial(avatarInitial),
+                        ),
+                      )
+                    : _SearchResultAvatarInitial(avatarInitial),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: _C.textPrimary,
+                        letterSpacing: -0.2,
+                      ),
+                    ),
+                    if (subtitle != null && subtitle!.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle!,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: _C.textSub,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (isBusy)
+                const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                      color: _C.accent, strokeWidth: 2),
+                )
+              else
+                trailing ??
+                    const Icon(Icons.chevron_right_rounded,
+                        color: _C.textMuted, size: 18),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DistancePill extends StatelessWidget {
+  const _DistancePill(this.label);
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: _C.accent.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w700,
+          color: _C.accent,
+        ),
+      ),
     );
   }
 }

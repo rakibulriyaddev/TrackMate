@@ -8,7 +8,7 @@ dart_path: lib/features/chat/presentation/screens/conversation_screen.dart
 
 ## Purpose
 
-Root scaffold for an open conversation. Holds a two-tab layout (Chat + Map) and renders the shared AppBar with avatar, title, member count, an inline CHAT/MAP toggle chip, and an info button for groups.
+Root scaffold for an open conversation. Holds a two-tab layout (Chat + Map) and renders the shared AppBar with avatar, title, subtitle (member count for groups, live distance for DMs), an inline CHAT/MAP toggle chip, and an info button for groups. For DMs, this screen also owns the single `GetDmLocation` poll and pushes the result down into [[../../06_Map/frontend/map_tab|map_tab.dart]] — see **DM Location Polling** below.
 
 ## Key Classes
 
@@ -23,8 +23,26 @@ Root scaffold for an open conversation. Holds a two-tab layout (Chat + Map) and 
 
 **State (`_ConversationScreenState`):**
 - Uses `SingleTickerProviderStateMixin` to own a `TabController` (2 tabs).
-- Computes `_isGroup` and `_groupId` from `widget.item`.
-- Watches `_groupProvider(groupId)` — a `FutureProvider.autoDispose.family<Group?, String>` defined in this file — to get live member count for the AppBar subtitle.
+- Computes `_isGroup`, `_groupId`, and `_title` (getter, `widget.item?.title ?? 'Conversation'`) from `widget.item`.
+- Watches `_groupProvider(groupId)` — a `FutureProvider.autoDispose.family<Group?, String>` defined in this file — to get live member count for the AppBar subtitle (groups only).
+- For DMs (`!_isGroup`), owns `_dmDistanceLabel`, `_dmGroup`, and `_dmLocationTimer` — see **DM Location Polling**.
+
+## DM Location Polling
+
+For a 1:1 conversation, this screen is the *only* place that calls `GetDmLocation` — both the AppBar's distance subtitle and `MapTab`'s member/marker data come from this single poll, avoiding the double-fetch that existed when `MapTab` also polled the same endpoint independently (both tabs stay mounted simultaneously inside `TabBarView`, so two independent 30s timers meant two requests per tick for identical data).
+
+| Field | Type | Purpose |
+|-------|------|---------|
+| `_dmDistanceLabel` | `String?` | e.g. `"1.1 km away"` — null while unknown or if the peer hasn't shared location; falls back to the literal `"DM"` in the AppBar when null |
+| `_dmGroup` | `Group?` | The 2-member `[me, peer]` list, wrapped as a `Group` so it can be handed to `MapTab` unchanged; null until the first fetch resolves |
+| `_dmLocationTimer` | `Timer?` | 30s periodic — same cadence as [[../../06_Map/frontend/map_tab|map_tab]]'s own group polling and [[../../04_Home/frontend/add_conversation_screen|add_conversation_screen]]'s nearby-users refresh |
+
+**`_fetchDmLocation()`** (called once in `initState` for DMs, then every 30s):
+1. `client.getDmLocation(conversationId)` → `List<GroupMember>`.
+2. Splits into `me`/`peer` by comparing `m.userId` against `authStateProvider`'s current user (not by list order/index — safer against the backend's array-order assumption).
+3. If both have a location: `_dmDistanceLabel = '${GeoUtils.haversineMeters(...) via formatDistance} away'` (see [[../../../_Shared/frontend/geo_utils|geo_utils.dart]]).
+4. Always rebuilds `_dmGroup = Group(id: conversationId, name: _title, members: members)` on success — a **stable field**, not reconstructed inline in `build()`, so its object identity only changes when a real new fetch completes. This matters because `MapTab.didUpdateWidget` compares `old.group != widget.group` by reference to decide whether to re-sync and re-run in-app-navigation route refresh; a fresh `Group(...)` on every unrelated `ConversationScreen` rebuild would have caused spurious OSRM route refetches.
+5. Fails silently on error — keeps the last known label/group (secondary UI detail).
 
 ### Private Providers
 
@@ -36,7 +54,7 @@ Root scaffold for an open conversation. Holds a two-tab layout (Chat + Map) and 
 
 | Widget | Purpose |
 |--------|---------|
-| `_AppBarTitle` | Avatar (single vs group) + name + subtitle (DM or "N members") — no longer carries the tab toggle |
+| `_AppBarTitle` | Avatar (single vs group) + name + subtitle — "N members" for groups, `dmDistanceLabel ?? 'DM'` for 1:1s (see **DM Location Polling**) — no longer carries the tab toggle |
 | `_InlineTabToggle` | Compact chip toggle (chat-bubble / map icons, 32px circles) in the AppBar `actions`, replacing the old full-width tab row |
 | `_ToggleIcon` | Single animated circle within `_InlineTabToggle` — filled black when active |
 | `_StyledBackButton` | Rounded back button — navigates to `HomeRoutes.home` |
@@ -61,7 +79,7 @@ TabBarView
   [1] MapTab(conversationId, group, groupId, isGroup)
 ```
 
-`initialUnreadCount` and `lastReadMessageOrder` are forwarded from `widget.item` (defaulting to 0 if `item` is null). `MapTab` receives `group` from the `_groupProvider` result, falling back to `Group(id, name)` when still loading, plus `isGroup: _isGroup` so it knows whether to poll `getGroup` or `getDmLocation` (see [[../../../chat/presentation/screens/tabs/map_tab\|map_tab]]).
+`initialUnreadCount` and `lastReadMessageOrder` are forwarded from `widget.item` (defaulting to 0 if `item` is null). `MapTab.group` is `_isGroup ? (group from _groupProvider) : _dmGroup` (both falling back to an empty `Group(id, name)` placeholder while loading), plus `isGroup: _isGroup` — `MapTab` only self-polls for groups now; for DMs it's entirely fed by this screen's `_dmGroup` (see **DM Location Polling** above and [[../../../chat/presentation/screens/tabs/map_tab|map_tab]]).
 
 ### Avatar/photo wiring
 
@@ -76,9 +94,11 @@ Local `_AppColors` and `_AppTypography` classes — not imported from theme. Col
 
 ## Dependencies
 
+- [[auth_provider]] — `authStateProvider` (identifies `me` vs `peer` in `_fetchDmLocation`)
+- [[../../_Shared/frontend/geo_utils]] — `GeoUtils.haversineMeters`/`formatDistance` for `_dmDistanceLabel`
 - [[../../../home/data/social_data_provider]] — `socialApiClientProvider`, `myProfileProvider`
 - [[../../../home/domain/models/conversation_item]] — `Conversation`
-- [[../../../home/domain/models/group]] — `Group`
+- [[../../../home/domain/models/group]] — `Group`, `GroupMember`
 - [[../../../home/home_routes]] — `HomeRoutes`
 - [[tabs/chat_tab]] — `ChatTab`
 - [[tabs/map_tab]] — `MapTab`

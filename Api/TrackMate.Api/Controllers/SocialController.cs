@@ -156,6 +156,76 @@ public class SocialController : ControllerBase
         return Ok(results);
     }
 
+    // ─── Nearby users ───────────────────────────────────────────────────────────
+
+    private const double EarthRadiusMeters = 6371000;
+    private const double MaxNearbyRadiusMeters = 50_000;
+
+    private static double HaversineMeters(double lat1, double lon1, double lat2, double lon2)
+    {
+        double ToRad(double deg) => deg * Math.PI / 180;
+        var dLat = ToRad(lat2 - lat1);
+        var dLon = ToRad(lon2 - lon1);
+        var a = Math.Sin(dLat / 2) * Math.Sin(dLat / 2) +
+                Math.Cos(ToRad(lat1)) * Math.Cos(ToRad(lat2)) *
+                Math.Sin(dLon / 2) * Math.Sin(dLon / 2);
+        var c = 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
+        return EarthRadiusMeters * c;
+    }
+
+    /// <summary>
+    /// Returns up to the 10 closest users to the caller by straight-line distance,
+    /// excluding the caller, anyone farther than 50km, and any location not
+    /// updated in the last 15 minutes. Empty if the caller has no location on
+    /// file yet, or no one else is within range.
+    /// </summary>
+    [Authorize]
+    [HttpGet("users/nearby")]
+    public async Task<ActionResult<List<NearbyUserDto>>> GetNearbyUsers()
+    {
+        var callerId = TellMe.UserId;
+        if (string.IsNullOrWhiteSpace(callerId)) return Unauthorized();
+
+        var callerLocation = await _databaseContext.GetItemByIdAsync<UserLocation>(callerId);
+        if (callerLocation is null) return Ok(new List<NearbyUserDto>());
+
+        var staleBefore = DateTime.UtcNow - TimeSpan.FromMinutes(15);
+        var allLocations = await _databaseContext.GetItemsAsync<UserLocation>();
+        var closest = allLocations
+            .Where(l => l.Id != callerId && l.LastUpdated >= staleBefore)
+            .Select(l => new
+            {
+                l.Id,
+                DistanceMeters = HaversineMeters(
+                    callerLocation.Latitude, callerLocation.Longitude,
+                    l.Latitude, l.Longitude)
+            })
+            .Where(l => l.DistanceMeters <= MaxNearbyRadiusMeters)
+            .OrderBy(l => l.DistanceMeters)
+            .Take(10)
+            .ToList();
+
+        if (closest.Count == 0) return Ok(new List<NearbyUserDto>());
+
+        var nearbyIds = closest.Select(l => l.Id);
+        var nameMap = await GetNameMapAsync(nearbyIds);
+        var photoMap = await GetPhotoMapAsync(nearbyIds);
+
+        var accounts = await _databaseContext.GetItemsAsync<AccountModel>();
+        var fullNameMap = accounts.ToDictionary(a => a.Id, a => a.FullName);
+
+        var result = closest.Select(l => new NearbyUserDto
+        {
+            Id = l.Id,
+            Name = nameMap.GetValueOrDefault(l.Id, l.Id),
+            FullName = fullNameMap.GetValueOrDefault(l.Id),
+            PhotoUrl = photoMap.GetValueOrDefault(l.Id),
+            DistanceMeters = l.DistanceMeters
+        }).ToList();
+
+        return Ok(result);
+    }
+
     // ─── DM conversations ─────────────────────────────────────────────────────
 
     /// <summary>

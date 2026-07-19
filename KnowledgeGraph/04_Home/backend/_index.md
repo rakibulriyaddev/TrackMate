@@ -5,13 +5,14 @@ type: index
 
 # 04_Home / backend
 
-Social graph API: friend search, friend requests, direct message creation, group CRUD, and member role management. All endpoints are under `/api/social`.
+Social graph API: friend search, friend requests, direct message creation, group CRUD, member role management, and proximity-based nearby-user discovery. All endpoints are under `/api/social`.
 
 ## Files
 
 | Name | Purpose |
 |------|---------|
-| [[SocialController]] | All social endpoints — own profile, friends, DMs (+ DM location), groups, members, conversations |
+| [[SocialController]] | All social endpoints — own profile, friends, nearby users, DMs (+ DM location), groups, members, conversations |
+| [[NearbyUserDto]] | Response: nearby user's `id`, `name`, `fullName`, `photoUrl`, `distanceMeters` |
 | [[GroupModel]] | MongoDB document: group name, embedded `members[]` list |
 | [[GroupMember]] | Embedded value object: `userId` + `GroupMemberRole` |
 | [[GroupMemberRole]] | Enum: `Member` (0), `Admin` (2) — no Moderator |

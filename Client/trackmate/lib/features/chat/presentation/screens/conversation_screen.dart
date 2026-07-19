@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/utils/geo_utils.dart';
+import '../../../../features/auth/presentation/providers/auth_provider.dart';
 import '../../../../features/home/data/social_data_provider.dart';
 import '../../../../features/home/domain/models/conversation_item.dart';
 import '../../../../features/home/domain/models/group.dart';
@@ -210,12 +214,17 @@ class _AppBarTitle extends StatelessWidget {
     required this.isGroup,
     required this.memberCount,
     required this.photoUrl,
+    this.dmDistanceLabel,
   });
 
   final String title;
   final bool isGroup;
   final int memberCount;
   final String? photoUrl;
+
+  /// "1.1 km away" / "250 m away" — null while unknown, or if the peer
+  /// hasn't shared their location.
+  final String? dmDistanceLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -246,7 +255,10 @@ class _AppBarTitle extends StatelessWidget {
                   style: _AppTypography.subtitleSmall,
                 )
               else
-                Text('DM', style: _AppTypography.subtitleSmall),
+                Text(
+                  dmDistanceLabel ?? 'DM',
+                  style: _AppTypography.subtitleSmall,
+                ),
             ],
           ),
         ),
@@ -383,6 +395,14 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen>
 
   bool get _isGroup => widget.item?.isGroup ?? false;
   String get _groupId => widget.item?.groupId ?? '';
+  String get _title => widget.item?.title ?? 'Conversation';
+
+  // ── DM location — single poll shared by the app-bar distance subtitle
+  // and MapTab (MapTab no longer polls GetDmLocation itself, so this is
+  // the only place that hits that endpoint for a DM conversation).
+  String? _dmDistanceLabel;
+  Group? _dmGroup;
+  Timer? _dmLocationTimer;
 
   @override
   void initState() {
@@ -395,17 +415,53 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen>
       statusBarIconBrightness: Brightness.dark,
       statusBarBrightness: Brightness.light,
     ));
+
+    if (!_isGroup) {
+      _fetchDmLocation();
+      _dmLocationTimer =
+          Timer.periodic(const Duration(seconds: 30), (_) => _fetchDmLocation());
+    }
+  }
+
+  Future<void> _fetchDmLocation() async {
+    try {
+      final client = ref.read(socialApiClientProvider);
+      final members = await client.getDmLocation(widget.conversationId);
+      final myUserId = ref.read(authStateProvider).valueOrNull?.userId;
+
+      GroupMember? me, peer;
+      for (final m in members) {
+        if (m.userId == myUserId) {
+          me = m;
+        } else {
+          peer = m;
+        }
+      }
+
+      final label = (me?.hasLocation == true && peer?.hasLocation == true)
+          ? '${GeoUtils.formatDistance(GeoUtils.haversineMeters(me!.location!.latLng, peer!.location!.latLng))} away'
+          : null;
+      if (mounted) {
+        setState(() {
+          _dmDistanceLabel = label;
+          _dmGroup = Group(id: widget.conversationId, name: _title, members: members);
+        });
+      }
+    } catch (_) {
+      // Secondary UI detail — keep the last known label/group on failure.
+    }
   }
 
   @override
   void dispose() {
+    _dmLocationTimer?.cancel();
     _tabController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final title = widget.item?.title ?? 'Conversation';
+    final title = _title;
 
     // Only fetch group data when this is a group conversation.
     final groupAsync = _isGroup
@@ -443,6 +499,7 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen>
             isGroup: _isGroup,
             memberCount: memberCount,
             photoUrl: _isGroup ? null : widget.item?.photoUrl,
+            dmDistanceLabel: _isGroup ? null : _dmDistanceLabel,
           ),
           titleSpacing: 0,
           actions: [
@@ -479,8 +536,9 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen>
             ),
             MapTab(
               conversationId: widget.conversationId,
-              group: group ??
-                  Group(id: widget.conversationId, name: title),
+              group: _isGroup
+                  ? (group ?? Group(id: widget.conversationId, name: title))
+                  : (_dmGroup ?? Group(id: widget.conversationId, name: title)),
               groupId: _groupId,
               isGroup: _isGroup,
             ),

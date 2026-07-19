@@ -9,6 +9,7 @@ import 'package:latlong2/latlong.dart';
 
 import 'package:flutter_map_cancellable_tile_provider/flutter_map_cancellable_tile_provider.dart';
 import 'package:trackmate/core/services/location_status_service.dart';
+import 'package:trackmate/core/utils/geo_utils.dart';
 import 'package:trackmate/features/auth/presentation/providers/auth_provider.dart';
 import 'package:trackmate/features/home/data/social_data_provider.dart';
 import 'package:trackmate/features/home/domain/models/group.dart';
@@ -61,8 +62,10 @@ class MapTab extends ConsumerStatefulWidget {
   /// Empty string for DM conversations.
   final String groupId;
 
-  /// Whether this conversation is a group (vs. a 1:1 DM). DMs poll
-  /// GET conversations/{id}/location instead of a GroupModel.
+  /// Whether this conversation is a group (vs. a 1:1 DM). Groups are polled
+  /// internally (below); DM location data is pushed in via [group] instead —
+  /// ConversationScreen owns the GetDmLocation poll so the app-bar distance
+  /// subtitle and this tab share a single fetch instead of duplicating it.
   final bool isGroup;
 
   @override
@@ -104,27 +107,26 @@ class _MapTabState extends ConsumerState<MapTab>
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
 
-    // Poll member locations every 30 s.
-    if (widget.isGroup ? widget.groupId.isNotEmpty : true) {
+    // Poll member locations every 30 s — groups only; DM location comes
+    // from ConversationScreen via didUpdateWidget instead.
+    if (widget.isGroup && widget.groupId.isNotEmpty) {
       _pollTimer = Timer.periodic(
         const Duration(seconds: 30),
         (_) => _pollLocations(),
       );
     }
-    // DMs have no pre-fetched group data — fetch immediately rather than
-    // waiting up to 30s for the first poll.
-    if (!widget.isGroup) _pollLocations();
   }
 
   @override
   void didUpdateWidget(MapTab old) {
     super.didUpdateWidget(old);
-    // Accept fresh group data pushed from ConversationScreen. DMs manage
-    // _liveGroup entirely via polling — widget.group is just an inert
-    // placeholder there (a new empty instance every parent rebuild), so
-    // syncing from it would stomp the real data _pollLocations just fetched.
-    if (widget.isGroup && old.group != widget.group) {
+    // Accept fresh group/DM data pushed from ConversationScreen. For groups
+    // this is just a courtesy sync (this tab's own poll below is the primary
+    // source); for DMs it's the only source, since ConversationScreen owns
+    // that poll (see the isGroup doc comment on the constructor).
+    if (old.group != widget.group) {
       setState(() => _liveGroup = widget.group);
+      _syncNavTarget();
     }
   }
 
@@ -139,23 +141,11 @@ class _MapTabState extends ConsumerState<MapTab>
   // ── Location polling ──────────────────────────
 
   Future<void> _pollLocations() async {
-    if (!mounted) return;
+    if (!mounted || !widget.isGroup || widget.groupId.isEmpty) return;
     try {
       final client = ref.read(socialApiClientProvider);
-      if (widget.isGroup) {
-        if (widget.groupId.isEmpty) return;
-        final updated = await client.getGroup(widget.groupId);
-        if (mounted) setState(() => _liveGroup = updated);
-      } else {
-        final members = await client.getDmLocation(widget.conversationId);
-        if (mounted) {
-          setState(() => _liveGroup = Group(
-                id: widget.conversationId,
-                name: _liveGroup.name,
-                members: members,
-              ));
-        }
-      }
+      final updated = await client.getGroup(widget.groupId);
+      if (mounted) setState(() => _liveGroup = updated);
       if (mounted) _syncNavTarget();
     } catch (_) {
       // Silently ignore polling errors.
@@ -283,6 +273,22 @@ class _MapTabState extends ConsumerState<MapTab>
 
   List<GroupMember> get _membersWithLocation =>
       _liveGroup.membersWithLocation;
+
+  /// My own last-polled location, for the ambient distance caption under
+  /// each member's avatar. Null if I haven't shared my location.
+  LatLng? get _myLatLng {
+    final mine = _liveGroup.members
+        .where((m) => m.userId == _myUserId && m.hasLocation)
+        .toList();
+    return mine.isEmpty ? null : mine.first.location!.latLng;
+  }
+
+  String? _distanceLabelFor(GroupMember m) {
+    final myLatLng = _myLatLng;
+    if (myLatLng == null || !m.hasLocation) return null;
+    return GeoUtils.formatDistance(
+        GeoUtils.haversineMeters(myLatLng, m.location!.latLng));
+  }
 
   // ── Toast ─────────────────────────────────────
   String? _toastMessage;
@@ -492,6 +498,7 @@ class _MapTabState extends ConsumerState<MapTab>
             myUserId: myUserId,
             selected: _selected,
             onMemberTap: _selectMember,
+            distanceLabelFor: _distanceLabelFor,
             isNavigating: _selected != null &&
                 _navTarget?.userId == _selected!.userId,
             onNavigate: _selected != null &&
@@ -950,6 +957,7 @@ class _BottomSheet extends StatelessWidget {
     required this.myUserId,
     required this.selected,
     required this.onMemberTap,
+    required this.distanceLabelFor,
     this.isNavigating = false,
     this.onNavigate,
   });
@@ -958,6 +966,7 @@ class _BottomSheet extends StatelessWidget {
   final String myUserId;
   final GroupMember? selected;
   final ValueChanged<GroupMember> onMemberTap;
+  final String? Function(GroupMember) distanceLabelFor;
   final bool isNavigating;
   final VoidCallback? onNavigate;
 
@@ -1013,17 +1022,19 @@ class _BottomSheet extends StatelessWidget {
 
           // Horizontal member avatar list
           SizedBox(
-            height: 88,
+            height: 100,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               itemCount: members.length,
               itemBuilder: (_, i) {
                 final m = members[i];
+                final isMe = m.userId == myUserId;
                 return _AvatarChip(
                   member: m,
-                  isMe: m.userId == myUserId,
+                  isMe: isMe,
                   isSelected: selected?.userId == m.userId,
+                  distanceLabel: isMe ? null : distanceLabelFor(m),
                   onTap: () => onMemberTap(m),
                 );
               },
@@ -1211,11 +1222,13 @@ class _AvatarChip extends StatelessWidget {
     required this.isMe,
     required this.isSelected,
     required this.onTap,
+    this.distanceLabel,
   });
 
   final GroupMember member;
   final bool isMe;
   final bool isSelected;
+  final String? distanceLabel;
   final VoidCallback onTap;
 
   @override
@@ -1296,6 +1309,17 @@ class _AvatarChip extends StatelessWidget {
                 ),
                 overflow: TextOverflow.ellipsis,
               ),
+              if (distanceLabel != null) ...[
+                const SizedBox(height: 1),
+                Text(
+                  distanceLabel!,
+                  style: TextStyle(
+                    fontSize: 9,
+                    color: isSelected ? _C.textSecondary : _C.textTertiary,
+                    letterSpacing: 0.1,
+                  ),
+                ),
+              ],
             ],
           ),
         ),
