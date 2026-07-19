@@ -251,7 +251,7 @@ class _AppBarTitle extends StatelessWidget {
               const SizedBox(height: 2),
               if (isGroup)
                 Text(
-                  '$memberCount members',
+                  memberCount == 1 ? '1 member' : '$memberCount members',
                   style: _AppTypography.subtitleSmall,
                 )
               else
