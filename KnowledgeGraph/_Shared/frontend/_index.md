@@ -27,7 +27,8 @@ Flutter infrastructure: the root `App` widget, GoRouter, shared Dio instance cha
 | [[location_status_service]] | App-lifetime location awareness (`locationAvailableNotifier`, `attemptEnableLocation()`); started by `main.dart`, read by home's banner and the map's hard gate |
 | [[app_version_service]] | Fetches frontend (`pubspec.yaml`) and backend (`/api/app/version`) version strings |
 | [[update_checker]] | Compares app vs. backend version (major.minor only); holds `updateSeverityNotifier` |
-| [[update_dialog]] | `UpdateOverlay` widget — renders the update prompt, opens the Play Store listing |
+| [[update_dialog]] | `UpdateOverlay` widget — renders the update prompt, opens a direct APK download URL |
+| [[build_gradle]] | Android/Gradle build config — signing, `applicationId`, arm64-v8a-only native library restriction |
 
 ## Shared Dio Instance Chain
 ```

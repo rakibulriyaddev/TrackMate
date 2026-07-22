@@ -19,7 +19,7 @@ Single source of truth for every URL path and secure-storage key used in the app
 ### Auth (`/api/auth/…`)
 | Constant | Path |
 |----------|------|
-| `baseUrl` | `http://localhost:7000` (use `10.0.2.2:7000` for Android emulator). Kestrel serves plain HTTP in dev (cleartext permitted for `localhost`/`10.0.2.2` in debug builds via `network_security_config.xml`); nginx terminates TLS in front of Kestrel in prod. |
+| `baseUrl` | `String.fromEnvironment('API_BASE_URL', defaultValue: 'http://localhost:7000')` — dev default is Kestrel's plain HTTP (cleartext permitted for `localhost`/`10.0.2.2` in debug builds via `network_security_config.xml`; use `10.0.2.2:7000` for Android emulator). Release builds override it at compile time with `--dart-define=API_BASE_URL=https://trackmate.ttzs.live` (see [[build_gradle]] and the `build-release-apk` skill) instead of editing this file — nginx terminates TLS in front of Kestrel in prod. |
 | `oauthSignInPath` | `POST /api/auth/signin/oauth` |
 | `refreshPath` | `POST /api/auth/refresh` |
 
@@ -29,7 +29,7 @@ Email/password paths (`registerPath`, `loginPath`) were removed when the app mig
 | Constant | Path |
 |----------|------|
 | `appVersionPath` | `GET /api/app/version` — see [[../../_Shared/backend/AppController\|AppController]] |
-| `playStorePackageName` | `com.trackmate.app` — used to build the Play Store deep link in [[update_dialog]] |
+| `apkDownloadUrl` | `https://trackmate.ttzs.live/downloads/app-release.apk` — static file served directly by nginx (not through the dotnet app), used by [[update_dialog]] to link the update prompt straight to a downloadable APK. Replaced `playStorePackageName`/the Play Store deep link since the app isn't currently published on Play Store. |
 
 ### Social (`/api/social/…`)
 | Constant | Path |

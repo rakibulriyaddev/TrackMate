@@ -42,5 +42,12 @@ Output: `build/app/outputs/flutter-apk/app-release.apk` (~15-18MB, not ~50MB)
 
 Confirm with `git diff` that no source files changed (pubspec.yaml included — version is manual, not this skill's job).
 
-## 5. Report
-Tell the user: output file path + size, current version (unchanged), whether it was AAB or APK, and the manual next step (Play Console → Testing → Internal testing → upload) if AAB — see [KnowledgeGraph/_Shared/Release.md](../../../KnowledgeGraph/_Shared/Release.md) for the full checklist.
+## 5. Upload (APK only)
+If this was a raw APK build, upload it to the nginx-served download path on the Oracle VM — this is what the in-app update dialog links to ([[update_dialog]] → `ApiConstants.apkDownloadUrl`, not Play Store):
+```bash
+scp "C:/WorkStation/TrackMate/Client/trackmate/build/app/outputs/flutter-apk/app-release.apk" oracle:/var/www/trackmate-downloads/app-release.apk
+```
+Same filename every time, so the public URL (`https://trackmate.ttzs.live/downloads/app-release.apk`) never changes. Skip this step for AAB builds — those go to Play Console manually, not this path.
+
+## 6. Report
+Tell the user: output file path + size, current version (unchanged), whether it was AAB or APK, whether the APK was uploaded to the download path, and the manual next step (Play Console → Testing → Internal testing → upload) if AAB — see [KnowledgeGraph/_Shared/Release.md](../../../KnowledgeGraph/_Shared/Release.md) for the full checklist.

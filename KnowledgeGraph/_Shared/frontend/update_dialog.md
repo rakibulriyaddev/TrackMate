@@ -8,22 +8,22 @@ dart_path: lib/core/widgets/update_dialog.dart
 
 ## Purpose
 
-Renders the update prompt and opens the Play Store listing. The prompt severity (soft/dismissible vs. forced/blocking) comes from [[update_checker]]'s `updateSeverityNotifier`.
+Renders the update prompt and opens a direct APK download link. The prompt severity (soft/dismissible vs. forced/blocking) comes from [[update_checker]]'s `updateSeverityNotifier`.
 
 ## Key Class / Functions
 
 - **`UpdateOverlay`** (`StatelessWidget`) — `ValueListenableBuilder<UpdateSeverity?>` on `updateSeverityNotifier`. Renders `SizedBox.shrink()` when `null`/`none`. Otherwise renders `Positioned.fill` (guarantees full-screen tap-blocking regardless of where it sits in the `Stack`) wrapping a `Material(color: black54)` barrier centered on a plain `Dialog` (title, body copy, actions) — **not** a pushed `Route`.
-  - `UpdateSeverity.minor` → "Later" (clears the notifier) + "Update" (opens the store **and** clears the notifier — tapping either button counts as the user's choice).
-  - `UpdateSeverity.major` → "Update" only; it opens the store but deliberately never clears the notifier, so the overlay stays up until an actual update is installed (next cold start reports a non-major version).
-- **`_openPlayStore()`** — launches `market://details?id=com.trackmate.app`, falling back to the `https://play.google.com/store/apps/details?id=...` web URL if the market link fails to resolve (`url_launcher`, `LaunchMode.externalApplication`).
+  - `UpdateSeverity.minor` → "Later" (clears the notifier) + "Update" (opens the download URL **and** clears the notifier — tapping either button counts as the user's choice).
+  - `UpdateSeverity.major` → "Update" only; it opens the download URL but deliberately never clears the notifier, so the overlay stays up until an actual update is installed (next cold start reports a non-major version).
+- **`_openUpdateUrl()`** — launches `ApiConstants.apkDownloadUrl` (`url_launcher`, `LaunchMode.externalApplication`), handing off to the browser/download manager. The browser downloads the `.apk`; the user then taps the downloaded file and goes through Android's "install unknown apps" prompt (expected sideload flow, not an error). Previously launched a `market://` Play Store deep link with an `https://play.google.com/...` fallback — replaced when the team decided not to publish on Play Store for now, in favor of self-hosting the APK on the same nginx box (see [[../../_Shared/Release|Release]]).
 
 ## Dependencies
 
 - [[update_checker]] — `updateSeverityNotifier`, `UpdateSeverity`
-- [[api_constants]] — `ApiConstants.playStorePackageName`
+- [[api_constants]] — `ApiConstants.apkDownloadUrl`
 - Rendered by [[main|RootApp]] as a permanent `Stack` sibling of whichever startup phase is current (not inside `App()`/`MaterialApp.router` — see [[main]])
 - [[../../01_Startup/frontend/splash_screen|splash_screen]] — blocks its own hand-off to `LocationGate`/`StartupGate` until `updateSeverityNotifier` resolves back to `none`, so a minor prompt is guaranteed to close on splash and never carries over onto login/home; a major prompt (which never resolves) parks the whole app on splash indefinitely
-- `url_launcher` — requires `<queries>` entries for `market`/`https` schemes in [AndroidManifest.xml](../../../Client/trackmate/android/app/src/main/AndroidManifest.xml) (Android 11+ package visibility) or `canLaunchUrl`/`launchUrl` silently fail to resolve
+- `url_launcher` — requires an `<queries>` entry for the `https` scheme in [AndroidManifest.xml](../../../Client/trackmate/android/app/src/main/AndroidManifest.xml) (Android 11+ package visibility) or `canLaunchUrl`/`launchUrl` silently fail to resolve. The `market` scheme entry is now vestigial (no longer launched) but harmless to leave.
 
 ## Notes — why this isn't a `showDialog`/pushed `Route`
 
