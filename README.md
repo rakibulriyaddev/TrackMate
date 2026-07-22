@@ -6,7 +6,7 @@ A real-time location-sharing and group chat mobile app.
 
 | Layer | Technology |
 |-------|-----------|
-| Backend | ASP.NET Core 8, MongoDB, JWT + refresh token auth, SignalR |
+| Backend | ASP.NET Core 10, MongoDB, JWT + refresh token auth, SignalR |
 | Frontend | Flutter 3, Riverpod, GoRouter, Dio |
 
 ## Features
@@ -23,7 +23,7 @@ Flutter Client (Riverpod + GoRouter + Dio)
         │  HTTPS/REST  (auth, social, chat HTTP)
         │  WebSocket/SignalR  (/hubs/chat — real-time message push)
         ▼
-ASP.NET Core 8 API (JWT Bearer + SignalR)
+ASP.NET Core 10 API (JWT Bearer + SignalR)
         │
         ▼
 MongoDB (upsert-first, deterministic MD5 IDs)
@@ -52,6 +52,10 @@ Native Splash
                             └─► [background] LocationUploadService  (30 s GPS push)
 ```
 
+## Download
+
+[Download the latest release APK](https://trackmate.ttzs.live/downloads/app-release.apk) (Android, arm64-v8a)
+
 ## Running Locally
 
 **Backend**
@@ -70,7 +74,7 @@ run-client.bat
 
 ```
 TrackMate/
-├── Api/            # ASP.NET Core 8 backend
+├── Api/            # ASP.NET Core 10 backend
 ├── Client/         # Flutter 3 frontend
 ├── KnowledgeGraph/ # Feature-by-feature architecture notes (Obsidian)
 ├── run-api.bat
