@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-TrackMate — real-time location-sharing and group chat mobile app. ASP.NET Core 8 backend (MongoDB, JWT + refresh tokens, SignalR) with a Flutter 3 Android client (Riverpod, GoRouter, Dio). See [README.md](README.md) for feature list and user flow.
+TrackMate — real-time location-sharing and group chat mobile app. ASP.NET Core 10 backend (MongoDB, JWT + refresh tokens, SignalR) with a Flutter 3 Android client (Riverpod, GoRouter, Dio). See [README.md](README.md) for feature list and user flow.
 
 ## Commands
 

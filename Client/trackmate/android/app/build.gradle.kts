@@ -39,6 +39,11 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        ndk {
+            // arm64-v8a only — all target devices are 64-bit ARM. Drops support
+            // for 32-bit ARM (armeabi-v7a) and x86/x86_64 devices intentionally.
+            abiFilters += "arm64-v8a"
+        }
     }
 
     signingConfigs {

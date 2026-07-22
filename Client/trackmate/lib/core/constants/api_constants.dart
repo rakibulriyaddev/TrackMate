@@ -3,8 +3,13 @@ class ApiConstants {
   ApiConstants._();
 
   /// Base URL for the TrackMate API.
+  /// Defaults to http://localhost:7000 for dev; override at build time with
+  /// --dart-define=API_BASE_URL=https://trackmate.ttzs.live for release builds.
   /// Use http://10.0.2.2:7000 when testing on Android emulator.
-  static const String baseUrl = 'http://localhost:7000';
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://localhost:7000',
+  );
 
   // ─── Auth ────────────────────────────────────────────────────────────────
   static const String oauthSignInPath = '/api/auth/signin/oauth';
