@@ -35,14 +35,19 @@ For a 1:1 conversation, this screen is the *only* place that calls `GetDmLocatio
 |-------|------|---------|
 | `_dmDistanceLabel` | `String?` | e.g. `"1.1 km away"` — null while unknown or if the peer hasn't shared location; falls back to the literal `"DM"` in the AppBar when null |
 | `_dmGroup` | `Group?` | The 2-member `[me, peer]` list, wrapped as a `Group` so it can be handed to `MapTab` unchanged; null until the first fetch resolves |
+| `_dmPeer` | `GroupMember?` | The peer's `GroupMember` (found alongside `me` in the same split) — kept separately so `_dmPeer?.isActive` can drive the AppBar avatar's presence dot without pulling it back out of `_dmGroup` |
 | `_dmLocationTimer` | `Timer?` | 30s periodic — same cadence as [[../../06_Map/frontend/map_tab|map_tab]]'s own group polling and [[../../04_Home/frontend/add_conversation_screen|add_conversation_screen]]'s nearby-users refresh |
 
 **`_fetchDmLocation()`** (called once in `initState` for DMs, then every 30s):
 1. `client.getDmLocation(conversationId)` → `List<GroupMember>`.
 2. Splits into `me`/`peer` by comparing `m.userId` against `authStateProvider`'s current user (not by list order/index — safer against the backend's array-order assumption).
 3. If both have a location: `_dmDistanceLabel = '${GeoUtils.haversineMeters(...) via formatDistance} away'` (see [[../../../_Shared/frontend/geo_utils|geo_utils.dart]]).
-4. Always rebuilds `_dmGroup = Group(id: conversationId, name: _title, members: members)` on success — a **stable field**, not reconstructed inline in `build()`, so its object identity only changes when a real new fetch completes. This matters because `MapTab.didUpdateWidget` compares `old.group != widget.group` by reference to decide whether to re-sync and re-run in-app-navigation route refresh; a fresh `Group(...)` on every unrelated `ConversationScreen` rebuild would have caused spurious OSRM route refetches.
-5. Fails silently on error — keeps the last known label/group (secondary UI detail).
+4. Always rebuilds `_dmGroup = Group(id: conversationId, name: _title, members: members)` and sets `_dmPeer = peer` on success — `_dmGroup` is a **stable field**, not reconstructed inline in `build()`, so its object identity only changes when a real new fetch completes. This matters because `MapTab.didUpdateWidget` compares `old.group != widget.group` by reference to decide whether to re-sync and re-run in-app-navigation route refresh; a fresh `Group(...)` on every unrelated `ConversationScreen` rebuild would have caused spurious OSRM route refetches.
+5. Fails silently on error — keeps the last known label/group/peer (secondary UI detail).
+
+## AppBar Presence Dot
+
+`_AppBarTitle.dmIsActive` (`_isGroup ? null : _dmPeer?.isActive`) is passed through to `_SingleAvatar.isActive` (`bool?`) — `null` hides the dot entirely (unknown yet, or a group), `true`/`false` renders a green/gray dot bottom-right of the avatar. Same "pulled within the last minute" rule as everywhere else (`GroupMember.isActive`, `Conversation.isActive`) — sourced here from the DM poll rather than the conversation-list's `peerLastLocationAt`, since this screen already has fresher per-tick data.
 
 ### Private Providers
 
@@ -59,7 +64,7 @@ For a 1:1 conversation, this screen is the *only* place that calls `GetDmLocatio
 | `_ToggleIcon` | Single animated circle within `_InlineTabToggle` — filled black when active |
 | `_StyledBackButton` | Rounded back button — navigates to `HomeRoutes.home` |
 | `_StyledSettingsButton` | Info-circle icon (`Icons.info_outline_rounded`, 24px, no border/box) — pushes `/group/{id}/manage` with title as extra |
-| `_SingleAvatar` / `_GroupAvatar` | Avatar types for the AppBar. `_SingleAvatar` renders `photoUrl` via `Image.network` with a person-icon fallback; `_GroupAvatar` is still a static group icon (no per-member photo/collage). |
+| `_SingleAvatar` / `_GroupAvatar` | Avatar types for the AppBar. `_SingleAvatar` renders `photoUrl` via `Image.network` with a person-icon fallback, plus an optional green/gray presence dot (`isActive`, see **AppBar Presence Dot** below); `_GroupAvatar` is still a static group icon (no per-member photo/collage, no presence dot). |
 
 ## Navigation
 

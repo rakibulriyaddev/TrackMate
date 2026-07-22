@@ -14,6 +14,7 @@ class Conversation {
     this.isArchived = false,
     this.isGroup = false,
     this.groupId,
+    this.peerLastLocationAt,
   });
 
   final String conversationId;
@@ -30,7 +31,18 @@ class Conversation {
   final bool isGroup;
   final String? groupId;
 
+  /// DM peer's last location fix — null for groups or if the peer has
+  /// never shared their location.
+  final DateTime? peerLastLocationAt;
+
   bool get hasUnread => unreadCount > 0;
+
+  /// True if the DM peer's location was pulled within the last minute.
+  /// A present-but-stale location does not count as active.
+  bool get isActive =>
+      peerLastLocationAt != null &&
+      DateTime.now().difference(peerLastLocationAt!) <
+          const Duration(minutes: 1);
 
   String get avatarInitial => title.isNotEmpty ? title[0].toUpperCase() : '?';
 
@@ -51,6 +63,9 @@ class Conversation {
       isArchived: json['isArchived'] as bool? ?? false,
       isGroup: json['isGroup'] as bool? ?? false,
       groupId: json['groupId'] as String?,
+      peerLastLocationAt: json['peerLastLocationAt'] != null
+          ? DateTime.tryParse(json['peerLastLocationAt'] as String)
+          : null,
     );
   }
 }

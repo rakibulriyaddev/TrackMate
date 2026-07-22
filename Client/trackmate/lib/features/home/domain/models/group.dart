@@ -72,6 +72,11 @@ class GroupMember {
 
   bool get hasLocation => location != null;
 
+  /// True if this member's location was pulled within the last minute.
+  /// A present-but-stale location does not count as active.
+  bool get isActive =>
+      location?.isRecent(threshold: const Duration(minutes: 1)) ?? false;
+
   GroupMember copyWithLocation(MemberLocation? newLocation) {
     return GroupMember(
       userId: userId,

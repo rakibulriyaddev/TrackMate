@@ -82,7 +82,7 @@ The route is rendered as a `PolylineLayer` (black line, white border, rounded ca
 | Marker | Widget | Description |
 |--------|--------|-------------|
 | Current user | `_MeMarker` | Pulsing black dot with scale animation |
-| Other members | `_UserMarker` | `member.photoUrl` via `Image.network` (sized to match the marker's selected/unselected diameter), falling back to `_MarkerInitial` when null/on load error; enlarges when selected |
+| Other members | `_UserMarker` | `member.photoUrl` via `Image.network` (sized to match the marker's selected/unselected diameter), falling back to `_MarkerInitial` when null/on load error; enlarges when selected. Shows a green/gray presence dot bottom-right whenever `member.hasLocation` — green if `member.isActive` (location pulled within the last minute), gray otherwise; a present-but-stale location still shows the dot, just gray. |
 
 Tapping a marker calls `_selectMember(m)` → pans map to `latLng` at zoom 15.5, or shows a toast if no location.
 
@@ -101,7 +101,7 @@ Tapping a marker calls `_selectMember(m)` → pans map to `latLng` at zoom 15.5,
 
 ## Bottom Sheet
 
-- Horizontal `ListView` of `_AvatarChip` — shows `member.photoUrl` (falling back to `_ChipAvatarInitial`), green dot if has location, inverted colours when selected, and (new) a distance caption under the name for every non-me member — see **Distance Captions** below.
+- Horizontal `ListView` of `_AvatarChip` — shows `member.photoUrl` (falling back to `_ChipAvatarInitial`), a presence dot when `member.hasLocation` (green if `member.isActive`, gray if stale — same rule as `_UserMarker`), inverted colours when selected, and (new) a distance caption under the name for every non-me member — see **Distance Captions** below.
 - `_SelectedMemberRow` (animated height) — shown for non-me selected members with location. Shows `member.photoUrl` (falling back to `_RowAvatarInitial`), name, role, and the Navigate/Stop button (see **In-App Navigation** above). Does *not* show the distance caption — that's ambient, avatar-strip-only (see below); this row is about the navigate action, not "how far".
 
 ## Distance Captions

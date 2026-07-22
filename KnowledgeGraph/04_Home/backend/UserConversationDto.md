@@ -25,10 +25,12 @@ A single row in the conversation list. Returned by `GET /api/social/conversation
 | `IsArchived` | `bool` | Archived flag |
 | `IsGroup` | `bool` | `true` for group conversations |
 | `GroupId` | `string?` | Set when `IsGroup == true` |
+| `PeerLastLocationAt` | `DateTime?` | DM: the peer's last `UserLocation.LastUpdated`, or `null` if never shared. Group: always `null`. Populated only by `GetConversations()` (not by `ToUserConversationDto()`, which backs `StartDm` — a brand-new DM has no location data worth a round trip yet). |
 
 ## Notes
 
 - `LastReadMessageOrder` was added alongside `UnreadCount` so the client has enough information to identify the exact first unread message (`order == LastReadMessageOrder + 1`) without needing a separate API call.
 - Both fields are populated by `SocialController.ToUserConversationDto()` and the inline mapping in `GetConversations()`.
-- `PhotoUrl` resolution for DMs doesn't need a stored `OtherUserId` — `GetConversations()` finds the peer by looking for the *other* `UserConversation` row sharing the same `ConversationId`, since every DM has exactly two such rows (one per participant).
+- `PhotoUrl`/`PeerLastLocationAt` resolution for DMs doesn't need a stored `OtherUserId` — `GetConversations()` finds the peer by looking for the *other* `UserConversation` row sharing the same `ConversationId`, since every DM has exactly two such rows (one per participant).
 - `Title` used to be resolved via a restrictive `AuthType.UsernamePassword`-only auth lookup, which produced a raw userId for any Google-OAuth-only account (the only real account type this app creates). Now resolved via `GetNameMapAsync` (prefers `AccountModel.FullName`).
+- The client derives an `isActive` bool from `PeerLastLocationAt` (true if pulled within the last minute) to drive the green/gray dot on the conversation list avatar — see [[../frontend/conversation_item|conversation_item.dart]].

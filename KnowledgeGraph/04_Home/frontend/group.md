@@ -55,6 +55,7 @@ Two roles only — `moderator` was removed. Indices (0, 1) don't need to match t
 | `hasLocation` | `bool` | `location != null` |
 | `roleLabel` | `String` | "Admin" / "Member" |
 | `initials` | `String` | 1-2 uppercase chars derived from `name`. Splits on whitespace, `_`, or `-`; takes first char of first two segments. |
+| `isActive` | `bool` | `location?.isRecent(threshold: 1 minute) ?? false` — true only if the location was pulled within the last minute; a present-but-stale location doesn't count. Drives the green/gray presence dot on every marker/avatar in [[../../../chat/presentation/screens/tabs/map_tab\|map_tab]] (`_UserMarker`, `_AvatarChip`) — shown whenever `hasLocation`, colored by `isActive`. |
 
 **`copyWithLocation(MemberLocation?)`** — returns a new `GroupMember` with a replaced location (preserves `photoUrl`).
 

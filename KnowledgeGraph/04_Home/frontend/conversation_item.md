@@ -31,6 +31,7 @@ Value object representing a single row in the home conversation list, as returne
 | `isArchived` | `bool` | Whether archived |
 | `isGroup` | `bool` | `true` for group conversations; `false` for DMs |
 | `groupId` | `String?` | The MongoDB group ID (only set when `isGroup == true`) |
+| `peerLastLocationAt` | `DateTime?` | DM: the peer's last location fix. Group or never-shared: `null`. Drives `isActive`. |
 
 ## Computed Properties
 
@@ -38,6 +39,7 @@ Value object representing a single row in the home conversation list, as returne
 |----------|---------|-------------|
 | `hasUnread` | `bool` | `unreadCount > 0` |
 | `avatarInitial` | `String` | First character of `title`, uppercased. Used for the initials avatar. |
+| `isActive` | `bool` | `true` if `peerLastLocationAt` is non-null and within the last minute — a present-but-stale location does not count. Drives the green/gray dot on the conversation tile's avatar in [[home_screen]] (groups never show it: `!conversation.isGroup && conversation.isActive`). |
 
 ## Factory
 

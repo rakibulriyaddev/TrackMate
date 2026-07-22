@@ -27,6 +27,7 @@ class _AppColors {
   static const textSub      = Color(0xFF5A6A85);
   static const textMuted    = Color(0xFFAAB4C8);
   static const danger       = Color(0xFFC0392B);
+  static const onlineGreen  = Color(0xFF4CAF50);
 }
 
 // ─────────────────────────────────────────────
@@ -450,28 +451,50 @@ class _ConversationTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // Avatar
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: _AppColors.accent.withOpacity(0.1),
-                      border: Border.all(
-                          color: _AppColors.accent.withOpacity(0.2)),
-                    ),
-                    child: conversation.photoUrl != null &&
-                            conversation.photoUrl!.isNotEmpty
-                        ? ClipOval(
-                            child: Image.network(
-                              conversation.photoUrl!,
-                              fit: BoxFit.cover,
-                              width: 44,
-                              height: 44,
-                              errorBuilder: (_, __, ___) =>
-                                  _ConversationAvatarInitial(conversation),
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: _AppColors.accent.withOpacity(0.1),
+                          border: Border.all(
+                              color: _AppColors.accent.withOpacity(0.2)),
+                        ),
+                        child: conversation.photoUrl != null &&
+                                conversation.photoUrl!.isNotEmpty
+                            ? ClipOval(
+                                child: Image.network(
+                                  conversation.photoUrl!,
+                                  fit: BoxFit.cover,
+                                  width: 44,
+                                  height: 44,
+                                  errorBuilder: (_, __, ___) =>
+                                      _ConversationAvatarInitial(conversation),
+                                ),
+                              )
+                            : _ConversationAvatarInitial(conversation),
+                      ),
+                      // Active dot — DM peer's location pulled within the
+                      // last minute. Groups and inactive peers get nothing.
+                      if (!conversation.isGroup && conversation.isActive)
+                        Positioned(
+                          right: -1,
+                          bottom: -1,
+                          child: Container(
+                            width: 12,
+                            height: 12,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: _AppColors.onlineGreen,
+                              border: Border.all(
+                                  color: _AppColors.surface, width: 2),
                             ),
-                          )
-                        : _ConversationAvatarInitial(conversation),
+                          ),
+                        ),
+                    ],
                   ),
                   const SizedBox(width: 12),
                   // Info

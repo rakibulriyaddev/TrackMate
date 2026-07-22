@@ -126,17 +126,19 @@ class ChatTab extends ConsumerStatefulWidget {
   ConsumerState<ChatTab> createState() => _ChatTabState();
 }
 
-class _ChatTabState extends ConsumerState<ChatTab> {
+class _ChatTabState extends ConsumerState<ChatTab> with WidgetsBindingObserver {
   final _messageController = TextEditingController();
   final _scrollController  = ScrollController();
   final Map<int, GlobalKey> _messageKeys = {};
   bool _sending = false;
   bool _didInitialScroll = false;
+  double _lastBottomInset = 0;
   StreamSubscription<ChatMessage>? _signalRSub;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // Subscribe to real-time messages for this conversation via SignalR.
     _signalRSub = ref
         .read(signalRServiceProvider)
@@ -151,6 +153,7 @@ class _ChatTabState extends ConsumerState<ChatTab> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _signalRSub?.cancel();
     _messageKeys.clear();
     _messageController.dispose();
@@ -158,19 +161,40 @@ class _ChatTabState extends ConsumerState<ChatTab> {
     super.dispose();
   }
 
+  // ── Keyboard show/hide ──────────────────────────
+  // Fires whenever the OS-reported view insets change (keyboard animating
+  // in/out). Bottom inset is the live keyboard height for the current
+  // device/font-scale, so this scrolls correctly regardless of screen size.
+  @override
+  void didChangeMetrics() {
+    final view = WidgetsBinding.instance.platformDispatcher.views.first;
+    final bottomInset = view.viewInsets.bottom / view.devicePixelRatio;
+    final wasCovered = _lastBottomInset;
+    _lastBottomInset = bottomInset;
+    if (bottomInset > wasCovered) {
+      // Keyboard opening — wait for the resize/animation to settle, then
+      // reveal the latest message above the input bar.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _scrollToBottom();
+      });
+    }
+  }
+
   // ── Scroll to bottom ───────────────────────────
+  // The list is rendered with `reverse: true`, so scroll offset 0 IS the
+  // bottom (newest message) exactly, regardless of how many items
+  // ListView.builder has lazily built further up — no estimate, no retry.
 
   void _scrollToBottom({bool animated = true}) {
     if (!_scrollController.hasClients) return;
-    final max = _scrollController.position.maxScrollExtent;
     if (animated) {
       _scrollController.animateTo(
-        max,
+        0,
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOut,
       );
     } else {
-      _scrollController.jumpTo(max);
+      _scrollController.jumpTo(0);
     }
   }
 
@@ -244,23 +268,29 @@ class _ChatTabState extends ConsumerState<ChatTab> {
                     }
 
                     // Step A: jump to approximate position so the target item builds.
-                    final firstUnreadIndex =
-                        messages.length - widget.initialUnreadCount;
+                    // Reversed list: offset 0 = bottom (newest). The unread
+                    // messages are the last `initialUnreadCount` chronologically,
+                    // i.e. closest to offset 0, so jump up from the bottom by
+                    // that fraction of the total extent.
                     final maxExtent =
                         _scrollController.position.maxScrollExtent;
                     final approxOffset =
-                        (firstUnreadIndex / messages.length) * maxExtent;
+                        (widget.initialUnreadCount / messages.length) *
+                            maxExtent;
                     _scrollController
                         .jumpTo(approxOffset.clamp(0.0, maxExtent));
 
                     // Step B: align the first unread item to the top, then mark as read.
+                    // With reverse: true the scrollable's leading/trailing
+                    // edges are swapped, so alignment 1.0 (trailing) is what
+                    // lands the target at the visual top now.
                     WidgetsBinding.instance.addPostFrameCallback((_) {
                       final targetOrder = widget.lastReadMessageOrder + 1;
                       final key = _messageKeys[targetOrder];
                       if (key?.currentContext != null) {
                         Scrollable.ensureVisible(
                           key!.currentContext!,
-                          alignment: 0.0,
+                          alignment: 1.0,
                           duration: Duration.zero,
                         );
                       }
@@ -277,15 +307,22 @@ class _ChatTabState extends ConsumerState<ChatTab> {
                   color: _C.textPrimary,
                   child: ListView.builder(
                     controller: _scrollController,
+                    reverse: true,
                     padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
                     itemCount: messages.length,
                     itemBuilder: (context, i) {
-                      final m = messages[i];
+                      // reverse: true — builder index 0 is the newest
+                      // message (painted at the bottom); map back to the
+                      // chronological index to reuse the same neighbor
+                      // comparisons as before.
+                      final chronoIndex = messages.length - 1 - i;
+                      final m = messages[chronoIndex];
                       _messageKeys.putIfAbsent(m.order, () => GlobalKey());
                       final itemKey = _messageKeys[m.order]!;
 
-                      final showTimestamp = i == 0 ||
-                          !_sameDay(messages[i - 1].sentAt, m.sentAt);
+                      final showTimestamp = chronoIndex == 0 ||
+                          !_sameDay(
+                              messages[chronoIndex - 1].sentAt, m.sentAt);
 
                       if (m.isSystem) {
                         return KeyedSubtree(
@@ -301,10 +338,10 @@ class _ChatTabState extends ConsumerState<ChatTab> {
                       }
 
                       final isMe = m.senderId == currentUserId;
-                      final isFirstInRun = i == 0 ||
-                          messages[i - 1].senderId != m.senderId;
-                      final isLastInRun = i == messages.length - 1 ||
-                          messages[i + 1].senderId != m.senderId;
+                      final isFirstInRun = chronoIndex == 0 ||
+                          messages[chronoIndex - 1].senderId != m.senderId;
+                      final isLastInRun = chronoIndex == messages.length - 1 ||
+                          messages[chronoIndex + 1].senderId != m.senderId;
 
                       return KeyedSubtree(
                         key: itemKey,
@@ -315,10 +352,10 @@ class _ChatTabState extends ConsumerState<ChatTab> {
                             _MessageRow(
                               text: m.text ?? '',
                               senderId: m.senderId,
-                              senderName: m.senderName,
+                              senderName: isMe ? 'You' : m.senderName,
                               isMe: isMe,
                               showAvatar: isLastInRun,
-                              showSenderLabel: !isMe && isFirstInRun,
+                              showSenderLabel: isFirstInRun,
                               photoUrl: isMe
                                   ? widget.myPhotoUrl
                                   : widget.senderAvatars[m.senderId] ??
@@ -583,24 +620,34 @@ class _MessageRow extends StatelessWidget {
     if (isMe) {
       return Padding(
         padding: EdgeInsets.only(top: topPad),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.end,
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Flexible(
-              child: _Bubble(
-                text: text,
-                isMe: true,
-                isFirstInRun: isFirstInRun,
-                isLastInRun: isLastInRun,
+            if (showSenderLabel)
+              Padding(
+                padding: const EdgeInsets.only(right: 36, bottom: 3),
+                child: Text(senderName, style: _T.senderLabel),
               ),
-            ),
-            const SizedBox(width: 8),
-            SizedBox(
-              width: 28,
-              child: showAvatar
-                  ? _Avatar(username: 'me', photoUrl: photoUrl)
-                  : const SizedBox(),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Flexible(
+                  child: _Bubble(
+                    text: text,
+                    isMe: true,
+                    isFirstInRun: isFirstInRun,
+                    isLastInRun: isLastInRun,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 28,
+                  child: showAvatar
+                      ? _Avatar(username: 'me', photoUrl: photoUrl)
+                      : const SizedBox(),
+                ),
+              ],
             ),
           ],
         ),

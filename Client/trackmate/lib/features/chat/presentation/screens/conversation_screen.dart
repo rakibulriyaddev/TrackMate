@@ -34,6 +34,7 @@ class _AppColors {
 
   static const shadow = Color(0x08000000);
   static const onlineGreen = Color(0xFF4CAF50);
+  static const offlineGray = Color(0xFFBDBDBD);
 }
 
 class _AppTypography {
@@ -58,13 +59,17 @@ class _AppTypography {
 //  Avatar Widgets
 // ─────────────────────────────────────────────
 class _SingleAvatar extends StatelessWidget {
-  const _SingleAvatar({required this.photoUrl});
+  const _SingleAvatar({required this.photoUrl, this.isActive});
 
   final String? photoUrl;
 
+  /// DM peer's active state (location pulled within the last minute) —
+  /// null hides the dot entirely (unknown yet / not applicable).
+  final bool? isActive;
+
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final avatar = Container(
       width: 34,
       height: 34,
       decoration: BoxDecoration(
@@ -81,6 +86,28 @@ class _SingleAvatar extends StatelessWidget {
               ),
             )
           : const _PersonIcon(size: 34),
+    );
+
+    if (isActive == null) return avatar;
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        avatar,
+        Positioned(
+          right: -1,
+          bottom: -1,
+          child: Container(
+            width: 11,
+            height: 11,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: isActive! ? _AppColors.onlineGreen : _AppColors.offlineGray,
+              border: Border.all(color: _AppColors.surface, width: 2),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -215,6 +242,7 @@ class _AppBarTitle extends StatelessWidget {
     required this.memberCount,
     required this.photoUrl,
     this.dmDistanceLabel,
+    this.dmIsActive,
   });
 
   final String title;
@@ -226,6 +254,9 @@ class _AppBarTitle extends StatelessWidget {
   /// hasn't shared their location.
   final String? dmDistanceLabel;
 
+  /// DM peer's active state (location pulled within the last minute).
+  final bool? dmIsActive;
+
   @override
   Widget build(BuildContext context) {
     return Row(
@@ -235,7 +266,7 @@ class _AppBarTitle extends StatelessWidget {
         if (isGroup)
           const _GroupAvatar()
         else
-          _SingleAvatar(photoUrl: photoUrl),
+          _SingleAvatar(photoUrl: photoUrl, isActive: dmIsActive),
         const SizedBox(width: 10),
         Flexible(
           child: Column(
@@ -248,17 +279,19 @@ class _AppBarTitle extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 maxLines: 1,
               ),
-              const SizedBox(height: 2),
-              if (isGroup)
+              if (isGroup) ...[
+                const SizedBox(height: 2),
                 Text(
                   memberCount == 1 ? '1 member' : '$memberCount members',
                   style: _AppTypography.subtitleSmall,
-                )
-              else
+                ),
+              ] else if (dmDistanceLabel != null) ...[
+                const SizedBox(height: 2),
                 Text(
-                  dmDistanceLabel ?? 'DM',
+                  dmDistanceLabel!,
                   style: _AppTypography.subtitleSmall,
                 ),
+              ],
             ],
           ),
         ),
@@ -402,6 +435,7 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen>
   // the only place that hits that endpoint for a DM conversation).
   String? _dmDistanceLabel;
   Group? _dmGroup;
+  GroupMember? _dmPeer;
   Timer? _dmLocationTimer;
 
   @override
@@ -445,6 +479,7 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen>
         setState(() {
           _dmDistanceLabel = label;
           _dmGroup = Group(id: widget.conversationId, name: _title, members: members);
+          _dmPeer = peer;
         });
       }
     } catch (_) {
@@ -500,6 +535,7 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen>
             memberCount: memberCount,
             photoUrl: _isGroup ? null : widget.item?.photoUrl,
             dmDistanceLabel: _isGroup ? null : _dmDistanceLabel,
+            dmIsActive: _isGroup ? null : _dmPeer?.isActive,
           ),
           titleSpacing: 0,
           actions: [

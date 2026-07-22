@@ -75,8 +75,9 @@ Client polls this every 30s while the add-conversation screen is open and locati
 - Returns all non-deleted `UserConversation` records for the caller.
 - `UnreadCount = Conversation.MessageCnt - UserConversation.LastReadMessageOrder`.
 - `LastReadMessageOrder` is now included in the response so the client can scroll to the first unread message.
-- For each non-group conversation, resolves the peer's userId by finding the *other* `UserConversation` row sharing the same `ConversationId` (no `OtherUserId` field needed on the model — this reverse lookup works even for conversations created before this endpoint existed), then maps it to `PhotoUrl` via `GetPhotoMapAsync`. Group conversations get `PhotoUrl = null` (no group-avatar feature yet).
+- For each non-group conversation, resolves the peer's userId by finding the *other* `UserConversation` row sharing the same `ConversationId` (no `OtherUserId` field needed on the model — this reverse lookup works even for conversations created before this endpoint existed), then maps it to `PhotoUrl` via `GetPhotoMapAsync` **and** to `PeerLastLocationAt` via `GetLocationMapAsync` (peer's `UserLocation.LastUpdated`, or `null` if the peer has never shared a location). Group conversations get `PhotoUrl = null` and `PeerLastLocationAt = null` (no group-avatar/presence feature yet).
 - Sorted by `UpdatedAt` descending.
+- `PeerLastLocationAt` lets the client show a green/gray "active" dot on the DM's avatar in the conversation list ([[../frontend/home_screen|home_screen.dart]]'s `_ConversationTile`) without a separate location fetch per row — same "pulled within the last minute" freshness rule used everywhere else (`GetGroup`'s member locations, `GetDmLocation`).
 
 **`GET conversations/{conversationId}/location`**
 - DM-only counterpart to the group `GetGroup`/`GetGroupMembers` location data — the map tab was previously hard-disabled for DMs because there was no `GroupModel` backing a 1:1 conversation, and thus no member/location list to poll.

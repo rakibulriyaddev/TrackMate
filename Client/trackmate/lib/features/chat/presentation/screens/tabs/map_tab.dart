@@ -41,6 +41,9 @@ class _C {
   static const navBtnBg       = Color(0xFF111111);
   static const sheetHandle    = Color(0xFFDDDDDD);
   static const routeLine      = Color(0xFF111111);
+
+  static const onlineGreen    = Color(0xFF4CAF50);
+  static const offlineGray    = Color(0xFFBDBDBD);
 }
 
 // ─────────────────────────────────────────────
@@ -598,43 +601,66 @@ class _UserMarker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final size = isSelected ? 44.0 : 36.0;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-          width: isSelected ? 44 : 36,
-          height: isSelected ? 44 : 36,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: _C.otherPinBg,
-            border: Border.all(
-              color: isSelected ? _C.selectedRing : _C.otherPinBorder,
-              width: isSelected ? 2.5 : 1.5,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: isSelected
-                    ? const Color(0x33000000)
-                    : const Color(0x1A000000),
-                blurRadius: isSelected ? 10 : 5,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: member.photoUrl != null && member.photoUrl!.isNotEmpty
-              ? ClipOval(
-                  child: Image.network(
-                    member.photoUrl!,
-                    fit: BoxFit.cover,
-                    width: isSelected ? 44 : 36,
-                    height: isSelected ? 44 : 36,
-                    errorBuilder: (_, __, ___) =>
-                        _MarkerInitial(member.initials, isSelected),
+        Stack(
+          clipBehavior: Clip.none,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOut,
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: _C.otherPinBg,
+                border: Border.all(
+                  color: isSelected ? _C.selectedRing : _C.otherPinBorder,
+                  width: isSelected ? 2.5 : 1.5,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: isSelected
+                        ? const Color(0x33000000)
+                        : const Color(0x1A000000),
+                    blurRadius: isSelected ? 10 : 5,
+                    offset: const Offset(0, 2),
                   ),
-                )
-              : _MarkerInitial(member.initials, isSelected),
+                ],
+              ),
+              child: member.photoUrl != null && member.photoUrl!.isNotEmpty
+                  ? ClipOval(
+                      child: Image.network(
+                        member.photoUrl!,
+                        fit: BoxFit.cover,
+                        width: size,
+                        height: size,
+                        errorBuilder: (_, __, ___) =>
+                            _MarkerInitial(member.initials, isSelected),
+                      ),
+                    )
+                  : _MarkerInitial(member.initials, isSelected),
+            ),
+            // Active/inactive dot — green if location pulled within the
+            // last minute, gray otherwise (stale doesn't count).
+            if (member.hasLocation)
+              Positioned(
+                right: -1,
+                bottom: -1,
+                child: Container(
+                  width: 11,
+                  height: 11,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color:
+                        member.isActive ? _C.onlineGreen : _C.offlineGray,
+                    border: Border.all(color: _C.surface, width: 1.5),
+                  ),
+                ),
+              ),
+          ],
         ),
         // Stem
         AnimatedContainer(
@@ -1264,7 +1290,8 @@ class _AvatarChip extends StatelessWidget {
                           )
                         : _ChipAvatarInitial(member.initials, isSelected),
                   ),
-                  // Location dot indicator
+                  // Active/inactive dot — green if location pulled within
+                  // the last minute, gray otherwise (stale doesn't count).
                   if (member.hasLocation)
                     Positioned(
                       right: 0,
@@ -1274,7 +1301,9 @@ class _AvatarChip extends StatelessWidget {
                         height: 10,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: const Color(0xFF4CAF50),
+                          color: member.isActive
+                              ? _C.onlineGreen
+                              : _C.offlineGray,
                           border:
                               Border.all(color: _C.surface, width: 1.5),
                         ),

@@ -345,14 +345,19 @@ public class SocialController : ControllerBase
                 uc => allUserConversations.FirstOrDefault(o => o.ConversationId == uc.ConversationId && o.UserId != userId)?.UserId);
         var peerIds = peerIdByConversationId.Values.Where(v => v != null).Select(v => v!).Distinct();
         var photoMap = await GetPhotoMapAsync(peerIds);
+        var locationMap = await GetLocationMapAsync(peerIds);
 
         var result = userConversations
             .Select(uc =>
             {
                 conversationLookup.TryGetValue(uc.ConversationId, out var conversation);
                 string? photoUrl = null;
+                DateTime? peerLastLocationAt = null;
                 if (peerIdByConversationId.TryGetValue(uc.ConversationId, out var peerId) && peerId != null)
+                {
                     photoUrl = photoMap.GetValueOrDefault(peerId);
+                    peerLastLocationAt = locationMap.TryGetValue(peerId, out var loc) ? loc.LastUpdated : null;
+                }
                 return new UserConversationDto
                 {
                     ConversationId = uc.ConversationId,
@@ -367,7 +372,8 @@ public class SocialController : ControllerBase
                     IsPinned = uc.IsPinned,
                     IsArchived = uc.IsArchived,
                     IsGroup = uc.IsGroup,
-                    GroupId = uc.GroupId
+                    GroupId = uc.GroupId,
+                    PeerLastLocationAt = peerLastLocationAt
                 };
             })
             .OrderByDescending(uc => uc.UpdatedAt)
