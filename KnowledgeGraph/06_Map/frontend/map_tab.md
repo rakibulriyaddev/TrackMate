@@ -73,8 +73,7 @@ The route is rendered as a `PolylineLayer` (black line, white border, rounded ca
 
 ## Map
 
-- Tiles: OpenStreetMap (`https://tile.openstreetmap.org/{z}/{x}/{y}.png`) with `CancellableNetworkTileProvider`.
-- Tile tint: `_lightTileBuilder` applies a `ColorFilter.matrix` to desaturate and brighten tiles.
+- Tiles: CartoDB Voyager raster tiles (`https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png`, `subdomains: ['a','b','c','d']` for round-robin load spreading) with `CancellableNetworkTileProvider`. Previously raw OpenStreetMap tiles (`tile.openstreetmap.org`) with a custom `_lightTileBuilder` `ColorFilter.matrix` to desaturate/brighten them — Voyager's tiles are already light/muted by design, so the tint builder was removed entirely along with the OSM URL.
 - Initial center: first member with a location, or Dhaka `(23.8103, 90.4125)` as fallback.
 - Interaction flags: all enabled (`InteractiveFlag.all`).
 

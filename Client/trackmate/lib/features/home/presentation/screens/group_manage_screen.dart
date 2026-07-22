@@ -453,7 +453,7 @@ class _AddMembersSheetState extends ConsumerState<_AddMembersSheet> {
               const SizedBox(height: 10),
             ],
 
-            // Username search input
+            // Name search input
             TextField(
               controller: _searchController,
               autofocus: true,
@@ -462,7 +462,7 @@ class _AddMembersSheetState extends ConsumerState<_AddMembersSheet> {
               textInputAction: TextInputAction.search,
               onChanged: _searchUsers,
               decoration: InputDecoration(
-                hintText: 'Search by username...',
+                hintText: 'Search by name...',
                 hintStyle: const TextStyle(color: _K.textMut, fontSize: 13),
                 prefixIcon: _searchLoading
                     ? const Padding(

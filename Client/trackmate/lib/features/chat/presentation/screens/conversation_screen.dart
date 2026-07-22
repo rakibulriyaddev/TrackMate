@@ -520,7 +520,7 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen>
         ),
         body: TabBarView(
           controller: _tabController,
-          physics: const ClampingScrollPhysics(),
+          physics: const NeverScrollableScrollPhysics(),
           children: [
             ChatTab(
               conversationId: widget.conversationId,

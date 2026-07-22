@@ -226,6 +226,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               ),
               data: (items) => TabBarView(
                 controller: _tabController,
+                physics: const NeverScrollableScrollPhysics(),
                 children: [
                   _ConversationList(
                     items: _filterItems(items),

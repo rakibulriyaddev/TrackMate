@@ -70,6 +70,10 @@ For a 1:1 conversation, this screen is the *only* place that calls `GetDmLocatio
 
 `_InlineTabToggle` sits in `AppBar.actions`, not inside the title `Row` — this lets it hug the right edge next to the info button instead of trailing immediately after the title text. `AppBar.bottom` (the old `_StyledTabBar` row) was removed entirely; tab switching now only happens through the two 32px circles in the toggle, each calling `_tabController.animateTo(index)`.
 
+## Swipe Disabled
+
+`TabBarView.physics` is `NeverScrollableScrollPhysics` (was `ClampingScrollPhysics`) — horizontal swipe no longer switches between Chat and Map. `_InlineTabToggle` (`_tabController.animateTo(index)`) is the only way to switch tabs now. This also frees up the left-edge swipe gesture for Android's native back navigation, which previously conflicted with the tab-swipe gesture. Same fix applied to [[../../04_Home/frontend/home_screen|home_screen.dart]]'s All/Unread `TabBarView`.
+
 ## Tab Children
 
 ```

@@ -111,6 +111,7 @@ Saves a `UserLocation` with `Id = userId` (upsert — overwrites previous locati
 - Creates a `Conversation` with `Id = group.Id`.
 - Creates a `UserConversation` per member (IsGroup=true, Title=group name).
 - Sets `Conversation.MessageCnt = 1`, `LastMessagePreview = "You created this group."`, and saves a system `MessageModel` (`SenderId = "system"`, `Order = 1`).
+- Broadcasts that system message live via `_hubContext.Clients.Group(conversation.Id).SendAsync("NewMessage", dto)` — same `MessageDto` shape and same hub event as [[../../05_Conversation/backend/ChatController|ChatController]]'s real `SendMessage`, so the client's existing `SignalRService.onNewMessage` listener picks it up unchanged (see **System Message Broadcasting** below).
 
 **Bulk add** — server-side rules, mirrored (but not solely relied on) by the Flutter UI:
 - Caller must already be a member of the group (`Forbid()` otherwise) — any member can add people, not just admins.
@@ -121,6 +122,11 @@ Saves a `UserLocation` with `Id = userId` (upsert — overwrites previous locati
   - 2 users → `"{A} and {B} added."`
   - 3+ users → `"{A}, {B} and {N-2} others added."`
 - Increments `Conversation.MessageCnt`, sets `LastMessagePreview` to the preview string, and saves a system `MessageModel`. Visible to all existing group members since `LastMessagePreview` is on the shared `Conversation` document.
+- Broadcasts that system message live via the same `_hubContext.Clients.Group(conv.Id).SendAsync("NewMessage", dto)` pattern as group creation (see **System Message Broadcasting** below).
+
+## System Message Broadcasting
+
+Both group-creation and bulk-add-members system messages (`SenderId = "system"`) are now pushed live over SignalR immediately after `SaveItemAsync`, not just written to the DB. Previously these two spots only persisted the `MessageModel` — a member already inside the conversation's Chat tab wouldn't see "X added." or "You created this group." appear until they left and reopened the conversation (which triggers a full `GetMessages` refetch). Fixed by injecting `IHubContext<ChatHub>` into `SocialController` (same hub as `ChatController`) and sending a `MessageDto` shaped identically to the one `ChatController.SendMessage` broadcasts, over the `"NewMessage"` event, to `Clients.Group(conversationId)`. The Flutter client's `SignalRService.on('NewMessage', ...)` handler already treats `senderId == 'system'` as `isSystem: true` — no client-side change was needed, only the missing server-side broadcast.
 
 **Update role / Remove member** — both endpoints share the same admin-and-invariant guard:
 - Caller must be a group `Admin` (`IsAdmin(group, callerId)` helper) — `Forbid()` otherwise.
@@ -140,6 +146,7 @@ Saves a `UserLocation` with `Id = userId` (upsert — overwrites previous locati
 ## Dependencies
 
 - [[../../TrackMate.Application/Interfaces/IDatabaseContext]]
+- `IHubContext<ChatHub>` — used only to broadcast system messages live (see **System Message Broadcasting**); same hub [[../../05_Conversation/backend/ChatController|ChatController]] uses for real messages
 - [[../../TrackMate.Domain/Context/TellMe]]
 - [[../../TrackMate.Domain/Models/AccountModel]] — `AuthModel`, `AccountModel`, `AuthType`
 - [[../../TrackMate.Domain/Models/GroupModel]] — `GroupModel`, `GroupMember`, `GroupMemberRole`

@@ -360,10 +360,11 @@ class _MapTabState extends ConsumerState<MapTab>
           ),
           children: [
             TileLayer(
-              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+              urlTemplate:
+                  'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+              subdomains: const ['a', 'b', 'c', 'd'],
               userAgentPackageName: 'com.example.trackmate',
               tileProvider: CancellableNetworkTileProvider(),
-              tileBuilder: _lightTileBuilder,
             ),
             if (_routePoints.length >= 2)
               PolylineLayer(
@@ -517,22 +518,6 @@ class _MapTabState extends ConsumerState<MapTab>
       ],
     );
   }
-}
-
-// ─────────────────────────────────────────────
-//  Tile tint — lighter, less saturated OSM tiles
-// ─────────────────────────────────────────────
-Widget _lightTileBuilder(
-    BuildContext context, Widget tile, TileImage tileImage) {
-  return ColorFiltered(
-    colorFilter: const ColorFilter.matrix([
-      0.94, 0,    0,    0, 10,
-      0,    0.94, 0,    0, 10,
-      0,    0,    0.94, 0, 10,
-      0,    0,    0,    1,  0,
-    ]),
-    child: tile,
-  );
 }
 
 // ─────────────────────────────────────────────

@@ -237,7 +237,7 @@ class _AddConversationScreenState
               onChanged: _onQueryChanged,
               style: const TextStyle(color: _C.textPrimary, fontSize: 14),
               decoration: InputDecoration(
-                hintText: 'Search by username...',
+                hintText: 'Search by name...',
                 hintStyle: const TextStyle(color: _C.textMuted, fontSize: 14),
                 prefixIcon: const Icon(Icons.search_rounded,
                     color: _C.textMuted, size: 20),
@@ -391,7 +391,7 @@ class _AddConversationScreenState
     if (_results.isEmpty) {
       return Center(
         child: Text(
-          _controller.text.isEmpty ? 'Type a username to search' : 'No users found',
+          _controller.text.isEmpty ? 'Type a name to search' : 'No users found',
           style: const TextStyle(color: _C.textMuted, fontSize: 14),
         ),
       );

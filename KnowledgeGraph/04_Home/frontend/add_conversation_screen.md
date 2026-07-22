@@ -8,7 +8,7 @@ dart_path: lib/features/home/presentation/screens/add_conversation_screen.dart
 
 ## Purpose
 
-Screen for starting a new direct message, with two independent discovery paths: type a username to search, or (if the device's location is on) tap a "N people near you" banner to browse the 10 closest users and start a DM without knowing their username. Tapping any result — search or nearby — calls `startDm` and navigates directly into the new conversation.
+Screen for starting a new direct message, with two independent discovery paths: type a name to search, or (if the device's location is on) tap a "N people near you" banner to browse the 10 closest users and start a DM without knowing their name. Tapping any result — search or nearby — calls `startDm` and navigates directly into the new conversation.
 
 ## Key Class
 
@@ -67,7 +67,7 @@ Generalized from a `Friend`-typed param to a plain `userId` string so both searc
 |-----------|---------|
 | `_loading == true` | Centered `CircularProgressIndicator` |
 | `_error != null` | Error text message |
-| `_results.isEmpty && input is empty` | "Type a username to search" |
+| `_results.isEmpty && input is empty` | "Type a name to search" |
 | `_results.isEmpty && input is non-empty` | "No users found" |
 | `_results.isNotEmpty` | `ListView` of `_PersonRow`s (chevron trailing, no distance pill) |
 

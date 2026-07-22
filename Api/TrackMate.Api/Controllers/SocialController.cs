@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
+using TrackMate.Api.Hubs;
 using TrackMate.Application.Interfaces;
 using TrackMate.Domain.Context;
 using TrackMate.Domain.DTOs;
@@ -13,10 +15,12 @@ namespace TrackMate.Api.Controllers;
 public class SocialController : ControllerBase
 {
     private readonly IDatabaseContext _databaseContext;
+    private readonly IHubContext<ChatHub> _hubContext;
 
-    public SocialController(IDatabaseContext databaseContext)
+    public SocialController(IDatabaseContext databaseContext, IHubContext<ChatHub> hubContext)
     {
         _databaseContext = databaseContext;
+        _hubContext = hubContext;
     }
 
     // ─── Helpers ──────────────────────────────────────────────────────────────
@@ -547,13 +551,25 @@ public class SocialController : ControllerBase
         conversation.UpdatedAt = DateTime.UtcNow;
         await _databaseContext.SaveItemAsync(conversation);
 
-        await _databaseContext.SaveItemAsync(new MessageModel
+        var createdSystemMessage = new MessageModel
         {
             ConversationId = conversation.Id,
             SenderId = "system",
             Type = MessageType.Text,
             Order = 1,
             TextContent = createdMsg
+        };
+        await _databaseContext.SaveItemAsync(createdSystemMessage);
+
+        await _hubContext.Clients.Group(conversation.Id).SendAsync("NewMessage", new MessageDto
+        {
+            Id = createdSystemMessage.Id,
+            ConversationId = createdSystemMessage.ConversationId,
+            SenderId = createdSystemMessage.SenderId,
+            SenderName = createdSystemMessage.SenderId,
+            Order = createdSystemMessage.Order,
+            Text = createdSystemMessage.TextContent,
+            SentAt = createdSystemMessage.SentAt
         });
 
         var createNameMap = await GetNameMapAsync(group.Members.Select(m => m.UserId));
@@ -654,13 +670,25 @@ public class SocialController : ControllerBase
                 conv.UpdatedAt = DateTime.UtcNow;
                 await _databaseContext.SaveItemAsync(conv);
 
-                await _databaseContext.SaveItemAsync(new MessageModel
+                var addedSystemMessage = new MessageModel
                 {
                     ConversationId = conv.Id,
                     SenderId = "system",
                     Type = MessageType.Text,
                     Order = conv.MessageCnt,
                     TextContent = preview
+                };
+                await _databaseContext.SaveItemAsync(addedSystemMessage);
+
+                await _hubContext.Clients.Group(conv.Id).SendAsync("NewMessage", new MessageDto
+                {
+                    Id = addedSystemMessage.Id,
+                    ConversationId = addedSystemMessage.ConversationId,
+                    SenderId = addedSystemMessage.SenderId,
+                    SenderName = addedSystemMessage.SenderId,
+                    Order = addedSystemMessage.Order,
+                    Text = addedSystemMessage.TextContent,
+                    SentAt = addedSystemMessage.SentAt
                 });
             }
         }

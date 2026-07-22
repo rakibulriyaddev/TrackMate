@@ -52,10 +52,12 @@ Scaffold
     ├─ ValueListenableBuilder<bool>(locationAvailableNotifier) → _LocationOffBanner or SizedBox.shrink()
     ├─ _SegmentedTabBar (All / Unread)
     └─ Expanded → asyncItems.when(...)
-         └─ TabBarView
+         └─ TabBarView (physics: NeverScrollableScrollPhysics)
               ├─ _ConversationList(all items)
               └─ _ConversationList(unread only)
 ```
+
+`TabBarView.physics` is explicitly `NeverScrollableScrollPhysics` (previously unset/default-swipeable) — swiping the list no longer switches between All/Unread; only tapping `_SegmentedTabBar` does. Same fix applied to [[../../05_Conversation/frontend/conversation_screen|conversation_screen.dart]]'s Chat/Map tabs, so Android's native back gesture isn't fighting a tab-swipe gesture on either screen.
 
 ## Sub-Widgets
 

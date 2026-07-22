@@ -15,6 +15,7 @@ class LocationUploadService {
 
   void start() {
     if (_timer != null) return;
+    _upload();
     _timer = Timer.periodic(const Duration(seconds: 30), (_) => _upload());
   }
 
