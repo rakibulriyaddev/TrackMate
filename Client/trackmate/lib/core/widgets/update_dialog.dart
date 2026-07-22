@@ -1,15 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
-import '../constants/api_constants.dart';
 import '../services/update_checker.dart';
-
-Future<void> _openUpdateUrl() async {
-  await launchUrl(
-    Uri.parse(ApiConstants.apkDownloadUrl),
-    mode: LaunchMode.externalApplication,
-  );
-}
+import '../services/update_downloader.dart';
 
 /// Full-screen overlay rendered as a Stack sibling of the routed content
 /// (via MaterialApp.router's `builder`), not as a pushed Route. This avoids
@@ -20,11 +12,10 @@ Future<void> _openUpdateUrl() async {
 class UpdateOverlay extends StatelessWidget {
   /// Both severities are interaction-gated: the overlay stays up — blocking
   /// the screen underneath, whatever phase is currently showing — until the
-  /// user taps a button. Minor updates resolve on either "Later" or "Update"
-  /// (opening the store doesn't itself dismiss the prompt, but tapping
-  /// "Update" counts as the user's choice, so it dismisses too). Major
-  /// (forced) updates have no "Later" and "Update" never dismisses — there
-  /// is no way past this screen without actually updating.
+  /// user taps a button. Minor updates resolve on "Later", or once the
+  /// download finishes and the system installer has been handed the APK.
+  /// Major (forced) updates have no "Later" and never dismiss on their own —
+  /// there is no way past this screen without actually installing.
   const UpdateOverlay({super.key});
 
   @override
@@ -45,50 +36,99 @@ class UpdateOverlay extends StatelessWidget {
               child: Dialog(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Text(
-                        'Update available',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        forced
-                            ? 'A required update is available. Please update TrackMate to continue.'
-                            : 'A new version of TrackMate is available.',
-                      ),
-                      const SizedBox(height: 24),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
+                  child: ValueListenableBuilder<UpdateDownloadState>(
+                    valueListenable: updateDownloadNotifier,
+                    builder: (context, download, _) {
+                      final downloading =
+                          download.status == DownloadStatus.downloading;
+
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (!forced)
-                            TextButton(
-                              onPressed: () =>
-                                  updateSeverityNotifier.value = null,
-                              child: const Text('Later'),
+                          const Text(
+                            'Update available',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
                             ),
-                          TextButton(
-                            onPressed: () async {
-                              await _openUpdateUrl();
-                              // Forced updates never dismiss — Update is the
-                              // only button and there's no way past this
-                              // screen without actually updating. Minor
-                              // updates treat tapping Update as the user's
-                              // choice, same as Later.
-                              if (!forced) {
-                                updateSeverityNotifier.value = null;
-                              }
-                            },
-                            child: const Text('Update'),
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            forced
+                                ? 'A required update is available. Please update TrackMate to continue.'
+                                : 'A new version of TrackMate is available.',
+                          ),
+                          if (downloading) ...[
+                            const SizedBox(height: 20),
+                            LinearProgressIndicator(
+                              value:
+                                  download.progress > 0
+                                      ? download.progress
+                                      : null,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              '${(download.progress * 100).toStringAsFixed(0)}%',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ],
+                          if (download.status == DownloadStatus.error) ...[
+                            const SizedBox(height: 12),
+                            const Text(
+                              'Download failed. Please try again.',
+                              style: TextStyle(
+                                color: Colors.red,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 24),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              if (!forced && !downloading)
+                                TextButton(
+                                  onPressed:
+                                      () =>
+                                          updateSeverityNotifier.value = null,
+                                  child: const Text('Later'),
+                                ),
+                              TextButton(
+                                onPressed:
+                                    downloading
+                                        ? null
+                                        : () async {
+                                          await downloadAndInstallUpdate();
+                                          // Forced updates never dismiss —
+                                          // there's no way past this screen
+                                          // without actually installing.
+                                          // Minor updates dismiss once the
+                                          // APK has been handed to the
+                                          // system installer.
+                                          if (!forced &&
+                                              updateDownloadNotifier
+                                                      .value
+                                                      .status ==
+                                                  DownloadStatus.done) {
+                                            updateSeverityNotifier.value =
+                                                null;
+                                          }
+                                        },
+                                child: Text(
+                                  downloading
+                                      ? 'Downloading…'
+                                      : download.status ==
+                                          DownloadStatus.error
+                                      ? 'Retry'
+                                      : 'Update',
+                                ),
+                              ),
+                            ],
                           ),
                         ],
-                      ),
-                    ],
+                      );
+                    },
                   ),
                 ),
               ),

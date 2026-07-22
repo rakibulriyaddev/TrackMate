@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -129,15 +130,24 @@ class ChatTab extends ConsumerStatefulWidget {
 class _ChatTabState extends ConsumerState<ChatTab> with WidgetsBindingObserver {
   final _messageController = TextEditingController();
   final _scrollController  = ScrollController();
+  final _textFieldFocusNode = FocusNode();
   final Map<int, GlobalKey> _messageKeys = {};
   bool _sending = false;
   bool _didInitialScroll = false;
+  bool _showEmojiPicker = false;
   double _lastBottomInset = 0;
   StreamSubscription<ChatMessage>? _signalRSub;
 
   @override
   void initState() {
     super.initState();
+    // Tapping into the field while the emoji panel is open hands control
+    // back to the system keyboard, mirroring WhatsApp/Messenger.
+    _textFieldFocusNode.addListener(() {
+      if (_textFieldFocusNode.hasFocus && _showEmojiPicker) {
+        setState(() => _showEmojiPicker = false);
+      }
+    });
     WidgetsBinding.instance.addObserver(this);
     // Subscribe to real-time messages for this conversation via SignalR.
     _signalRSub = ref
@@ -158,7 +168,33 @@ class _ChatTabState extends ConsumerState<ChatTab> with WidgetsBindingObserver {
     _messageKeys.clear();
     _messageController.dispose();
     _scrollController.dispose();
+    _textFieldFocusNode.dispose();
     super.dispose();
+  }
+
+  // ── Emoji picker ────────────────────────────────
+
+  void _toggleEmojiPicker() {
+    if (_showEmojiPicker) {
+      setState(() => _showEmojiPicker = false);
+      _textFieldFocusNode.requestFocus();
+    } else {
+      _textFieldFocusNode.unfocus();
+      setState(() => _showEmojiPicker = true);
+    }
+  }
+
+  void _insertEmoji(Emoji emoji) {
+    final text = _messageController.text;
+    final selection = _messageController.selection;
+    final start = selection.start >= 0 ? selection.start : text.length;
+    final end = selection.end >= 0 ? selection.end : text.length;
+    final newText = text.replaceRange(start, end, emoji.emoji);
+    final cursor = start + emoji.emoji.length;
+    _messageController.value = TextEditingValue(
+      text: newText,
+      selection: TextSelection.collapsed(offset: cursor),
+    );
   }
 
   // ── Keyboard show/hide ──────────────────────────
@@ -377,9 +413,40 @@ class _ChatTabState extends ConsumerState<ChatTab> with WidgetsBindingObserver {
           // ── Input bar ─────────────────────────────────
           _InputBar(
             controller: _messageController,
+            focusNode: _textFieldFocusNode,
             sending: _sending,
+            showEmojiPicker: _showEmojiPicker,
             onSend: _sendMessage,
+            onToggleEmoji: _toggleEmojiPicker,
           ),
+          if (_showEmojiPicker)
+            SizedBox(
+              height: 280,
+              child: EmojiPicker(
+                onEmojiSelected: (_, emoji) => _insertEmoji(emoji),
+                config: Config(
+                  emojiViewConfig: const EmojiViewConfig(
+                    backgroundColor: _C.surface,
+                  ),
+                  bottomActionBarConfig: const BottomActionBarConfig(
+                    backgroundColor: _C.surface,
+                    buttonColor: _C.surface,
+                    buttonIconColor: _C.textSecondary,
+                  ),
+                  categoryViewConfig: const CategoryViewConfig(
+                    backgroundColor: _C.surface,
+                    iconColorSelected: _C.textPrimary,
+                    indicatorColor: _C.textPrimary,
+                  ),
+                  skinToneConfig: const SkinToneConfig(
+                    dialogBackgroundColor: _C.surface,
+                  ),
+                  searchViewConfig: const SearchViewConfig(
+                    backgroundColor: _C.surface,
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -438,13 +505,19 @@ class _TimestampDivider extends StatelessWidget {
 class _InputBar extends StatefulWidget {
   const _InputBar({
     required this.controller,
+    required this.focusNode,
     required this.sending,
+    required this.showEmojiPicker,
     required this.onSend,
+    required this.onToggleEmoji,
   });
 
   final TextEditingController controller;
+  final FocusNode focusNode;
   final bool sending;
+  final bool showEmojiPicker;
   final VoidCallback onSend;
+  final VoidCallback onToggleEmoji;
 
   @override
   State<_InputBar> createState() => _InputBarState();
@@ -485,6 +558,28 @@ class _InputBarState extends State<_InputBar> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
+            MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                onTap: widget.onToggleEmoji,
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: const BoxDecoration(
+                    color: _C.avatarBg,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    widget.showEmojiPicker
+                        ? Icons.keyboard_alt_outlined
+                        : Icons.emoji_emotions_outlined,
+                    size: 20,
+                    color: _C.textSecondary,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
             Expanded(
               child: Container(
                 constraints: const BoxConstraints(maxHeight: 120),
@@ -499,6 +594,7 @@ class _InputBarState extends State<_InputBar> {
                 ),
                 child: TextField(
                   controller: widget.controller,
+                  focusNode: widget.focusNode,
                   style: _T.inputText,
                   decoration: const InputDecoration.collapsed(
                     hintText: 'Message…',
@@ -507,6 +603,9 @@ class _InputBarState extends State<_InputBar> {
                   maxLines: null,
                   textInputAction: TextInputAction.send,
                   onSubmitted: (_) => widget.onSend(),
+                  onTap: () {
+                    if (widget.showEmojiPicker) widget.onToggleEmoji();
+                  },
                   cursorColor: _C.textPrimary,
                   cursorWidth: 1.5,
                 ),
@@ -540,7 +639,7 @@ class _InputBarState extends State<_InputBar> {
                             ),
                           )
                         : Icon(
-                            Icons.arrow_upward_rounded,
+                            Icons.arrow_forward_rounded,
                             size: 18,
                             color: _hasText
                                 ? Colors.white
