@@ -4,16 +4,11 @@ import 'package:url_launcher/url_launcher.dart';
 import '../constants/api_constants.dart';
 import '../services/update_checker.dart';
 
-Future<void> _openPlayStore() async {
-  final marketUri = Uri.parse(
-    'market://details?id=${ApiConstants.playStorePackageName}',
+Future<void> _openUpdateUrl() async {
+  await launchUrl(
+    Uri.parse(ApiConstants.apkDownloadUrl),
+    mode: LaunchMode.externalApplication,
   );
-  final webUri = Uri.parse(
-    'https://play.google.com/store/apps/details?id=${ApiConstants.playStorePackageName}',
-  );
-  if (!await launchUrl(marketUri, mode: LaunchMode.externalApplication)) {
-    await launchUrl(webUri, mode: LaunchMode.externalApplication);
-  }
 }
 
 /// Full-screen overlay rendered as a Stack sibling of the routed content
@@ -79,7 +74,7 @@ class UpdateOverlay extends StatelessWidget {
                             ),
                           TextButton(
                             onPressed: () async {
-                              await _openPlayStore();
+                              await _openUpdateUrl();
                               // Forced updates never dismiss — Update is the
                               // only button and there's no way past this
                               // screen without actually updating. Minor

@@ -17,7 +17,9 @@ class ApiConstants {
 
   // ─── App ─────────────────────────────────────────────────────────────────
   static const String appVersionPath = '/api/app/version';
-  static const String playStorePackageName = 'com.trackmate.app';
+  /// Direct APK download, served statically by nginx (not through Play Store).
+  static const String apkDownloadUrl =
+      'https://trackmate.ttzs.live/downloads/app-release.apk';
 
   // ─── Social ──────────────────────────────────────────────────────────────
   static const String mePath = '/api/social/me';
