@@ -13,8 +13,10 @@ The chat panel inside `ConversationScreen`. Renders a scrollable message list, a
 ## Key Classes / Functions
 
 - **`ChatTab`** (`ConsumerStatefulWidget`) — Accepts `conversationId`, `title`, `senderAvatars`, `dmPhotoUrl`, `myPhotoUrl`, `initialUnreadCount`, and `lastReadMessageOrder`
-- **`_ChatTabState`** — Owns scroll controller, message keys map, send state, SignalR subscription, and initial-scroll flag
-- **`_InputBar`** — Stateful send bar; animates opacity based on whether text is present; shows a spinner while `_sending`
+- **`_ChatTabState`** — Owns scroll controller, message keys map, send state, SignalR subscription, initial-scroll flag, and emoji-picker open/closed flag
+- **`_toggleEmojiPicker()`** — unfocuses the text field and shows the `EmojiPicker` panel, or the reverse; the field's `FocusNode` listener also auto-closes the picker if the field regains focus by any other path (tap, keyboard back), mirroring WhatsApp/Messenger's keyboard↔emoji-panel handoff
+- **`_insertEmoji(Emoji)`** — splices the picked emoji into `_messageController`'s text at the current selection (falls back to text end if no selection) and moves the cursor past it
+- **`_InputBar`** — Stateful send bar; leading emoji-toggle button (`emoji_emotions_outlined` ↔ `keyboard_alt_outlined` depending on picker state), animates opacity based on whether text is present; shows a spinner while `_sending`
 - **`_MessageRow`** — Renders a single message bubble (mine vs theirs), avatar, and optional sender label
 - **`_Bubble`** — Chat bubble with context-aware corner rounding (flat corner on last message in a run)
 - **`_TimestampDivider`** — Date separator ("Today", "Yesterday", or `dd/mm/yyyy`)
@@ -30,6 +32,8 @@ The chat panel inside `ConversationScreen`. Renders a scrollable message list, a
 | `_messageKeys` | `Map<int, GlobalKey>` — keyed by `message.order`; used for `Scrollable.ensureVisible` on first unread |
 | `_sending` | Disables send button during API call |
 | `_didInitialScroll` | Guards the one-time initial scroll logic |
+| `_showEmojiPicker` | Toggles the `EmojiPicker` panel below the input bar; mutually exclusive with keyboard focus |
+| `_textFieldFocusNode` | Explicit `FocusNode` on the message field, needed to unfocus/refocus it when swapping to/from the emoji panel |
 | `_signalRSub` | `StreamSubscription<ChatMessage>?` — listens to `SignalRService.onNewMessage` filtered by `conversationId` |
 
 ## Data Flow / Sequence
@@ -69,10 +73,13 @@ _markAsRead
 - [[../../../../core/providers/signal_r_provider]] — `signalRServiceProvider`
 - [[social_data_provider]] — `conversationListProvider` (invalidated on send/read)
 - [[auth_provider]] — `authStateProvider` for current user ID
+- `emoji_picker_flutter` — `EmojiPicker`/`Emoji`/`Config` for the in-app emoji panel
 
 ## Notes
 
 - Real-time delivery replaced the previous 5-second polling timer. `_signalRSub` is cancelled in `dispose()` to prevent memory leaks.
+- Emoji panel and system keyboard are mutually exclusive, not stacked: opening one closes the other, matching standard chat-app UX (there is no dedicated `_textFieldFocusNode` before this — the field previously used an implicit, unmanaged focus node).
+- Send button icon changed from `arrow_upward_rounded` to `arrow_forward_rounded`.
 - Initial scroll uses two nested `addPostFrameCallback` calls: the first jump forces the target item to render; only then can `Scrollable.ensureVisible` locate its `GlobalKey`. Message keys are stored by `message.order` (not index) so they survive list reorders.
 - The `silent: true` extra on `getMessages` and `markAsRead` suppresses the global SnackBar for background errors.
 
