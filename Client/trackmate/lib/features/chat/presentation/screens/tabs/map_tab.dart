@@ -318,7 +318,7 @@ class _MapTabState extends ConsumerState<MapTab>
       _showToast(
         _isMe(member)
             ? 'You haven\'t shared your location yet'
-            : '${member.userId} hasn\'t shared their location yet',
+            : '${member.name} hasn\'t shared their location yet',
       );
     }
   }
