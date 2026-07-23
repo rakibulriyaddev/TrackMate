@@ -20,8 +20,8 @@ Downloads the update APK in-app (instead of handing off to the browser/download 
   1. Captures `priorAttempts` from the current notifier value before doing anything else.
   2. Guards against a second concurrent call while already `downloading`.
   3. `Dio().download(ApiConstants.apkDownloadUrl, <tempDir>/trackmate-update.apk, onReceiveProgress: ...)` — progress fraction pushed into `updateDownloadNotifier` on every callback.
-  4. On success, `OpenFilex.open(path)` — hands off to the system package installer (the one point where Android requires leaving the app; no in-app APK install API exists).
-  5. Any exception sets status to `error` and `attempts: priorAttempts + 1`. Caller (`update_dialog.dart`) shows "Retry" until `attempts >= maxDownloadRetries`, then shows a permanent failure message instead.
+  4. On success, `OpenFilex.open(path)` — hands off to the system package installer (the one point where Android requires leaving the app; no in-app APK install API exists). The `OpenResult` is checked: only `result.type == ResultType.done` marks the download `done`; anything else (`permissionDenied`, `noAppToOpen`, `fileNotFound`, `error`, ...) throws instead. `OpenFilex.open()` does not throw on its own for these cases — before this check, a failed handoff (e.g. "install unknown apps" not granted for the app) still flipped status to `done`, so the overlay silently dismissed to the home screen with the APK never installed and no error shown.
+  5. Any exception (download failure or the `OpenResult` check above) sets status to `error` and `attempts: priorAttempts + 1`. Caller (`update_dialog.dart`) shows "Retry" until `attempts >= maxDownloadRetries`, then shows a permanent failure message instead.
 
 ## Dependencies
 

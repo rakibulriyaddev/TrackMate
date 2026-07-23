@@ -38,16 +38,22 @@ flutter build apk --target-platform android-arm64 --dart-define=API_BASE_URL=htt
 ```
 Output: `build/app/outputs/flutter-apk/app-release.apk` (~15-18MB, not ~50MB)
 
+Rename the raw APK locally to a human-readable, versioned name — read the version from `pubspec.yaml`'s `version:` line (part before the `+build`), e.g. `2.1.0`:
+```bash
+cp "Client/trackmate/build/app/outputs/flutter-apk/app-release.apk" "Client/trackmate/build/app/outputs/flutter-apk/TrackMate V2.1.0.apk"
+```
+This local rename is cosmetic only (readable filename for manual sideloading/sharing) — it must NOT change what gets uploaded to nginx in step 5, since the in-app updater links a fixed URL.
+
 **Always pass `--target-platform android-arm64`.** This is the flag that actually restricts output to arm64-v8a — `android/app/build.gradle.kts`'s `ndk.abiFilters` alone does NOT shrink the build: it only filters native `.so` files from NDK/JNI plugins, not Flutter's own bundled engine/AOT libs (`libflutter.so`, `libapp.so`), which the Flutter tool controls via this flag, not gradle. Confirmed by testing — `abiFilters` alone left the APK at 51.6MB unchanged; only `--target-platform` actually reduced it.
 
 Confirm with `git diff` that no source files changed (pubspec.yaml included — version is manual, not this skill's job).
 
 ## 5. Upload (APK only)
-If this was a raw APK build, upload it to the nginx-served download path on the Oracle VM — this is what the in-app update dialog links to ([[update_dialog]] → `ApiConstants.apkDownloadUrl`, not Play Store):
+If this was a raw APK build, upload the **original** `app-release.apk` (not the renamed copy from step 4) to the nginx-served download path on the Oracle VM — this is what the in-app update dialog links to ([[update_dialog]] → `ApiConstants.apkDownloadUrl`, not Play Store):
 ```bash
 scp "C:/WorkStation/TrackMate/Client/trackmate/build/app/outputs/flutter-apk/app-release.apk" oracle:/var/www/trackmate-downloads/app-release.apk
 ```
-Same filename every time, so the public URL (`https://trackmate.ttzs.live/downloads/app-release.apk`) never changes. Skip this step for AAB builds — those go to Play Console manually, not this path.
+Server-side path and filename stay generic (`app-release.apk`) every release, regardless of version — nginx just serves whatever's at that fixed path. So the public URL (`https://trackmate.ttzs.live/downloads/app-release.apk`) never changes and `ApiConstants.apkDownloadUrl` never needs a code update. The versioned `TrackMate Vx.x.x.apk` name from step 4 is local-only, for the person handling the build to tell releases apart — never upload it under that name. Skip this step for AAB builds — those go to Play Console manually, not this path.
 
 ## 6. Report
-Tell the user: output file path + size, current version (unchanged), whether it was AAB or APK, whether the APK was uploaded to the download path, and the manual next step (Play Console → Testing → Internal testing → upload) if AAB — see [KnowledgeGraph/_Shared/Release.md](../../../KnowledgeGraph/_Shared/Release.md) for the full checklist.
+Tell the user: output file path(s) + size (both the original and the versioned local copy, if APK), current version (unchanged), whether it was AAB or APK, whether the APK was uploaded to the download path, and the manual next step (Play Console → Testing → Internal testing → upload) if AAB — see [KnowledgeGraph/_Shared/Release.md](../../../KnowledgeGraph/_Shared/Release.md) for the full checklist.
