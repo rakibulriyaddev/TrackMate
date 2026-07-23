@@ -473,7 +473,11 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen>
       }
 
       final label = (me?.hasLocation == true && peer?.hasLocation == true)
-          ? '${GeoUtils.formatDistance(GeoUtils.haversineMeters(me!.location!.latLng, peer!.location!.latLng))} away'
+          ? GeoUtils.formatDistanceStatus(
+              GeoUtils.haversineMeters(me!.location!.latLng, peer!.location!.latLng),
+              isActive: peer.isActive,
+              updatedAt: peer.location!.updatedAt,
+            )
           : null;
       if (mounted) {
         setState(() {

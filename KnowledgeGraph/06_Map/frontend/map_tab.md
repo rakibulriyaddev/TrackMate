@@ -109,7 +109,7 @@ Tapping a marker calls `_selectMember(m)` → pans map to `latLng` at zoom 15.5,
 Ambient "how far away" text under each non-me avatar in the bottom-sheet strip — always visible, no tap required (distinct from the in-app-navigation route distance, which only appears after tapping Navigate).
 
 - `_MapTabState._myLatLng` (getter) — finds this device's own entry in `_liveGroup.members` by `userId == _myUserId` and returns its `LatLng`, or `null` if not sharing.
-- `_MapTabState._distanceLabelFor(GroupMember m)` — `null` if `_myLatLng` is null or `m` has no location; otherwise `GeoUtils.formatDistance(GeoUtils.haversineMeters(myLatLng, m.location!.latLng))` (see [[../../../_Shared/frontend/geo_utils|geo_utils.dart]]).
+- `_MapTabState._distanceLabelFor(GroupMember m)` — `null` if `_myLatLng` is null or `m` has no location; otherwise `GeoUtils.formatDistanceStatus(haversineMeters(myLatLng, m.location!.latLng), isActive: m.isActive, updatedAt: m.location!.updatedAt)` — e.g. `"1.1 km away (now)"` while `m.isActive`, `"1.1 km away (5 min ago)"` once stale (see [[../../../_Shared/frontend/geo_utils|geo_utils.dart]]). Previously distance-only with no `"away"`/status suffix — now matches the DM AppBar subtitle's format exactly.
 - Threaded through `_BottomSheet(distanceLabelFor: _distanceLabelFor)` → `_AvatarChip(distanceLabel: isMe ? null : distanceLabelFor(m))` → rendered as a small `Text` under the name/`_AvatarChip`'s existing caption.
 - The avatar-strip `SizedBox` height was bumped from `88` to `100` to fit the extra line — the original height caused a `RenderFlex` overflow (~9px) once distance captions were added for members with a location.
 
@@ -124,7 +124,7 @@ A DM has no `GroupModel`, so `_liveGroup` for a DM is assembled from `SocialApiC
 - [[../../../../../auth/presentation/providers/auth_provider]] — `authStateProvider` (`_myUserId`, used by `_isMe`/`_myLatLng`)
 - [[../../../../home/data/social_data_provider]] — `socialApiClientProvider`
 - [[../../../../home/domain/models/group]] — `Group`, `GroupMember`
-- [[../../_Shared/frontend/geo_utils]] — `GeoUtils.haversineMeters`/`formatDistance` for the distance captions
+- [[../../_Shared/frontend/geo_utils]] — `GeoUtils.haversineMeters`/`formatDistanceStatus` for the distance captions
 - [[location_upload_service]] — global location upload (replaces per-tab timer)
 - [[../../_Shared/frontend/location_status_service]] — `locationAvailableNotifier`, `attemptEnableLocation()` (drives `_LocationRequiredGate`)
 - `flutter_map`, `flutter_map_cancellable_tile_provider`, `latlong2`

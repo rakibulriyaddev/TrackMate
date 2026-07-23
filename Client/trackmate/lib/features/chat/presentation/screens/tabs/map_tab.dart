@@ -289,8 +289,11 @@ class _MapTabState extends ConsumerState<MapTab>
   String? _distanceLabelFor(GroupMember m) {
     final myLatLng = _myLatLng;
     if (myLatLng == null || !m.hasLocation) return null;
-    return GeoUtils.formatDistance(
-        GeoUtils.haversineMeters(myLatLng, m.location!.latLng));
+    return GeoUtils.formatDistanceStatus(
+      GeoUtils.haversineMeters(myLatLng, m.location!.latLng),
+      isActive: m.isActive,
+      updatedAt: m.location!.updatedAt,
+    );
   }
 
   // ── Toast ─────────────────────────────────────

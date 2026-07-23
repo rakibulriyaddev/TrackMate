@@ -33,7 +33,7 @@ For a 1:1 conversation, this screen is the *only* place that calls `GetDmLocatio
 
 | Field | Type | Purpose |
 |-------|------|---------|
-| `_dmDistanceLabel` | `String?` | e.g. `"1.1 km away"` — null while unknown or if the peer hasn't shared location; falls back to the literal `"DM"` in the AppBar when null |
+| `_dmDistanceLabel` | `String?` | e.g. `"1.1 km away (now)"` / `"1.1 km away (5 min ago)"` — null while unknown or if the peer hasn't shared location; falls back to the literal `"DM"` in the AppBar when null |
 | `_dmGroup` | `Group?` | The 2-member `[me, peer]` list, wrapped as a `Group` so it can be handed to `MapTab` unchanged; null until the first fetch resolves |
 | `_dmPeer` | `GroupMember?` | The peer's `GroupMember` (found alongside `me` in the same split) — kept separately so `_dmPeer?.isActive` can drive the AppBar avatar's presence dot without pulling it back out of `_dmGroup` |
 | `_dmLocationTimer` | `Timer?` | 30s periodic — same cadence as [[../../06_Map/frontend/map_tab|map_tab]]'s own group polling and [[../../04_Home/frontend/add_conversation_screen|add_conversation_screen]]'s nearby-users refresh |
@@ -41,7 +41,7 @@ For a 1:1 conversation, this screen is the *only* place that calls `GetDmLocatio
 **`_fetchDmLocation()`** (called once in `initState` for DMs, then every 30s):
 1. `client.getDmLocation(conversationId)` → `List<GroupMember>`.
 2. Splits into `me`/`peer` by comparing `m.userId` against `authStateProvider`'s current user (not by list order/index — safer against the backend's array-order assumption).
-3. If both have a location: `_dmDistanceLabel = '${GeoUtils.haversineMeters(...) via formatDistance} away'` (see [[../../../_Shared/frontend/geo_utils|geo_utils.dart]]).
+3. If both have a location: `_dmDistanceLabel = GeoUtils.formatDistanceStatus(haversineMeters(me, peer), isActive: peer.isActive, updatedAt: peer.location!.updatedAt)` — appends `"(now)"` if the peer is active (location <1 min old), else `"({formatRelativeAgo})"` e.g. `"(5 min ago)"` (see [[../../../_Shared/frontend/geo_utils|geo_utils.dart]]).
 4. Always rebuilds `_dmGroup = Group(id: conversationId, name: _title, members: members)` and sets `_dmPeer = peer` on success — `_dmGroup` is a **stable field**, not reconstructed inline in `build()`, so its object identity only changes when a real new fetch completes. This matters because `MapTab.didUpdateWidget` compares `old.group != widget.group` by reference to decide whether to re-sync and re-run in-app-navigation route refresh; a fresh `Group(...)` on every unrelated `ConversationScreen` rebuild would have caused spurious OSRM route refetches.
 5. Fails silently on error — keeps the last known label/group/peer (secondary UI detail).
 
@@ -104,7 +104,7 @@ Local `_AppColors` and `_AppTypography` classes — not imported from theme. Col
 ## Dependencies
 
 - [[auth_provider]] — `authStateProvider` (identifies `me` vs `peer` in `_fetchDmLocation`)
-- [[../../_Shared/frontend/geo_utils]] — `GeoUtils.haversineMeters`/`formatDistance` for `_dmDistanceLabel`
+- [[../../_Shared/frontend/geo_utils]] — `GeoUtils.haversineMeters`/`formatDistanceStatus` for `_dmDistanceLabel`
 - [[../../../home/data/social_data_provider]] — `socialApiClientProvider`, `myProfileProvider`
 - [[../../../home/domain/models/conversation_item]] — `Conversation`
 - [[../../../home/domain/models/group]] — `Group`, `GroupMember`
