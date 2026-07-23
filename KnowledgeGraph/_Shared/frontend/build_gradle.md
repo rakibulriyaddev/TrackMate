@@ -15,6 +15,7 @@ Android/Gradle build config for the Flutter client: application ID, SDK versions
 - **`applicationId`/`namespace`** — `com.trackmate.app`, permanent once published (see [[../Release|Release]]).
 - **Release signing** — reads `android/key.properties` (gitignored) for the upload keystore; falls back to **debug signing** if the file is absent so `flutter run --release` still works before the keystore exists. See [[../Release|Release]] for the Google Sign-In coupling gotcha (signing-key change requires a matching Android OAuth client + re-downloaded `google-services.json`).
 - **`ndk.abiFilters += "arm64-v8a"`** — restricts native `.so` libraries to arm64-v8a, dropping 32-bit ARM (`armeabi-v7a`) and x86/x86_64 device support intentionally (all target devices are 64-bit ARM).
+- **`compileOptions.isCoreLibraryDesugaringEnabled = true`** + `dependencies { coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4") }` — required by `flutter_local_notifications` 18.0.1, which needs desugared Java 8+ APIs on older Android runtimes. Without this, release builds fail at the `:app:checkReleaseAarMetadata` Gradle task with "Dependency ':flutter_local_notifications' requires core library desugaring to be enabled".
 
 ## Notes — `abiFilters` alone does NOT shrink the build
 
