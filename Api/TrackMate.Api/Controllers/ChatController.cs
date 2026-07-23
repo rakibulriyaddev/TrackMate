@@ -117,9 +117,23 @@ public class ChatController : ControllerBase
             SentAt = message.SentAt
         };
 
-        await _hubContext.Clients.Group(conversationId).SendAsync("NewMessage", dto);
+        var memberIds = await GetConversationMemberIdsAsync(conversationId);
+        await _hubContext.Clients.Groups(memberIds).SendAsync("NewMessage", dto);
 
         return Ok(dto);
+    }
+
+    /// <summary>Every user (by UserId) who has this conversation in their list —
+    /// used as the SignalR broadcast target, since each connection's own group
+    /// is its UserId, not the conversation.</summary>
+    private async Task<List<string>> GetConversationMemberIdsAsync(string conversationId)
+    {
+        var all = await _databaseContext.GetItemsAsync<UserConversation>();
+        return all
+            .Where(uc => uc.ConversationId == conversationId && !uc.IsDeleted)
+            .Select(uc => uc.UserId)
+            .Distinct()
+            .ToList();
     }
 
     /// <summary>

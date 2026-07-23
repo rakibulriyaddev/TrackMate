@@ -16,7 +16,15 @@ final signalRConnectionProvider = FutureProvider<void>((ref) async {
   final user = ref.watch(authStateProvider).valueOrNull;
   final service = ref.read(signalRServiceProvider);
   if (user != null) {
-    await service.connect(user.token);
+    // Reads from secure storage (not authStateProvider) on every (re)connect
+    // attempt — the Dio 401 interceptor's silent refresh writes rotated
+    // tokens straight to storage without ever touching authStateProvider's
+    // in-memory state, so that's the only always-current source.
+    final repository = ref.read(authRepositoryProvider);
+    await service.connect(() async {
+      final stored = await repository.getStoredUser();
+      return stored?.token ?? '';
+    });
   } else {
     await service.disconnect();
   }

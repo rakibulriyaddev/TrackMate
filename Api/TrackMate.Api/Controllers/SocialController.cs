@@ -567,16 +567,17 @@ public class SocialController : ControllerBase
         };
         await _databaseContext.SaveItemAsync(createdSystemMessage);
 
-        await _hubContext.Clients.Group(conversation.Id).SendAsync("NewMessage", new MessageDto
-        {
-            Id = createdSystemMessage.Id,
-            ConversationId = createdSystemMessage.ConversationId,
-            SenderId = createdSystemMessage.SenderId,
-            SenderName = createdSystemMessage.SenderId,
-            Order = createdSystemMessage.Order,
-            Text = createdSystemMessage.TextContent,
-            SentAt = createdSystemMessage.SentAt
-        });
+        await _hubContext.Clients.Groups(group.Members.Select(m => m.UserId).ToList())
+            .SendAsync("NewMessage", new MessageDto
+            {
+                Id = createdSystemMessage.Id,
+                ConversationId = createdSystemMessage.ConversationId,
+                SenderId = createdSystemMessage.SenderId,
+                SenderName = createdSystemMessage.SenderId,
+                Order = createdSystemMessage.Order,
+                Text = createdSystemMessage.TextContent,
+                SentAt = createdSystemMessage.SentAt
+            });
 
         var createNameMap = await GetNameMapAsync(group.Members.Select(m => m.UserId));
         var createPhotoMap = await GetPhotoMapAsync(group.Members.Select(m => m.UserId));
@@ -686,16 +687,17 @@ public class SocialController : ControllerBase
                 };
                 await _databaseContext.SaveItemAsync(addedSystemMessage);
 
-                await _hubContext.Clients.Group(conv.Id).SendAsync("NewMessage", new MessageDto
-                {
-                    Id = addedSystemMessage.Id,
-                    ConversationId = addedSystemMessage.ConversationId,
-                    SenderId = addedSystemMessage.SenderId,
-                    SenderName = addedSystemMessage.SenderId,
-                    Order = addedSystemMessage.Order,
-                    Text = addedSystemMessage.TextContent,
-                    SentAt = addedSystemMessage.SentAt
-                });
+                await _hubContext.Clients.Groups(group.Members.Select(m => m.UserId).ToList())
+                    .SendAsync("NewMessage", new MessageDto
+                    {
+                        Id = addedSystemMessage.Id,
+                        ConversationId = addedSystemMessage.ConversationId,
+                        SenderId = addedSystemMessage.SenderId,
+                        SenderName = addedSystemMessage.SenderId,
+                        Order = addedSystemMessage.Order,
+                        Text = addedSystemMessage.TextContent,
+                        SentAt = addedSystemMessage.SentAt
+                    });
             }
         }
 

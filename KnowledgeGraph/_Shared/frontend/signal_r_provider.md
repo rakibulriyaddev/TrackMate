@@ -25,16 +25,18 @@ HomeScreen.initState
 
 signalRConnectionProvider (FutureProvider)
     ↓ user = ref.watch(authStateProvider).valueOrNull
-    ├─ user != null → service.connect(user.token)
+    ├─ user != null → service.connect(getToken)
+    │     where getToken = () async => (await authRepository.getStoredUser())?.token
     └─ user == null → service.disconnect()
 ```
 
 ## Notes
 
 - `signalRConnectionProvider` uses `ref.watch(authStateProvider)` so it automatically re-runs on login/logout without any manual wiring.
+- The token getter passed to `connect()` reads from **secure storage via `authRepositoryProvider.getStoredUser()`, not from `authStateProvider`**. This is deliberate: `authStateProvider`'s `AsyncNotifier.build()` only runs once (at boot, or after login/logout) — the Dio 401 interceptor's silent token refresh ([[../../features/auth/data/auth_repository|auth_repository.dart]]'s `_performRefresh`) writes rotated tokens straight to secure storage and never touches `authStateProvider`'s in-memory state. Reading `authStateProvider.valueOrNull?.token` at reconnect time would silently keep re-sending the token that was current at app boot, long after it expired. Storage is the only always-current source.
 - `signalRServiceProvider` uses `ref.onDispose` to cleanly close the WebSocket when the app disposes the provider scope (e.g. in tests).
 
 ## Dependencies
 
-- [[../../features/auth/presentation/providers/auth_provider]] — `authStateProvider`
+- [[../../features/auth/presentation/providers/auth_provider]] — `authStateProvider`, `authRepositoryProvider`
 - [[../services/signal_r_service]] — `SignalRService`

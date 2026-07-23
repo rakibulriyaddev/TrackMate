@@ -34,7 +34,7 @@ Body: `SendMessageRequest` (`Text`)
 5. Creates `MessageModel` with `Order = MessageCnt`.
 6. Saves both `message` and `conversation` (upsert).
 7. Looks up the sender's `UserConversation` and sets `LastReadMessageOrder = conversation.MessageCnt` — ensures the sender's own unread count stays 0.
-8. Broadcasts the `MessageDto` to all SignalR clients in the conversation group: `_hubContext.Clients.Group(conversationId).SendAsync("NewMessage", dto)`.
+8. Resolves recipients via `GetConversationMemberIdsAsync(conversationId)` (all `UserConversation.UserId` for this conversation, distinct, non-deleted) and broadcasts the `MessageDto` to each recipient's personal SignalR channel: `_hubContext.Clients.Groups(memberIds).SendAsync("NewMessage", dto)`.
 9. Returns the new `MessageDto`.
 
 ### `PUT {conversationId}/read`
@@ -49,10 +49,15 @@ Body: `SendMessageRequest` (`Text`)
 UnreadCount = Conversation.MessageCnt - UserConversation.LastReadMessageOrder
 ```
 
+## Private Helpers
+
+- `GetConversationMemberIdsAsync(conversationId)` — queries all non-deleted `UserConversation` rows for the conversation, returns distinct `UserId`s. Used as the broadcast target list for `Clients.Groups(...)` since [[ChatHub]] connections are grouped by `UserId`, not by conversation.
+
 ## Notes
 
 - The sender-read fix (step 7 of `SendMessage`) is guarded by `if (senderUc != null)` to handle edge cases where the `UserConversation` document hasn't been created yet.
 - `MarkAsRead` always marks the entire conversation as read (sets `LastReadMessageOrder` to `MessageCnt`). There is no partial/per-message marking.
+- Broadcasting to the sender's own `UserId` group too (they're a member of their own conversation) is harmless — the client dedupes incoming `NewMessage` events against its already-appended optimistic message by `id`.
 
 ## Dependencies
 
