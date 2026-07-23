@@ -22,8 +22,8 @@ class MemberLocation {
     return MemberLocation(
       latitude: (json['latitude'] as num).toDouble(),
       longitude: (json['longitude'] as num).toDouble(),
-      updatedAt: json['updated_at'] != null
-          ? DateTime.tryParse(json['updated_at'] as String)
+      updatedAt: json['updatedAt'] != null
+          ? DateTime.tryParse(json['updatedAt'] as String)
           : null,
     );
   }
@@ -31,7 +31,7 @@ class MemberLocation {
   Map<String, dynamic> toJson() => {
         'latitude': latitude,
         'longitude': longitude,
-        if (updatedAt != null) 'updated_at': updatedAt!.toIso8601String(),
+        if (updatedAt != null) 'updatedAt': updatedAt!.toIso8601String(),
       };
 
   /// Returns true if the location was updated within [threshold].
