@@ -46,6 +46,36 @@ namespace TrackMate.Infrastructure.Services
             return new JwtSecurityTokenHandler().WriteToken(token);
         }
 
+        public bool ValidateAccessToken(string token)
+        {
+            var jwtSettings = _configuration.GetSection("Jwt");
+            var secret = jwtSettings["Secret"];
+            var issuer = jwtSettings["Issuer"];
+            var audience = jwtSettings["Audience"];
+
+            var parameters = new TokenValidationParameters
+            {
+                ValidateIssuer = true,
+                ValidateAudience = true,
+                ValidateLifetime = true,
+                ValidateIssuerSigningKey = true,
+                ValidIssuer = issuer,
+                ValidAudience = audience,
+                IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret)),
+                ClockSkew = TimeSpan.Zero,
+            };
+
+            try
+            {
+                new JwtSecurityTokenHandler().ValidateToken(token, parameters, out _);
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
         public string GenerateRefreshToken()
         {
             var randomBytes = RandomNumberGenerator.GetBytes(64);

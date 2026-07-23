@@ -59,23 +59,6 @@ class AuthRepository {
     _apiClient.clearAuthToken();
   }
 
-  /// Silently exchanges the stored refresh token for a new access token.
-  /// Returns the updated [AuthUser] or throws if the refresh token is invalid.
-  Future<AuthUser> refreshSession() async {
-    final newAccessToken = await _performRefresh();
-
-    final displayName = await _secureStorage.read(key: ApiConstants.displayNameStorageKey) ?? '';
-    final userId = await _secureStorage.read(key: ApiConstants.userIdStorageKey) ?? '';
-    final refreshToken = await _secureStorage.read(key: ApiConstants.refreshTokenStorageKey) ?? '';
-
-    return AuthUser(
-      userId: userId,
-      displayName: displayName,
-      token: newAccessToken,
-      refreshToken: refreshToken,
-    );
-  }
-
   // ─── Internals ────────────────────────────────────────────────────────────
 
   /// Called by the 401 interceptor. Fetches new tokens using the stored

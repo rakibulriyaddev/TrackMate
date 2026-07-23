@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/auth_api_client.dart';
@@ -33,26 +31,15 @@ final authStateProvider =
     AsyncNotifierProvider<AuthNotifier, AuthUser?>(AuthNotifier.new);
 
 class AuthNotifier extends AsyncNotifier<AuthUser?> {
+  // Token freshness is already decided by SplashScreen's call to
+  // api/app/authenticate (see AppVersionService.fetchStartupInfo) before
+  // App() ever mounts — that's the single place expiry gets checked and the
+  // refresh token gets used. This just trusts what's in storage by the time
+  // anything reads this provider.
   @override
   Future<AuthUser?> build() async {
     final repository = ref.read(authRepositoryProvider);
-    final user = await repository.getStoredUser();
-
-    if (user == null) return null;
-
-    // If the access token is already expired, attempt a silent refresh
-    // before handing the user back to the app.
-    if (_isTokenExpired(user.token)) {
-      try {
-        return await repository.refreshSession();
-      } catch (_) {
-        // Refresh failed — treat as logged out
-        await repository.logout();
-        return null;
-      }
-    }
-
-    return user;
+    return repository.getStoredUser();
   }
 
   Future<void> signInWithOAuth(OAuthProvider provider) async {
@@ -67,22 +54,5 @@ class AuthNotifier extends AsyncNotifier<AuthUser?> {
     final repository = ref.read(authRepositoryProvider);
     await repository.logout();
     state = const AsyncData(null);
-  }
-
-  /// Decodes the JWT exp claim and checks if the token has expired.
-  bool _isTokenExpired(String token) {
-    try {
-      final parts = token.split('.');
-      if (parts.length != 3) return true;
-      final payload = base64Url.normalize(parts[1]);
-      final json = utf8.decode(base64Url.decode(payload));
-      final map = jsonDecode(json) as Map<String, dynamic>;
-      final exp = map['exp'];
-      if (exp == null) return false;
-      final expiry = DateTime.fromMillisecondsSinceEpoch((exp as int) * 1000, isUtc: true);
-      return DateTime.now().toUtc().isAfter(expiry);
-    } catch (_) {
-      return false;
-    }
   }
 }

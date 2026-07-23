@@ -38,6 +38,10 @@ return Convert.ToBase64String(randomBytes);
 
 Returns a 64-byte cryptographically random string in Base64. This becomes the `RefreshTokenModel.Id` for O(1) lookup.
 
+## `ValidateAccessToken(string token)`
+
+Builds the same `TokenValidationParameters` used by the JWT bearer middleware in [[ServiceExtensions]] (issuer, audience, HMAC-SHA256 key from `Jwt:Secret`, `ClockSkew = TimeSpan.Zero`) and calls `JwtSecurityTokenHandler().ValidateToken(token, parameters, out _)`. Returns `true` on success, `false` on any exception (expired, malformed, wrong signature, wrong issuer/audience). Deliberately duplicates the validation parameters rather than sharing them with `ServiceExtensions` — this runs outside the authentication pipeline, on an endpoint (`POST /api/app/authenticate`) that has no `[Authorize]` attribute and must accept an already-expired token as input rather than rejecting it upstream.
+
 ## Dependencies
 
 - [[ITokenService]]

@@ -25,7 +25,7 @@ Flutter infrastructure: the root `App` widget, GoRouter, shared Dio instance cha
 | [[signal_r_provider]] | Riverpod providers that manage `SignalRService` lifecycle and auto-connect on auth state |
 | [[location_upload_service]] | Periodic 30-s background GPS upload service; started by `HomeScreen` on mount |
 | [[location_status_service]] | App-lifetime location awareness (`locationAvailableNotifier`, `attemptEnableLocation()`); started by `main.dart`, read by home's banner and the map's hard gate |
-| [[app_version_service]] | Fetches frontend (`pubspec.yaml`) and backend (`/api/app/version`) version strings |
+| [[app_version_service]] | Fetches frontend (`pubspec.yaml`) version + calls `/api/app/authenticate` — the app's cold-start auth decision (validate/refresh tokens), combined with the backend version string |
 | [[update_checker]] | Compares app vs. backend version (major.minor only); holds `updateSeverityNotifier` |
 | [[update_dialog]] | `UpdateOverlay` widget — renders the update prompt, drives the in-app download/install progress UI |
 | [[update_downloader]] | Downloads the update APK in-app via `Dio` and hands off to `open_filex` for install |

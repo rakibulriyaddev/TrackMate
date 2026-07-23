@@ -14,8 +14,8 @@ Authentication surface: OAuth sign-in and token refresh. All endpoints are under
 | [[AuthController]] | `POST /signin/oauth`, `POST /refresh` endpoints |
 | [[IAuthService]] | Interface contract for OAuth sign-in and refresh |
 | [[AuthService]] | Implementation — verifies OAuth token, upserts account, issues token pair |
-| [[ITokenService]] | Interface contract for JWT + refresh token generation |
-| [[TokenService]] | JWT signing (HS256, 1 h expiry) and cryptographically random refresh tokens |
+| [[ITokenService]] | Interface contract for JWT + refresh token generation and validation |
+| [[TokenService]] | JWT signing (HS256, 1 h expiry), validation, and cryptographically random refresh tokens |
 | [[IOAuthProvider]] | Interface: `ProviderName` + `VerifyTokenAsync` |
 | [[IOAuthProviderFactory]] | Factory interface: resolves `IOAuthProvider` by provider name |
 | [[GoogleOAuthProvider]] | Verifies Google id_token via `tokeninfo` endpoint; validates audience |
@@ -29,6 +29,8 @@ Authentication surface: OAuth sign-in and token refresh. All endpoints are under
 | [[RefreshTokenModel]] | MongoDB document: single-use token with `IsRevoked` + `ExpiresAt` |
 | [[RefreshRequest]] | Request DTO: `refreshToken` string |
 | [[AuthResponse]] | Response DTO: `accessToken`, `refreshToken` |
+| [[AuthenticateRequest]] | Request DTO for `POST /api/app/authenticate`: nullable `refreshToken` string |
+| [[AuthenticateResult]] | Internal result DTO for `AuthService.AuthenticateAsync`: `isAuthenticated` + optional rotated tokens |
 | [[LoginModel]] | **Removed** — email/password login replaced by OAuth |
 | [[RegisterModel]] | **Removed** — registration is automatic on first OAuth sign-in |
 

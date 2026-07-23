@@ -19,24 +19,47 @@ class AppVersionService {
     return info.version;
   }
 
-  /// Fetches the backend version and, by sending the stored JWT if present,
-  /// a server-confirmed authentication status in a single round trip.
-  /// A real response is mandatory before the app can route to home or login —
-  /// this throws on any failure (unreachable backend, timeout, bad payload)
-  /// instead of guessing. Callers (see `SplashScreen`) must surface an error
-  /// state and let the user retry rather than defaulting the route.
+  /// Fetches the backend version and, in the same round trip, resolves the
+  /// single authoritative auth decision for app startup: sends the stored
+  /// access token + refresh token to `api/app/authenticate`, which validates
+  /// the access token and silently rotates it via the refresh token if
+  /// expired. Rotated tokens are persisted here so `authStateProvider` picks
+  /// up a fresh session with no refresh work of its own — this is the only
+  /// place that decision gets made, so `SplashScreen` never hands off to a
+  /// stale login/home guess. Throws on any failure (unreachable backend,
+  /// timeout, bad payload); callers must surface an error and let the user
+  /// retry rather than defaulting the route.
   Future<({String version, bool isAuthenticated})> fetchStartupInfo() async {
     final token = await _secureStorage.read(key: ApiConstants.tokenStorageKey);
-    final response = await _dio.get(
-      ApiConstants.appVersionPath,
+    final refreshToken = await _secureStorage.read(key: ApiConstants.refreshTokenStorageKey);
+
+    final response = await _dio.post(
+      ApiConstants.authenticatePath,
+      data: {'refreshToken': refreshToken},
       options: token != null
           ? Options(headers: {'Authorization': 'Bearer $token'})
           : null,
     );
     final data = response.data as Map<String, dynamic>;
+    final isAuthenticated = data['isAuthenticated'] as bool;
+
+    if (isAuthenticated) {
+      final newAccessToken = data['accessToken'] as String?;
+      final newRefreshToken = data['refreshToken'] as String?;
+      if (newAccessToken != null && newRefreshToken != null) {
+        await _secureStorage.write(key: ApiConstants.tokenStorageKey, value: newAccessToken);
+        await _secureStorage.write(key: ApiConstants.refreshTokenStorageKey, value: newRefreshToken);
+      }
+    } else {
+      await _secureStorage.delete(key: ApiConstants.tokenStorageKey);
+      await _secureStorage.delete(key: ApiConstants.refreshTokenStorageKey);
+      await _secureStorage.delete(key: ApiConstants.displayNameStorageKey);
+      await _secureStorage.delete(key: ApiConstants.userIdStorageKey);
+    }
+
     return (
       version: data['version'] as String,
-      isAuthenticated: data['isAuthenticated'] as bool,
+      isAuthenticated: isAuthenticated,
     );
   }
 }

@@ -24,9 +24,11 @@ class _AuthRefreshNotifier extends ChangeNotifier {
   void refresh() => notifyListeners();
 }
 
-/// Set by [StartupGate] before `App()` mounts, from the backend-confirmed
-/// auth status — avoids a login-screen flash on cold start when already
-/// authenticated. The redirect guard below remains the authority afterward.
+/// Set by [SplashScreen] before `App()` mounts, from api/app/authenticate's
+/// backend-confirmed auth status (see AppVersionService.fetchStartupInfo) —
+/// this is the only place token expiry/refresh gets decided, so there's no
+/// login-screen flash on cold start when already authenticated. The redirect
+/// guard below just tracks storage afterward.
 final initialRouteProvider = StateProvider<String>((ref) => AuthRoutes.login);
 
 /// Root navigator key — lets code outside the widget tree (push-notification

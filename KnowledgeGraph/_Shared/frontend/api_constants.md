@@ -28,7 +28,8 @@ Email/password paths (`registerPath`, `loginPath`) were removed when the app mig
 ### App (`/api/app/…`)
 | Constant | Path |
 |----------|------|
-| `appVersionPath` | `GET /api/app/version` — see [[../../_Shared/backend/AppController\|AppController]] |
+| `appVersionPath` | `GET /api/app/version` — version only, no auth, no payload. Used **only** by the `deploy-api` skill to confirm a deploy landed; the app itself no longer calls this. See [[../../_Shared/backend/AppController\|AppController]] |
+| `authenticatePath` | `POST /api/app/authenticate` — the app's cold-start auth check (validate access token, refresh if expired). Called by [[app_version_service\|app_version_service]]'s `fetchStartupInfo()`. See [[../../_Shared/backend/AppController\|AppController]] |
 | `apkDownloadUrl` | `https://trackmate.ttzs.live/downloads/app-release.apk` — static file served directly by nginx (not through the dotnet app), used by [[update_dialog]] to link the update prompt straight to a downloadable APK. Replaced `playStorePackageName`/the Play Store deep link since the app isn't currently published on Play Store. |
 
 ### Social (`/api/social/…`)

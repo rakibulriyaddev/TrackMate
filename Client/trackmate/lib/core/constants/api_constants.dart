@@ -16,7 +16,10 @@ class ApiConstants {
   static const String refreshPath = '/api/auth/refresh';
 
   // ─── App ─────────────────────────────────────────────────────────────────
+  /// Version only, no auth — used only by the deploy-api skill to confirm a
+  /// deploy landed. The app itself uses [authenticatePath] on startup.
   static const String appVersionPath = '/api/app/version';
+  static const String authenticatePath = '/api/app/authenticate';
   /// Direct APK download, served statically by nginx (not through Play Store).
   static const String apkDownloadUrl =
       'https://trackmate.ttzs.live/downloads/app-release.apk';

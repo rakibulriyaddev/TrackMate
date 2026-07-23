@@ -6,5 +6,6 @@ namespace TrackMate.Application.Interfaces
     {
         string GenerateAccessToken(AuthModel authModel);
         string GenerateRefreshToken();
+        bool ValidateAccessToken(string token);
     }
 }

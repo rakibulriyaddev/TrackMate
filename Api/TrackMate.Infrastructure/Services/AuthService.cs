@@ -99,6 +99,34 @@ namespace TrackMate.Infrastructure.Services
             return new AuthResponse { AccessToken = newAccessToken, RefreshToken = newRefreshToken };
         }
 
+        public async Task<AuthenticateResult> AuthenticateAsync(string? accessToken, string? refreshToken)
+        {
+            if (!string.IsNullOrEmpty(accessToken) && _tokenService.ValidateAccessToken(accessToken))
+            {
+                return new AuthenticateResult { IsAuthenticated = true };
+            }
+
+            if (string.IsNullOrEmpty(refreshToken))
+            {
+                return new AuthenticateResult { IsAuthenticated = false };
+            }
+
+            try
+            {
+                var refreshed = await RefreshTokenAsync(refreshToken);
+                return new AuthenticateResult
+                {
+                    IsAuthenticated = true,
+                    AccessToken = refreshed.AccessToken,
+                    RefreshToken = refreshed.RefreshToken,
+                };
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return new AuthenticateResult { IsAuthenticated = false };
+            }
+        }
+
         // ─── Helpers ──────────────────────────────────────────────────────────
 
         private async Task<string> CreateAndSaveRefreshTokenAsync(AuthModel authModel)

@@ -33,7 +33,6 @@ Takes an `OAuthProvider` (e.g. `GoogleSignInProvider`) in addition to the API cl
 | `getStoredUser()` | Reads 4 storage keys; returns `AuthUser` if all present, `null` otherwise. Also calls `setAuthToken`. |
 | `signInWithOAuth(OAuthProvider provider)` | Calls `provider.getIdToken()` → `_apiClient.signInWithOAuth()` → `_handleAuthResponse()` → returns `AuthUser` |
 | `logout()` | Calls `_oauthProvider.signOut()`, then clears storage and removes auth header |
-| `refreshSession()` | Calls `_performRefresh()` then rebuilds `AuthUser` from storage |
 
 `register` and `login` methods were removed when the app migrated to OAuth-only authentication.
 
@@ -50,6 +49,8 @@ Takes an `OAuthProvider` (e.g. `GoogleSignInProvider`) in addition to the API cl
 ## Notes
 
 JWT claims are decoded locally to avoid an extra network round-trip. Signature verification is not performed client-side — trust is handled server-side.
+
+`refreshSession()` (public wrapper around `_performRefresh()`, used to rebuild an `AuthUser` from storage after a manual refresh) was removed — its only caller was `AuthNotifier.build()`'s own expiry-check-and-refresh, which is gone now that [[../../_Shared/frontend/app_version_service|app_version_service]]'s `fetchStartupInfo()` is the single place that decision gets made on cold start (see [[auth_provider]]). `_performRefresh()` itself stays — still wired to the 401 interceptor for mid-session token refresh.
 
 ## Dependencies
 
