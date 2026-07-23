@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:signalr_netcore/signalr_client.dart';
 
 import '../constants/api_constants.dart';
@@ -65,7 +66,8 @@ class SignalRService {
     // Swallow failure here (and reschedule) rather than letting it propagate —
     // a failed *first* attempt (cold start offline, backend briefly down)
     // never reaches onclose, so this is the only place that can catch it.
-    final future = _connectInternal(getToken).catchError((_) {
+    final future = _connectInternal(getToken).catchError((e) {
+      debugPrint('SignalR connect failed, will retry: $e');
       _scheduleReconnect();
     });
     _connecting = future;
@@ -127,7 +129,10 @@ class SignalRService {
     // ~42s total across 4 attempts) then gives up for good and fires onclose.
     // Without this, a single dropped connection (backgrounding, doze, network
     // blip) would end live delivery permanently until the app restarts.
-    _connection!.onclose(({error}) => _scheduleReconnect());
+    _connection!.onclose(({error}) {
+      debugPrint('SignalR connection closed: $error');
+      _scheduleReconnect();
+    });
 
     await _connection!.start();
     _retryCount = 0; // reset the budget — this connection stood up fine

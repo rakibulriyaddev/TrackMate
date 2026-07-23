@@ -29,17 +29,27 @@ class AuthRepository {
   final OAuthProvider _oauthProvider;
   final FlutterSecureStorage _secureStorage;
 
+  /// Only [token] and [refreshToken] are load-bearing — they're what auth
+  /// actually runs on. displayName/userId are just identity fields that
+  /// happen to also live in storage; if either went missing (partial write,
+  /// pre-upgrade schema), re-derive them from the token's own claims instead
+  /// of treating the whole user as logged out. Otherwise REST (which only
+  /// needs the token) keeps working while anything gated on this — like the
+  /// SignalR hub connect — silently stays dead until reinstall.
   Future<AuthUser?> getStoredUser() async {
     final token = await _secureStorage.read(key: ApiConstants.tokenStorageKey);
     final refreshToken = await _secureStorage.read(key: ApiConstants.refreshTokenStorageKey);
-    final displayName = await _secureStorage.read(key: ApiConstants.displayNameStorageKey);
-    final userId = await _secureStorage.read(key: ApiConstants.userIdStorageKey);
+    if (token == null || refreshToken == null) return null;
 
-    if (token != null && refreshToken != null && displayName != null && userId != null) {
-      _apiClient.setAuthToken(token);
-      return AuthUser(userId: userId, displayName: displayName, token: token, refreshToken: refreshToken);
-    }
-    return null;
+    final displayName = await _secureStorage.read(key: ApiConstants.displayNameStorageKey) ??
+        _extractClaimFromJwt(token, 'Username') ??
+        '';
+    final userId = await _secureStorage.read(key: ApiConstants.userIdStorageKey) ??
+        _extractClaimFromJwt(token, 'UserId') ??
+        '';
+
+    _apiClient.setAuthToken(token);
+    return AuthUser(userId: userId, displayName: displayName, token: token, refreshToken: refreshToken);
   }
 
   Future<AuthUser> signInWithOAuth(OAuthProvider provider) async {
