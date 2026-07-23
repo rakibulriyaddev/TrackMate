@@ -54,6 +54,7 @@ Since the app isn't currently published on Play Store, sideload APK is the actua
 
 ### Release log
 - **2026-07-24** — v2.2.0+6 (bumped from 2.1.0+5 via `update-version` skill). Built raw APK (arm64, signed with real upload keystore — `key.properties` present), pointed at prod API `https://trackmate.ttzs.live`, uploaded to `oracle:/var/www/trackmate-downloads/app-release.apk`. No source files changed as part of the build itself.
+- **2026-07-24** — v2.3.0+7. Built raw APK (arm64, signed with real upload keystore — `key.properties` present, no signing-key change), pointed at prod API `https://trackmate.ttzs.live`, uploaded to `oracle:/var/www/trackmate-downloads/app-release.apk`. No source files changed as part of the build itself.
 
 ## Backend release process (Oracle Cloud VM)
 - Infra: single Oracle Cloud VM (`130.210.41.6`), Ubuntu, nginx as reverse proxy + TLS terminator (Let's Encrypt via certbot) in front of Kestrel. Same VM also hosts an unrelated app (`knowledgehub-api`, port 5000, its own systemd unit + nginx site) — TrackMate is a sibling service, not a dedicated box.
