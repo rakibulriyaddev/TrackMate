@@ -26,6 +26,8 @@ A member's last known GPS position.
 
 **`isRecent({Duration threshold})`** — returns true if `updatedAt` is within `threshold` (default: 5 minutes).
 
+**Gotcha (fixed):** `fromJson`/`toJson` read/wrote the wire key as snake_case `updated_at`, but the backend's `LocationDto` (see [[../backend/LocationDto|LocationDto]]) serializes camelCase `updatedAt` — the default `System.Text.Json` policy used by every other field on this API (`peerLastLocationAt`, `photoUrl`, etc.). The mismatch meant `updatedAt` always parsed to `null`, so `isRecent()`/`isActive` were permanently `false` everywhere `MemberLocation` is used (map tab pins/chips, DM appbar dot, group members list) — while the home page's conversation list stayed correct because `Conversation.fromJson` already used the right camelCase key. Fixed by renaming both keys to `updatedAt`. Lesson: this API has no snake_case fields anywhere — any new DTO field parsed in Dart should use camelCase to match.
+
 ---
 
 ### `GroupRole`
