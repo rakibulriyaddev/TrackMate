@@ -29,9 +29,15 @@ class _AuthRefreshNotifier extends ChangeNotifier {
 /// authenticated. The redirect guard below remains the authority afterward.
 final initialRouteProvider = StateProvider<String>((ref) => AuthRoutes.login);
 
+/// Root navigator key — lets code outside the widget tree (push-notification
+/// tap handling, which fires from OS callbacks with no BuildContext of its
+/// own) drive navigation via `rootNavigatorKey.currentContext`.
+final rootNavigatorKey = GlobalKey<NavigatorState>();
+
 final goRouterProvider = Provider<GoRouter>((ref) {
   final refreshNotifier = ref.watch(_authRefreshNotifierProvider);
   return GoRouter(
+    navigatorKey: rootNavigatorKey,
     refreshListenable: refreshNotifier,
     initialLocation: ref.read(initialRouteProvider),
     redirect: (context, state) {

@@ -34,6 +34,16 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- FCM's own tray display (app backgrounded/terminated) uses these as
+             fallbacks — matches the channel/icon PushNotificationService sets up
+             for foreground-shown local notifications via flutter_local_notifications,
+             so both paths land in the same "Chat messages" channel with the same icon. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="chat_messages" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@mipmap/ic_launcher" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

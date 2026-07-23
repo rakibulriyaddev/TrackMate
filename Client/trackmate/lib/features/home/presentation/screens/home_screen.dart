@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'dart:async';
 
+import '../../../../core/providers/push_notification_provider.dart';
 import '../../../../core/providers/signal_r_provider.dart';
 import '../../../../core/services/location_status_service.dart';
 import '../../../../core/services/location_upload_service.dart';
@@ -12,6 +13,7 @@ import '../../../../features/auth/presentation/providers/auth_provider.dart';
 import '../../data/social_data_provider.dart';
 import '../../domain/models/conversation_item.dart';
 import '../../home_routes.dart';
+import '../widgets/notification_bar.dart';
 
 // ─────────────────────────────────────────────
 //  Design tokens
@@ -57,6 +59,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         .read(signalRServiceProvider)
         .onNewMessage
         .listen((_) => ref.invalidate(conversationListProvider));
+    // Set up push-notification permission/listeners once, then keep the
+    // FCM device token registered for as long as the user stays signed in.
+    ref.read(pushNotificationServiceProvider).initialize();
+    ref.read(pushRegistrationProvider);
   }
 
   @override
@@ -171,6 +177,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           ],
         ),
         actions: [
+          const NotificationBell(),
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert_rounded,
                 color: _AppColors.textSub, size: 20),
@@ -178,6 +185,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 borderRadius: BorderRadius.circular(12)),
             onSelected: (value) async {
               if (value == 'logout') {
+                await ref.read(pushNotificationServiceProvider).unregisterForUser();
                 await ref.read(authStateProvider.notifier).logout();
                 if (context.mounted) context.go(AuthRoutes.login);
               }

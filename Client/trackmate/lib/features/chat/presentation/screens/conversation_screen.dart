@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/services/active_conversation_tracker.dart';
 import '../../../../core/utils/geo_utils.dart';
 import '../../../../features/auth/presentation/providers/auth_provider.dart';
 import '../../../../features/home/data/social_data_provider.dart';
@@ -444,6 +445,10 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen>
     _tabController = TabController(length: 2, vsync: this);
     _tabController.addListener(() => setState(() {}));
 
+    // Lets PushNotificationService suppress a redundant local notification
+    // while this exact conversation is on-screen.
+    ActiveConversationTracker.current = widget.conversationId;
+
     SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: Brightness.dark,
@@ -493,6 +498,9 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen>
 
   @override
   void dispose() {
+    if (ActiveConversationTracker.current == widget.conversationId) {
+      ActiveConversationTracker.current = null;
+    }
     _dmLocationTimer?.cancel();
     _tabController.dispose();
     super.dispose();
