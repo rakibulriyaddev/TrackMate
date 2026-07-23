@@ -53,13 +53,19 @@ Future<void> downloadAndInstallUpdate() async {
         );
       },
     );
+    // Hands off to the system package installer — this is the one point
+    // where Android requires leaving the app (no in-app APK install API).
+    // OpenFilex.open() fails silently on its own (no exception) when there's
+    // no install-unknown-apps permission, no handler, etc., so its result
+    // must be checked or a failed handoff looks identical to a successful one.
+    final result = await OpenFilex.open(path);
+    if (result.type != ResultType.done) {
+      throw Exception('OpenFilex failed: ${result.type} ${result.message}');
+    }
     updateDownloadNotifier.value = const UpdateDownloadState(
       status: DownloadStatus.done,
       progress: 1,
     );
-    // Hands off to the system package installer — this is the one point
-    // where Android requires leaving the app (no in-app APK install API).
-    await OpenFilex.open(path);
   } catch (_) {
     updateDownloadNotifier.value = UpdateDownloadState(
       status: DownloadStatus.error,
