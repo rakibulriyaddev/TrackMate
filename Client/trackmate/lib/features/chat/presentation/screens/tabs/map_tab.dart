@@ -1138,28 +1138,6 @@ class _SelectedMemberRow extends StatelessWidget {
                     letterSpacing: -0.2,
                   ),
                 ),
-                const SizedBox(height: 3),
-                Row(
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Color(0xFF4CAF50),
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      member.roleLabel,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: _C.textTertiary,
-                        letterSpacing: 0.1,
-                      ),
-                    ),
-                  ],
-                ),
               ],
             ),
           ),
