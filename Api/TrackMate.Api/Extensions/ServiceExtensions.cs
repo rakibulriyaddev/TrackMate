@@ -50,6 +50,10 @@ namespace TrackMate.Api.Extensions
             builder.Services.AddSingleton<IOAuthProviderFactory, OAuthProviderFactory>();
 
             builder.Services.AddSingleton<IAuthService, AuthService>();
+
+            // Safe no-op when Firebase:ServiceAccountKeyPath doesn't point at a real
+            // file yet — see PushNotificationService for the fallback behavior.
+            builder.Services.AddSingleton<IPushNotificationService, PushNotificationService>();
         }
         public static void AddAuthentication(this WebApplicationBuilder builder)
         {

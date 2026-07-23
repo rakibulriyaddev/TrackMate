@@ -6,6 +6,11 @@
 # dotenv files
 .env
 
+# Firebase Admin SDK service account key — secret, fetched manually from the
+# Firebase console, never committed. Matches Firebase:ServiceAccountKeyPath.
+firebase-service-account.json
+*firebase-adminsdk*.json
+
 # User-specific files
 *.rsuser
 *.suo

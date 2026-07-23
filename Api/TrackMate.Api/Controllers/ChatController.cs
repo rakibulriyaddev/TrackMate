@@ -16,11 +16,16 @@ public class ChatController : ControllerBase
 {
     private readonly IDatabaseContext _databaseContext;
     private readonly IHubContext<ChatHub> _hubContext;
+    private readonly IPushNotificationService _pushNotificationService;
 
-    public ChatController(IDatabaseContext databaseContext, IHubContext<ChatHub> hubContext)
+    public ChatController(
+        IDatabaseContext databaseContext,
+        IHubContext<ChatHub> hubContext,
+        IPushNotificationService pushNotificationService)
     {
         _databaseContext = databaseContext;
         _hubContext = hubContext;
+        _pushNotificationService = pushNotificationService;
     }
 
     /// <summary>
@@ -119,6 +124,30 @@ public class ChatController : ControllerBase
 
         var memberIds = await GetConversationMemberIdsAsync(conversationId);
         await _hubContext.Clients.Groups(memberIds).SendAsync("NewMessage", dto);
+
+        // Push notifications are best-effort — a failure here must never break message sending.
+        try
+        {
+            var recipientIds = memberIds.Where(id => id != senderId).ToList();
+            if (recipientIds.Count > 0)
+            {
+                var allUserConversations = await _databaseContext.GetItemsAsync<UserConversation>();
+                var recipientUc = allUserConversations.FirstOrDefault(uc =>
+                    uc.ConversationId == conversationId && recipientIds.Contains(uc.UserId));
+
+                await _pushNotificationService.SendNewMessagePushAsync(
+                    recipientIds,
+                    conversationId,
+                    conversationTitle: recipientUc?.Title ?? dto.SenderName,
+                    senderName: dto.SenderName,
+                    preview: conversation.LastMessagePreview ?? dto.Text,
+                    isGroup: recipientUc?.IsGroup ?? false);
+            }
+        }
+        catch (Exception)
+        {
+            // Swallow — push delivery issues are non-fatal for the chat flow.
+        }
 
         return Ok(dto);
     }
