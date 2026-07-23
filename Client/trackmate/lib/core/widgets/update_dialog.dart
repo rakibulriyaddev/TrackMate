@@ -41,6 +41,9 @@ class UpdateOverlay extends StatelessWidget {
                     builder: (context, download, _) {
                       final downloading =
                           download.status == DownloadStatus.downloading;
+                      final exhausted =
+                          download.status == DownloadStatus.error &&
+                          download.attempts >= maxDownloadRetries;
 
                       return Column(
                         mainAxisSize: MainAxisSize.min,
@@ -75,9 +78,11 @@ class UpdateOverlay extends StatelessWidget {
                           ],
                           if (download.status == DownloadStatus.error) ...[
                             const SizedBox(height: 12),
-                            const Text(
-                              'Download failed. Please try again.',
-                              style: TextStyle(
+                            Text(
+                              exhausted
+                                  ? 'Download failed after $maxDownloadRetries attempts. Please check your connection and restart the app.'
+                                  : 'Download failed. Please try again.',
+                              style: const TextStyle(
                                 color: Colors.red,
                                 fontSize: 13,
                               ),
@@ -94,36 +99,37 @@ class UpdateOverlay extends StatelessWidget {
                                           updateSeverityNotifier.value = null,
                                   child: const Text('Later'),
                                 ),
-                              TextButton(
-                                onPressed:
+                              if (!exhausted)
+                                TextButton(
+                                  onPressed:
+                                      downloading
+                                          ? null
+                                          : () async {
+                                            await downloadAndInstallUpdate();
+                                            // Forced updates never dismiss —
+                                            // there's no way past this screen
+                                            // without actually installing.
+                                            // Minor updates dismiss once the
+                                            // APK has been handed to the
+                                            // system installer.
+                                            if (!forced &&
+                                                updateDownloadNotifier
+                                                        .value
+                                                        .status ==
+                                                    DownloadStatus.done) {
+                                              updateSeverityNotifier.value =
+                                                  null;
+                                            }
+                                          },
+                                  child: Text(
                                     downloading
-                                        ? null
-                                        : () async {
-                                          await downloadAndInstallUpdate();
-                                          // Forced updates never dismiss —
-                                          // there's no way past this screen
-                                          // without actually installing.
-                                          // Minor updates dismiss once the
-                                          // APK has been handed to the
-                                          // system installer.
-                                          if (!forced &&
-                                              updateDownloadNotifier
-                                                      .value
-                                                      .status ==
-                                                  DownloadStatus.done) {
-                                            updateSeverityNotifier.value =
-                                                null;
-                                          }
-                                        },
-                                child: Text(
-                                  downloading
-                                      ? 'Downloading…'
-                                      : download.status ==
-                                          DownloadStatus.error
-                                      ? 'Retry'
-                                      : 'Update',
+                                        ? 'Downloading…'
+                                        : download.status ==
+                                            DownloadStatus.error
+                                        ? 'Retry'
+                                        : 'Update',
+                                  ),
                                 ),
-                              ),
                             ],
                           ),
                         ],

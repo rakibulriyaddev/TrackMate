@@ -7,11 +7,19 @@ import '../constants/api_constants.dart';
 
 enum DownloadStatus { idle, downloading, done, error }
 
+/// After this many failed attempts, the update dialog stops offering Retry.
+const int maxDownloadRetries = 3;
+
 class UpdateDownloadState {
   final DownloadStatus status;
   final double progress;
+  final int attempts;
 
-  const UpdateDownloadState({required this.status, this.progress = 0});
+  const UpdateDownloadState({
+    required this.status,
+    this.progress = 0,
+    this.attempts = 0,
+  });
 }
 
 /// Drives the update dialog's progress UI — download happens in-app so the
@@ -23,11 +31,13 @@ final updateDownloadNotifier = ValueNotifier<UpdateDownloadState>(
 final _dio = Dio();
 
 Future<void> downloadAndInstallUpdate() async {
+  final priorAttempts = updateDownloadNotifier.value.attempts;
   if (updateDownloadNotifier.value.status == DownloadStatus.downloading) {
     return;
   }
-  updateDownloadNotifier.value = const UpdateDownloadState(
+  updateDownloadNotifier.value = UpdateDownloadState(
     status: DownloadStatus.downloading,
+    attempts: priorAttempts,
   );
   try {
     final dir = await getTemporaryDirectory();
@@ -51,8 +61,9 @@ Future<void> downloadAndInstallUpdate() async {
     // where Android requires leaving the app (no in-app APK install API).
     await OpenFilex.open(path);
   } catch (_) {
-    updateDownloadNotifier.value = const UpdateDownloadState(
+    updateDownloadNotifier.value = UpdateDownloadState(
       status: DownloadStatus.error,
+      attempts: priorAttempts + 1,
     );
   }
 }

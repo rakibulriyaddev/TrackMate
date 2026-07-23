@@ -13,13 +13,15 @@ Downloads the update APK in-app (instead of handing off to the browser/download 
 ## Key Class / Functions
 
 - **`DownloadStatus`** (`enum`) — `idle | downloading | done | error`.
-- **`UpdateDownloadState`** — immutable `{status, progress}` pair.
+- **`maxDownloadRetries`** (`const int`, `3`) — cap on consecutive failed attempts; [[update_dialog]] stops offering "Retry" once reached.
+- **`UpdateDownloadState`** — immutable `{status, progress, attempts}`. `attempts` counts consecutive failures and survives across calls (not reset on a fresh `downloadAndInstallUpdate()` invocation, only implicitly moot once a download succeeds since the overlay clears/moves on).
 - **`updateDownloadNotifier`** — module-level `ValueNotifier<UpdateDownloadState>`, read by [[update_dialog]]'s `UpdateOverlay` to drive the progress bar/button label.
 - **`downloadAndInstallUpdate()`** —
-  1. Guards against a second concurrent call while already `downloading`.
-  2. `Dio().download(ApiConstants.apkDownloadUrl, <tempDir>/trackmate-update.apk, onReceiveProgress: ...)` — progress fraction pushed into `updateDownloadNotifier` on every callback.
-  3. On success, `OpenFilex.open(path)` — hands off to the system package installer (the one point where Android requires leaving the app; no in-app APK install API exists).
-  4. Any exception sets status to `error`; caller (`update_dialog.dart`) shows "Retry".
+  1. Captures `priorAttempts` from the current notifier value before doing anything else.
+  2. Guards against a second concurrent call while already `downloading`.
+  3. `Dio().download(ApiConstants.apkDownloadUrl, <tempDir>/trackmate-update.apk, onReceiveProgress: ...)` — progress fraction pushed into `updateDownloadNotifier` on every callback.
+  4. On success, `OpenFilex.open(path)` — hands off to the system package installer (the one point where Android requires leaving the app; no in-app APK install API exists).
+  5. Any exception sets status to `error` and `attempts: priorAttempts + 1`. Caller (`update_dialog.dart`) shows "Retry" until `attempts >= maxDownloadRetries`, then shows a permanent failure message instead.
 
 ## Dependencies
 
