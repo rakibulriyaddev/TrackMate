@@ -581,6 +581,8 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen>
               myPhotoUrl: myPhotoUrl,
               initialUnreadCount: widget.item?.unreadCount ?? 0,
               lastReadMessageOrder: widget.item?.lastReadMessageOrder ?? 0,
+              peerLastReadMessageOrder: widget.item?.peerLastReadMessageOrder,
+              isGroup: _isGroup,
             ),
             MapTab(
               conversationId: widget.conversationId,

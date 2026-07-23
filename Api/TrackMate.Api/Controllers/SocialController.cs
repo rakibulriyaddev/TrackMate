@@ -264,7 +264,11 @@ public class SocialController : ControllerBase
             var callerUcId = $"{callerId}/{conversationId}".ChecksumId();
             var callerUc = await _databaseContext.GetItemByIdAsync<UserConversation>(callerUcId);
             if (callerUc != null)
-                return Ok(ToUserConversationDto(callerUc, existing, targetPhotoUrl));
+            {
+                var existingTargetUcId = $"{request.TargetUserId}/{conversationId}".ChecksumId();
+                var existingTargetUc = await _databaseContext.GetItemByIdAsync<UserConversation>(existingTargetUcId);
+                return Ok(ToUserConversationDto(callerUc, existing, targetPhotoUrl, existingTargetUc?.LastReadMessageOrder ?? 0));
+            }
         }
 
         // Resolve display names for titles
@@ -294,10 +298,10 @@ public class SocialController : ControllerBase
         };
         await _databaseContext.SaveItemAsync(targetUserConversation);
 
-        return Ok(ToUserConversationDto(callerUserConversation, conversation, targetPhotoUrl));
+        return Ok(ToUserConversationDto(callerUserConversation, conversation, targetPhotoUrl, targetUserConversation.LastReadMessageOrder));
     }
 
-    private static UserConversationDto ToUserConversationDto(UserConversation uc, Conversation c, string? photoUrl = null) => new()
+    private static UserConversationDto ToUserConversationDto(UserConversation uc, Conversation c, string? photoUrl = null, int? peerLastReadMessageOrder = null) => new()
     {
         ConversationId = uc.ConversationId,
         Title = uc.Title,
@@ -311,7 +315,8 @@ public class SocialController : ControllerBase
         IsPinned = uc.IsPinned,
         IsArchived = uc.IsArchived,
         IsGroup = uc.IsGroup,
-        GroupId = uc.GroupId
+        GroupId = uc.GroupId,
+        PeerLastReadMessageOrder = uc.IsGroup ? null : peerLastReadMessageOrder
     };
 
     // ─── Conversations ────────────────────────────────────────────────────────
@@ -338,12 +343,12 @@ public class SocialController : ControllerBase
         var conversationLookup = allConversations.ToDictionary(c => c.Id);
 
         // For DMs, the peer is the other UserConversation row sharing the same ConversationId.
-        var peerIdByConversationId = userConversations
+        var peerUcByConversationId = userConversations
             .Where(uc => !uc.IsGroup)
             .ToDictionary(
                 uc => uc.ConversationId,
-                uc => allUserConversations.FirstOrDefault(o => o.ConversationId == uc.ConversationId && o.UserId != userId)?.UserId);
-        var peerIds = peerIdByConversationId.Values.Where(v => v != null).Select(v => v!).Distinct();
+                uc => allUserConversations.FirstOrDefault(o => o.ConversationId == uc.ConversationId && o.UserId != userId));
+        var peerIds = peerUcByConversationId.Values.Where(v => v != null).Select(v => v!.UserId).Distinct();
         var photoMap = await GetPhotoMapAsync(peerIds);
         var locationMap = await GetLocationMapAsync(peerIds);
 
@@ -353,10 +358,12 @@ public class SocialController : ControllerBase
                 conversationLookup.TryGetValue(uc.ConversationId, out var conversation);
                 string? photoUrl = null;
                 DateTime? peerLastLocationAt = null;
-                if (peerIdByConversationId.TryGetValue(uc.ConversationId, out var peerId) && peerId != null)
+                int? peerLastReadMessageOrder = null;
+                if (peerUcByConversationId.TryGetValue(uc.ConversationId, out var peerUc) && peerUc != null)
                 {
-                    photoUrl = photoMap.GetValueOrDefault(peerId);
-                    peerLastLocationAt = locationMap.TryGetValue(peerId, out var loc) ? loc.LastUpdated : null;
+                    photoUrl = photoMap.GetValueOrDefault(peerUc.UserId);
+                    peerLastLocationAt = locationMap.TryGetValue(peerUc.UserId, out var loc) ? loc.LastUpdated : null;
+                    peerLastReadMessageOrder = peerUc.LastReadMessageOrder;
                 }
                 return new UserConversationDto
                 {
@@ -373,7 +380,8 @@ public class SocialController : ControllerBase
                     IsArchived = uc.IsArchived,
                     IsGroup = uc.IsGroup,
                     GroupId = uc.GroupId,
-                    PeerLastLocationAt = peerLastLocationAt
+                    PeerLastLocationAt = peerLastLocationAt,
+                    PeerLastReadMessageOrder = uc.IsGroup ? null : peerLastReadMessageOrder
                 };
             })
             .OrderByDescending(uc => uc.UpdatedAt)

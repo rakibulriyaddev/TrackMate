@@ -19,4 +19,15 @@ public class ChatHub : Hub
             await Groups.AddToGroupAsync(Context.ConnectionId, userId);
         await base.OnConnectedAsync();
     }
+
+    /// <summary>
+    /// Called by a recipient's client as soon as it receives a message live via
+    /// "NewMessage", so the sender can flip that message's tick to "delivered".
+    /// Ephemeral — nothing is persisted, this just relays to the sender's group.
+    /// </summary>
+    public async Task AckDelivered(string conversationId, string messageId, string senderId)
+    {
+        if (string.IsNullOrEmpty(senderId)) return;
+        await Clients.Group(senderId).SendAsync("MessageDelivered", new { conversationId, messageId });
+    }
 }

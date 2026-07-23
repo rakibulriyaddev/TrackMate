@@ -5,9 +5,38 @@ import 'package:signalr_netcore/signalr_client.dart';
 import '../constants/api_constants.dart';
 import '../../features/chat/domain/chat_message.dart';
 
+/// Broadcast when a conversation member reads up to [lastReadMessageOrder] —
+/// lets the sender's client flip their own messages' ticks to "seen".
+class MessagesReadEvent {
+  const MessagesReadEvent({
+    required this.conversationId,
+    required this.userId,
+    required this.lastReadMessageOrder,
+  });
+
+  final String conversationId;
+  final String userId;
+  final int lastReadMessageOrder;
+}
+
+/// Broadcast to a sender once a recipient's client has acked live receipt of
+/// [messageId] — lets the sender's client flip that message's tick to "delivered".
+class MessageDeliveredEvent {
+  const MessageDeliveredEvent({
+    required this.conversationId,
+    required this.messageId,
+  });
+
+  final String conversationId;
+  final String messageId;
+}
+
 class SignalRService {
   HubConnection? _connection;
   final _controller = StreamController<ChatMessage>.broadcast();
+  final _messagesReadController = StreamController<MessagesReadEvent>.broadcast();
+  final _messageDeliveredController =
+      StreamController<MessageDeliveredEvent>.broadcast();
   Future<String> Function()? _getToken;
   bool _manuallyDisconnected = false;
   Future<void>? _connecting;
@@ -15,6 +44,9 @@ class SignalRService {
   static const _maxRetries = 3;
 
   Stream<ChatMessage> get onNewMessage => _controller.stream;
+  Stream<MessagesReadEvent> get onMessagesRead => _messagesReadController.stream;
+  Stream<MessageDeliveredEvent> get onMessageDelivered =>
+      _messageDeliveredController.stream;
 
   bool get isConnected =>
       _connection?.state == HubConnectionState.Connected;
@@ -70,6 +102,27 @@ class SignalRService {
       _controller.add(message);
     });
 
+    _connection!.on('MessagesRead', (args) {
+      if (args == null || args.isEmpty) return;
+      final data = args[0] as Map<String, dynamic>?;
+      if (data == null) return;
+      _messagesReadController.add(MessagesReadEvent(
+        conversationId: data['conversationId'] as String? ?? '',
+        userId: data['userId'] as String? ?? '',
+        lastReadMessageOrder: data['lastReadMessageOrder'] as int? ?? 0,
+      ));
+    });
+
+    _connection!.on('MessageDelivered', (args) {
+      if (args == null || args.isEmpty) return;
+      final data = args[0] as Map<String, dynamic>?;
+      if (data == null) return;
+      _messageDeliveredController.add(MessageDeliveredEvent(
+        conversationId: data['conversationId'] as String? ?? '',
+        messageId: data['messageId'] as String? ?? '',
+      ));
+    });
+
     // withAutomaticReconnect() only retries for a bounded window (defaults to
     // ~42s total across 4 attempts) then gives up for good and fires onclose.
     // Without this, a single dropped connection (backgrounding, doze, network
@@ -93,6 +146,24 @@ class SignalRService {
       if (getToken == null) return;
       connect(getToken); // failure reschedules itself, see connect()
     });
+  }
+
+  /// Tells the sender their message reached this device. Best-effort —
+  /// a dropped ack just means that message's tick stays at "sent" until
+  /// the peer's next MarkAsRead (which implies delivered too).
+  Future<void> ackDelivered(
+    String conversationId,
+    String messageId,
+    String senderId,
+  ) async {
+    try {
+      await _connection?.invoke(
+        'AckDelivered',
+        args: [conversationId, messageId, senderId],
+      );
+    } catch (_) {
+      // Non-critical — ignore silently.
+    }
   }
 
   Future<void> disconnect() async {

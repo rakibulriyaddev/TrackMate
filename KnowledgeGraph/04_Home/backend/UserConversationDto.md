@@ -26,6 +26,7 @@ A single row in the conversation list. Returned by `GET /api/social/conversation
 | `IsGroup` | `bool` | `true` for group conversations |
 | `GroupId` | `string?` | Set when `IsGroup == true` |
 | `PeerLastLocationAt` | `DateTime?` | DM: the peer's last `UserLocation.LastUpdated`, or `null` if never shared. Group: always `null`. Populated only by `GetConversations()` (not by `ToUserConversationDto()`, which backs `StartDm` — a brand-new DM has no location data worth a round trip yet). |
+| `PeerLastReadMessageOrder` | `int?` | DM: the peer's own `UserConversation.LastReadMessageOrder` — the highest message order *they've* read. `null` for groups (`IsGroup == true` always forces this to `null`, even if a value was passed in). Used by the client to derive the initial "seen" state on the caller's own outgoing messages (`message.order <= PeerLastReadMessageOrder` → seen); live updates after that come from `ChatController.MarkAsRead`'s `MessagesRead` broadcast instead of a refetch. Populated by both `GetConversations()` (from the peer's `UserConversation` row, same reverse-lookup as `PhotoUrl`/`PeerLastLocationAt`) and `ToUserConversationDto()`/`StartDm` (`0` for a brand-new DM, or the existing peer `UserConversation`'s value when the DM already existed). |
 
 ## Notes
 

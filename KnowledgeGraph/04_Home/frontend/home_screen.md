@@ -19,14 +19,14 @@ The root screen of the app. Shows the user's conversation list with All/Unread t
 | Field | Purpose |
 |-------|---------|
 | `_tabController` | 2-tab controller (All / Unread) |
-| `_signalRSub` | `StreamSubscription<dynamic>?` — listens to `SignalRService.onNewMessage`; on each message, invalidates `conversationListProvider` so the conversation list updates in real time |
+| `_signalRSub` | `StreamSubscription<dynamic>?` — listens to `SignalRService.onNewMessage`; on each message, invalidates `conversationListProvider` so the conversation list updates in real time, and (if the message isn't the caller's own) acks live delivery — see below |
 
 ## initState Responsibilities
 
 On mount, `_HomeScreenState.initState` performs four one-time setup tasks:
 1. **Location upload** — `ref.read(locationUploadServiceProvider).start()` — begins the 30-second background GPS upload loop.
 2. **SignalR connect** — `ref.read(signalRConnectionProvider)` — triggers the `FutureProvider` that connects the hub with the current user's token.
-3. **Live conversation refresh** — subscribes to `signalRServiceProvider.onNewMessage` and calls `ref.invalidate(conversationListProvider)` on every incoming message so the conversation list's unread count and preview update without a manual refresh.
+3. **Live conversation refresh + delivered ack** — subscribes to `signalRServiceProvider.onNewMessage` and, on every incoming message: calls `ref.invalidate(conversationListProvider)` (unread count/preview update without a manual refresh), then — if `m.senderId != myUserId` — calls `signalRServiceProvider.ackDelivered(m.conversationId, m.id, m.senderId)`. This is deliberately the global listener (not `ChatTab`'s conversation-scoped one) so a message gets acked as "delivered" regardless of whether that conversation's screen happens to be open — see [[../../05_Conversation/frontend/chat_tab|chat_tab.dart]]'s message-status-tick feature and [[../../_Shared/frontend/signal_r_service|signal_r_service.dart]]'s `ackDelivered`.
 4. **Push notifications** — `ref.read(pushNotificationServiceProvider).initialize()` sets up the notification channel/permission/listeners once, then `ref.read(pushRegistrationProvider)` activates the auth-driven FCM token registration (see [[../../05_Conversation/frontend/push_notification_provider|push_notification_provider]]) — mirrors the SignalR connect/disconnect lifecycle immediately above it.
 
 `_signalRSub` is cancelled in `dispose()`.
@@ -86,7 +86,7 @@ Scaffold
 - [[../../data/social_data_provider]] — `socialApiClientProvider`, `conversationListProvider`
 - [[../../domain/models/conversation_item]] — `Conversation`
 - [[../../home_routes]] — `HomeRoutes`
-- [[../../../../features/auth/presentation/providers/auth_provider]] — `authStateProvider`
+- [[../../../../features/auth/presentation/providers/auth_provider]] — `authStateProvider`; also read for the caller's own `userId` in the `onNewMessage` listener, to skip acking delivery of the caller's own messages
 - [[../../../../features/auth/auth_routes]] — `AuthRoutes`
 - [[../../../../core/providers/signal_r_provider]] — `signalRConnectionProvider`, `signalRServiceProvider`
 - [[../../../../core/services/location_upload_service]] — `locationUploadServiceProvider`

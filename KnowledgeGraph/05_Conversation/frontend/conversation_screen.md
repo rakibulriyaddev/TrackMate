@@ -85,11 +85,12 @@ For a 1:1 conversation, this screen is the *only* place that calls `GetDmLocatio
 ```
 TabBarView
   [0] ChatTab(conversationId, title, senderAvatars, dmPhotoUrl, myPhotoUrl,
-              initialUnreadCount, lastReadMessageOrder)
+              initialUnreadCount, lastReadMessageOrder,
+              peerLastReadMessageOrder, isGroup)
   [1] MapTab(conversationId, group, groupId, isGroup)
 ```
 
-`initialUnreadCount` and `lastReadMessageOrder` are forwarded from `widget.item` (defaulting to 0 if `item` is null). `MapTab.group` is `_isGroup ? (group from _groupProvider) : _dmGroup` (both falling back to an empty `Group(id, name)` placeholder while loading), plus `isGroup: _isGroup` — `MapTab` only self-polls for groups now; for DMs it's entirely fed by this screen's `_dmGroup` (see **DM Location Polling** above and [[../../../chat/presentation/screens/tabs/map_tab|map_tab]]).
+`initialUnreadCount` and `lastReadMessageOrder` are forwarded from `widget.item` (defaulting to 0 if `item` is null). `peerLastReadMessageOrder` is forwarded as-is (`widget.item?.peerLastReadMessageOrder`, stays `null` for groups/missing `item`) and `isGroup: _isGroup` — both feed `ChatTab`'s message-status-tick logic (see [[tabs/chat_tab|chat_tab.dart]]): `isGroup` gates the whole feature off for group conversations (sent-only ticks), `peerLastReadMessageOrder` seeds the initial "seen" watermark for DMs. `MapTab.group` is `_isGroup ? (group from _groupProvider) : _dmGroup` (both falling back to an empty `Group(id, name)` placeholder while loading), plus `isGroup: _isGroup` — `MapTab` only self-polls for groups now; for DMs it's entirely fed by this screen's `_dmGroup` (see **DM Location Polling** above and [[../../../chat/presentation/screens/tabs/map_tab|map_tab]]).
 
 ### Avatar/photo wiring
 

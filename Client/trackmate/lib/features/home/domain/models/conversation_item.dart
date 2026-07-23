@@ -15,6 +15,7 @@ class Conversation {
     this.isGroup = false,
     this.groupId,
     this.peerLastLocationAt,
+    this.peerLastReadMessageOrder,
   });
 
   final String conversationId;
@@ -34,6 +35,10 @@ class Conversation {
   /// DM peer's last location fix — null for groups or if the peer has
   /// never shared their location.
   final DateTime? peerLastLocationAt;
+
+  /// DM peer's own read cursor (their `LastReadMessageOrder`) — null for
+  /// groups. Used to derive "seen" ticks on my own outgoing messages.
+  final int? peerLastReadMessageOrder;
 
   bool get hasUnread => unreadCount > 0;
 
@@ -66,6 +71,7 @@ class Conversation {
       peerLastLocationAt: json['peerLastLocationAt'] != null
           ? DateTime.tryParse(json['peerLastLocationAt'] as String)
           : null,
+      peerLastReadMessageOrder: json['peerLastReadMessageOrder'] as int?,
     );
   }
 }

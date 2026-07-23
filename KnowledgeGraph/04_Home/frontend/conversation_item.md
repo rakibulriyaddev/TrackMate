@@ -32,6 +32,7 @@ Value object representing a single row in the home conversation list, as returne
 | `isGroup` | `bool` | `true` for group conversations; `false` for DMs |
 | `groupId` | `String?` | The MongoDB group ID (only set when `isGroup == true`) |
 | `peerLastLocationAt` | `DateTime?` | DM: the peer's last location fix. Group or never-shared: `null`. Drives `isActive`. |
+| `peerLastReadMessageOrder` | `int?` | DM: the peer's own read cursor (their `LastReadMessageOrder`). `null` for groups. Forwarded to `ChatTab` as the initial "seen" watermark for the caller's own outgoing messages — see [[../../../chat/presentation/screens/tabs/chat_tab\|chat_tab.dart]]'s message-status-tick logic. |
 
 ## Computed Properties
 
@@ -43,7 +44,7 @@ Value object representing a single row in the home conversation list, as returne
 
 ## Factory
 
-`Conversation.fromJson(Map<String, dynamic>)` — null-safe; defaults `unreadCount`/`lastReadMessageOrder`/`totalMessages` to 0, `updatedAt` to `DateTime.now()`, booleans to `false`.
+`Conversation.fromJson(Map<String, dynamic>)` — null-safe; defaults `unreadCount`/`lastReadMessageOrder`/`totalMessages` to 0, `updatedAt` to `DateTime.now()`, booleans to `false`. `peerLastReadMessageOrder` stays nullable (no default) — parsed straight from `json['peerLastReadMessageOrder'] as int?`, matching the backend's `UserConversationDto.PeerLastReadMessageOrder`.
 
 ## Dependencies
 

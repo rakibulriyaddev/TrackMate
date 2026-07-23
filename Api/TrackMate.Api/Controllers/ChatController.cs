@@ -196,6 +196,14 @@ public class ChatController : ControllerBase
 
         await _databaseContext.SaveItemAsync(userConversation);
 
+        var memberIds = await GetConversationMemberIdsAsync(conversationId);
+        await _hubContext.Clients.Groups(memberIds).SendAsync("MessagesRead", new
+        {
+            conversationId,
+            userId,
+            lastReadMessageOrder = userConversation.LastReadMessageOrder
+        });
+
         return NoContent();
     }
 

@@ -8,17 +8,20 @@ dart_path: lib/features/chat/presentation/screens/tabs/chat_tab.dart
 
 ## Purpose
 
-The chat panel inside `ConversationScreen`. Renders a scrollable message list, an input bar, and handles real-time message delivery via SignalR, sending, and the initial scroll-to-first-unread behaviour.
+The chat panel inside `ConversationScreen`. Renders a scrollable message list, an input bar, and handles real-time message delivery via SignalR, sending, the initial scroll-to-first-unread behaviour, and (new) sent/delivered/seen status ticks on the caller's own messages.
 
 ## Key Classes / Functions
 
-- **`ChatTab`** (`ConsumerStatefulWidget`) — Accepts `conversationId`, `title`, `senderAvatars`, `dmPhotoUrl`, `myPhotoUrl`, `initialUnreadCount`, and `lastReadMessageOrder`
-- **`_ChatTabState`** — Owns scroll controller, message keys map, send state, SignalR subscription, initial-scroll flag, and emoji-picker open/closed flag
+- **`ChatTab`** (`ConsumerStatefulWidget`) — Accepts `conversationId`, `title`, `senderAvatars`, `dmPhotoUrl`, `myPhotoUrl`, `initialUnreadCount`, `lastReadMessageOrder`, `peerLastReadMessageOrder`, and `isGroup`
+- **`_ChatTabState`** — Owns scroll controller, message keys map, send state, three SignalR subscriptions, initial-scroll flag, emoji-picker open/closed flag, and the message-status-tick state (see below)
+- **`_MsgStatus`** (enum: `sent`/`delivered`/`seen`) + **`_statusFor(message, peerLastReadMessageOrder, deliveredMessageIds)`** — pure top-level function deriving a message's tick state; see **Message Status Ticks** below
 - **`_toggleEmojiPicker()`** — unfocuses the text field and shows the `EmojiPicker` panel, or the reverse; the field's `FocusNode` listener also auto-closes the picker if the field regains focus by any other path (tap, keyboard back), mirroring WhatsApp/Messenger's keyboard↔emoji-panel handoff
 - **`_insertEmoji(Emoji)`** — splices the picked emoji into `_messageController`'s text at the current selection (falls back to text end if no selection) and moves the cursor past it
+- **`_toggleTicks(messageId)`** — toggles `_revealedMessageId`; see **Message Status Ticks**
 - **`_InputBar`** — Stateful send bar; leading emoji-toggle button (`emoji_emotions_outlined` ↔ `keyboard_alt_outlined` depending on picker state), animates opacity based on whether text is present; shows a spinner while `_sending`
-- **`_MessageRow`** — Renders a single message bubble (mine vs theirs), avatar, and optional sender label
+- **`_MessageRow`** — Renders a single message bubble (mine vs theirs), avatar, optional sender label, and (mine only) a tap gesture + optional tick row
 - **`_Bubble`** — Chat bubble with context-aware corner rounding (flat corner on last message in a run)
+- **`_StatusTicks`** — `Icon(check | done_all)`, gray or accent-blue depending on `_MsgStatus`; see **Message Status Ticks**
 - **`_TimestampDivider`** — Date separator ("Today", "Yesterday", or `dd/mm/yyyy`)
 - **`_SystemMessageRow`** — Centered italic text for system events (group creation, member addition)
 - **`_Avatar`** — 28 px circle; shows a `photoUrl` network image or first-initial fallback
@@ -35,14 +38,50 @@ The chat panel inside `ConversationScreen`. Renders a scrollable message list, a
 | `_showEmojiPicker` | Toggles the `EmojiPicker` panel below the input bar; mutually exclusive with keyboard focus |
 | `_textFieldFocusNode` | Explicit `FocusNode` on the message field, needed to unfocus/refocus it when swapping to/from the emoji panel |
 | `_signalRSub` | `StreamSubscription<ChatMessage>?` — listens to `SignalRService.onNewMessage` filtered by `conversationId` |
+| `_messagesReadSub` | `StreamSubscription<MessagesReadEvent>?` — DMs only (`!widget.isGroup`); updates `_peerLastReadMessageOrder` |
+| `_messageDeliveredSub` | `StreamSubscription<MessageDeliveredEvent>?` — DMs only; adds to `_deliveredMessageIds` |
+| `_peerLastReadMessageOrder` | `int?` — seeded from `widget.peerLastReadMessageOrder` in `initState`, then kept live by `_messagesReadSub`. Always stays `null` for groups (subscription never wired). |
+| `_deliveredMessageIds` | `Set<String>` — ephemeral, session-only message ids acked as delivered. Never populated for groups. |
+| `_revealedMessageId` | `String?` — the one message whose tick is currently tapped into view; `null` = show the default tick only |
+
+## Message Status Ticks
+
+Sent/delivered/seen indicator on the caller's own outgoing messages — DMs only; groups always show a plain sent tick (single check, never delivered/seen). Nothing is persisted per-message — status is derived client-side each build from two ephemeral/live-only inputs plus a hard `isGroup` gate:
+
+```
+_statusFor(message, peerLastReadMessageOrder, deliveredMessageIds):
+    peerLastReadMessageOrder != null && message.order <= peerLastReadMessageOrder → seen
+    deliveredMessageIds.contains(message.id)                                     → delivered
+    else                                                                          → sent
+```
+
+- **`seen`** — `_peerLastReadMessageOrder` starts from `widget.peerLastReadMessageOrder` (from `UserConversationDto.PeerLastReadMessageOrder`, see [[../../../home/domain/models/conversation_item|conversation_item.dart]]/[[../../../../04_Home/backend/UserConversationDto|UserConversationDto]]) and is updated live by `_messagesReadSub` whenever the peer's own `MarkAsRead` broadcasts `MessagesRead` (see [[../../../../05_Conversation/backend/ChatController|ChatController]]) — filtered to ignore the event when `e.userId == myUserId` (my own `MarkAsRead` also broadcasts, but doesn't move my own ticks).
+- **`delivered`** — populated only by a live `MessageDelivered` ack (see [[../../../../05_Conversation/backend/ChatHub|ChatHub]]'s `AckDelivered`, triggered from [[../../../home/presentation/screens/home_screen|home_screen.dart]]'s global `onNewMessage` listener). Purely in-memory — if the app restarts before a per-message ack round-trips, that message's tick just falls back to `sent` until the peer's next `MarkAsRead` (which implies delivered too, since `seen` is checked first).
+- **Groups stay sent-only** — `_messagesReadSub`/`_messageDeliveredSub` are never subscribed when `widget.isGroup` is true, so `_peerLastReadMessageOrder` stays `null` and `_deliveredMessageIds` stays empty forever; `_statusFor` then always falls through to `sent`. This is deliberate: one member's `MarkAsRead` isn't "everyone in the group saw it," and there's no per-member read state to check against.
+
+**Visibility rule** — at most one message's ticks are ever visible:
+```
+showTicks(message) = isMe && (
+    message.id == _revealedMessageId
+    || (_revealedMessageId == null && message is the chronologically-last message)
+)
+```
+So by default only the very last message shows a tick, and only if it's mine (if the peer's message is the most recent one, no default tick shows anywhere). Tapping any of my own bubbles calls `_toggleTicks(m.id)`, which sets `_revealedMessageId` to that id — or back to `null` if it was already the revealed one. Because it's a single nullable field, tapping a different message automatically hides whichever tick was showing before; there's no way for two ticks to be visible at once.
+
+Rendered by `_StatusTicks`: `Icons.check` for `sent`, `Icons.done_all` for `delivered`/`seen`, colored `_C.textTertiary` (gray) unless `seen`, which uses the new `_C.seenTick` (`#3897F0`) accent blue.
 
 ## Data Flow / Sequence
 
 ```
 initState
-  └─ signalRService.onNewMessage
-       .where(m.conversationId == conversationId)
-       .listen(m → messagesProvider(id).notifier.append(m))
+  ├─ signalRService.onNewMessage
+  │      .where(m.conversationId == conversationId)
+  │      .listen(m → messagesProvider(id).notifier.append(m))
+  └─ if (!isGroup):
+       ├─ signalRService.onMessagesRead.where(conversationId match)
+       │      .listen(e → if e.userId != myUserId: setState(_peerLastReadMessageOrder = e.lastReadMessageOrder))
+       └─ signalRService.onMessageDelivered.where(conversationId match)
+              .listen(e → setState(_deliveredMessageIds.add(e.messageId)))
 
 build
   └─ ref.watch(messagesProvider(conversationId))
@@ -71,13 +110,15 @@ _markAsRead
 - [[chat_api_client]] — `sendMessage`, `markAsRead`
 - [[chat_message]] — `ChatMessage` value object
 - [[../../../../core/providers/signal_r_provider]] — `signalRServiceProvider`
+- [[../../../../core/services/signal_r_service]] — `MessagesReadEvent`, `MessageDeliveredEvent` types, `onMessagesRead`/`onMessageDelivered` streams
 - [[social_data_provider]] — `conversationListProvider` (invalidated on send/read)
-- [[auth_provider]] — `authStateProvider` for current user ID
+- [[auth_provider]] — `authStateProvider` for current user ID (also used to ignore my own `MessagesRead` broadcasts)
 - `emoji_picker_flutter` — `EmojiPicker`/`Emoji`/`Config` for the in-app emoji panel
 
 ## Notes
 
-- Real-time delivery replaced the previous 5-second polling timer. `_signalRSub` is cancelled in `dispose()` to prevent memory leaks.
+- Real-time delivery replaced the previous 5-second polling timer. `_signalRSub`, `_messagesReadSub`, and `_messageDeliveredSub` are all cancelled in `dispose()` to prevent memory leaks.
+- Tapping a message bubble (mine only) is a `GestureDetector` wrapped around `_Bubble` inside `_MessageRow`'s `isMe` branch (`onTapBubble`, `HitTestBehavior.opaque`) — theirs-branch bubbles have no tap handler, tapping a peer's message does nothing.
 - Emoji panel and system keyboard are mutually exclusive, not stacked: opening one closes the other, matching standard chat-app UX (there is no dedicated `_textFieldFocusNode` before this — the field previously used an implicit, unmanaged focus node).
 - Send button icon changed from `arrow_upward_rounded` to `arrow_forward_rounded`.
 - Initial scroll uses two nested `addPostFrameCallback` calls: the first jump forces the target item to render; only then can `Scrollable.ensureVisible` locate its `GlobalKey`. Message keys are stored by `message.order` (not index) so they survive list reorders.

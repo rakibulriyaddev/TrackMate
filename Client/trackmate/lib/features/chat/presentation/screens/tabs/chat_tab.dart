@@ -5,10 +5,29 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:trackmate/core/providers/signal_r_provider.dart';
+import 'package:trackmate/core/services/signal_r_service.dart';
 import 'package:trackmate/features/auth/presentation/providers/auth_provider.dart';
 import 'package:trackmate/features/chat/data/chat_messages_provider.dart';
 import 'package:trackmate/features/chat/domain/chat_message.dart';
 import 'package:trackmate/features/home/data/social_data_provider.dart';
+
+/// Outgoing-message delivery state, derived client-side — never persisted
+/// per-message. [seen] is a watermark comparison against the peer's own read
+/// cursor; [delivered] is populated live from an ephemeral SignalR ack.
+enum _MsgStatus { sent, delivered, seen }
+
+_MsgStatus _statusFor(
+  ChatMessage message,
+  int? peerLastReadMessageOrder,
+  Set<String> deliveredMessageIds,
+) {
+  if (peerLastReadMessageOrder != null &&
+      message.order <= peerLastReadMessageOrder) {
+    return _MsgStatus.seen;
+  }
+  if (deliveredMessageIds.contains(message.id)) return _MsgStatus.delivered;
+  return _MsgStatus.sent;
+}
 
 // ─────────────────────────────────────────────
 //  Design Tokens  (mirrors conversation_screen.dart)
@@ -25,6 +44,7 @@ class _C {
 
   static const avatarBg     = Color(0xFFEFEFEF);
   static const iconSubtle   = Color(0xFFAAAAAA);
+  static const seenTick     = Color(0xFF3897F0);
 
   // Bubbles
   static const myBubble     = Color(0xFF111111);
@@ -108,6 +128,8 @@ class ChatTab extends ConsumerStatefulWidget {
     this.myPhotoUrl,
     this.initialUnreadCount = 0,
     this.lastReadMessageOrder = 0,
+    this.peerLastReadMessageOrder,
+    this.isGroup = false,
   });
 
   final String conversationId;
@@ -123,6 +145,14 @@ class ChatTab extends ConsumerStatefulWidget {
   final int initialUnreadCount;
   final int lastReadMessageOrder;
 
+  /// DM peer's read cursor, used to derive "seen" ticks on my own messages.
+  /// Null for groups — group messages never show delivered/seen, sent-only.
+  final int? peerLastReadMessageOrder;
+
+  /// Groups only ever show a sent tick — no per-member delivered/seen,
+  /// since a MarkAsRead from any one member isn't "everyone saw it".
+  final bool isGroup;
+
   @override
   ConsumerState<ChatTab> createState() => _ChatTabState();
 }
@@ -137,6 +167,15 @@ class _ChatTabState extends ConsumerState<ChatTab> with WidgetsBindingObserver {
   bool _showEmojiPicker = false;
   double _lastBottomInset = 0;
   StreamSubscription<ChatMessage>? _signalRSub;
+  StreamSubscription<MessagesReadEvent>? _messagesReadSub;
+  StreamSubscription<MessageDeliveredEvent>? _messageDeliveredSub;
+
+  int? _peerLastReadMessageOrder;
+  final Set<String> _deliveredMessageIds = {};
+
+  /// The one message (mine) whose tick is currently tapped into view —
+  /// null means "show the default tick only" (last message, if it's mine).
+  String? _revealedMessageId;
 
   @override
   void initState() {
@@ -149,22 +188,42 @@ class _ChatTabState extends ConsumerState<ChatTab> with WidgetsBindingObserver {
       }
     });
     WidgetsBinding.instance.addObserver(this);
+    _peerLastReadMessageOrder = widget.peerLastReadMessageOrder;
     // Subscribe to real-time messages for this conversation via SignalR.
-    _signalRSub = ref
-        .read(signalRServiceProvider)
-        .onNewMessage
+    final signalR = ref.read(signalRServiceProvider);
+    _signalRSub = signalR.onNewMessage
         .where((m) => m.conversationId == widget.conversationId)
         .listen((m) {
           ref
               .read(messagesProvider(widget.conversationId).notifier)
               .append(m);
         });
+    // Groups stay sent-only — one member's read position isn't "seen by
+    // everyone", so live seen/delivered updates are only wired for DMs.
+    if (!widget.isGroup) {
+      _messagesReadSub = signalR.onMessagesRead
+          .where((e) => e.conversationId == widget.conversationId)
+          .listen((e) {
+            // Only the peer's read position matters — my own MarkAsRead
+            // calls broadcast too, but they don't move my own ticks.
+            final myUserId = ref.read(authStateProvider).valueOrNull?.userId;
+            if (e.userId == myUserId) return;
+            setState(() => _peerLastReadMessageOrder = e.lastReadMessageOrder);
+          });
+      _messageDeliveredSub = signalR.onMessageDelivered
+          .where((e) => e.conversationId == widget.conversationId)
+          .listen((e) {
+            setState(() => _deliveredMessageIds.add(e.messageId));
+          });
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _signalRSub?.cancel();
+    _messagesReadSub?.cancel();
+    _messageDeliveredSub?.cancel();
     _messageKeys.clear();
     _messageController.dispose();
     _scrollController.dispose();
@@ -244,6 +303,14 @@ class _ChatTabState extends ConsumerState<ChatTab> with WidgetsBindingObserver {
     } catch (_) {
       // Non-critical — ignore silently.
     }
+  }
+
+  // ── Tick reveal (tap to show status, at most one at a time) ──
+
+  void _toggleTicks(String messageId) {
+    setState(() {
+      _revealedMessageId = _revealedMessageId == messageId ? null : messageId;
+    });
   }
 
   // ── Send message ───────────────────────────────
@@ -378,6 +445,12 @@ class _ChatTabState extends ConsumerState<ChatTab> with WidgetsBindingObserver {
                           messages[chronoIndex - 1].senderId != m.senderId;
                       final isLastInRun = chronoIndex == messages.length - 1 ||
                           messages[chronoIndex + 1].senderId != m.senderId;
+                      final isLastMessageOverall =
+                          chronoIndex == messages.length - 1;
+                      final showTicks = isMe &&
+                          (m.id == _revealedMessageId ||
+                              (_revealedMessageId == null &&
+                                  isLastMessageOverall));
 
                       return KeyedSubtree(
                         key: itemKey,
@@ -399,6 +472,13 @@ class _ChatTabState extends ConsumerState<ChatTab> with WidgetsBindingObserver {
                               myUserId: currentUserId,
                               isFirstInRun: isFirstInRun,
                               isLastInRun: isLastInRun,
+                              status: isMe
+                                  ? _statusFor(m, _peerLastReadMessageOrder,
+                                      _deliveredMessageIds)
+                                  : null,
+                              showTicks: showTicks,
+                              onTapBubble:
+                                  isMe ? () => _toggleTicks(m.id) : null,
                             ),
                           ],
                         ),
@@ -699,6 +779,9 @@ class _MessageRow extends StatelessWidget {
     required this.isFirstInRun,
     required this.isLastInRun,
     this.photoUrl,
+    this.status,
+    this.showTicks = false,
+    this.onTapBubble,
   });
 
   final String text;
@@ -711,6 +794,15 @@ class _MessageRow extends StatelessWidget {
   final String myUserId;
   final bool isFirstInRun;
   final bool isLastInRun;
+
+  /// Only set when [isMe] — the tick state to show for this message.
+  final _MsgStatus? status;
+
+  /// Whether the tick row is currently visible for this message.
+  final bool showTicks;
+
+  /// Tapping the bubble toggles [showTicks] — only set when [isMe].
+  final VoidCallback? onTapBubble;
 
   @override
   Widget build(BuildContext context) {
@@ -732,11 +824,15 @@ class _MessageRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Flexible(
-                  child: _Bubble(
-                    text: text,
-                    isMe: true,
-                    isFirstInRun: isFirstInRun,
-                    isLastInRun: isLastInRun,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onTapBubble,
+                    child: _Bubble(
+                      text: text,
+                      isMe: true,
+                      isFirstInRun: isFirstInRun,
+                      isLastInRun: isLastInRun,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -748,6 +844,11 @@ class _MessageRow extends StatelessWidget {
                 ),
               ],
             ),
+            if (showTicks && status != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 3, right: 36),
+                child: _StatusTicks(status: status!),
+              ),
           ],
         ),
       );
@@ -786,6 +887,24 @@ class _MessageRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
+//  Status Ticks
+// ─────────────────────────────────────────────
+class _StatusTicks extends StatelessWidget {
+  const _StatusTicks({required this.status});
+  final _MsgStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final seen = status == _MsgStatus.seen;
+    return Icon(
+      status == _MsgStatus.sent ? Icons.check : Icons.done_all,
+      size: 14,
+      color: seen ? _C.seenTick : _C.textTertiary,
     );
   }
 }

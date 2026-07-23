@@ -67,15 +67,15 @@ Client polls this every 30s while the add-conversation screen is open and locati
 - Sorts `[callerId, targetUserId]` lexicographically and hashes: `$"dm/{ids[0]}/{ids[1]}".ChecksumId()` → deterministic conversation ID.
 - Resolves both parties' display names via `GetNameMapAsync` (previously used a separate, more restrictive `AuthType.UsernamePassword`-only lookup that produced a raw userId as the title for any OAuth-only account — same underlying bug as the search endpoint, now consistently fixed).
 - Looks up the target's `AccountModel.PhotoUrl` directly (by id) and threads it into the response `PhotoUrl` regardless of whether the conversation already existed or was just created.
-- If conversation already exists: returns the caller's existing `UserConversation`.
-- If new: creates `Conversation` + two `UserConversation` records (each user's title = the other's resolved display name).
+- If conversation already exists: also looks up the target's existing `UserConversation` row (for its `LastReadMessageOrder`) and returns the caller's `UserConversation` via `ToUserConversationDto(callerUc, existing, targetPhotoUrl, existingTargetUc?.LastReadMessageOrder ?? 0)`.
+- If new: creates `Conversation` + two `UserConversation` records (each user's title = the other's resolved display name), then returns via `ToUserConversationDto(..., targetUserConversation.LastReadMessageOrder)` — `0`, since the just-created row has nothing read yet.
 
 **`GET conversations`**
 - Reads `TellMe.UserId` (no `[Authorize]` attribute, but uses the ambient context — fails with `401` if unauthenticated since `UserId` will be null).
 - Returns all non-deleted `UserConversation` records for the caller.
 - `UnreadCount = Conversation.MessageCnt - UserConversation.LastReadMessageOrder`.
 - `LastReadMessageOrder` is now included in the response so the client can scroll to the first unread message.
-- For each non-group conversation, resolves the peer's userId by finding the *other* `UserConversation` row sharing the same `ConversationId` (no `OtherUserId` field needed on the model — this reverse lookup works even for conversations created before this endpoint existed), then maps it to `PhotoUrl` via `GetPhotoMapAsync` **and** to `PeerLastLocationAt` via `GetLocationMapAsync` (peer's `UserLocation.LastUpdated`, or `null` if the peer has never shared a location). Group conversations get `PhotoUrl = null` and `PeerLastLocationAt = null` (no group-avatar/presence feature yet).
+- For each non-group conversation, resolves the peer's *entire* `UserConversation` row by finding the *other* row sharing the same `ConversationId` (no `OtherUserId` field needed on the model — this reverse lookup works even for conversations created before this endpoint existed) — kept as the full row now (not just the `UserId`) so `LastReadMessageOrder` is available with no extra query. From it: `PhotoUrl` via `GetPhotoMapAsync`, `PeerLastLocationAt` via `GetLocationMapAsync` (peer's `UserLocation.LastUpdated`, or `null` if never shared), and `PeerLastReadMessageOrder` directly off the row — feeds the client's "seen" tick, see [[UserConversationDto]]. Group conversations get all three `null` (no group-avatar/presence/per-member-read feature).
 - Sorted by `UpdatedAt` descending.
 - `PeerLastLocationAt` lets the client show a green/gray "active" dot on the DM's avatar in the conversation list ([[../frontend/home_screen|home_screen.dart]]'s `_ConversationTile`) without a separate location fetch per row — same "pulled within the last minute" freshness rule used everywhere else (`GetGroup`'s member locations, `GetDmLocation`).
 
@@ -143,7 +143,7 @@ Broadcast target was originally `Clients.Group(conversationId)` (back when [[../
 - `GetLocationMapAsync(userIds)` — loads all `UserLocation` records and returns a `Dictionary<string, UserLocation>` filtered to the given userIds.
 - `GetNameMapAsync(userIds)` — resolves display names: prefers `AccountModel.FullName`, falls back to `AuthModel.Identifier` (username), then raw userId.
 - `GetPhotoMapAsync(userIds)` — resolves `AccountModel.PhotoUrl` per userId, normalizing empty string to `null`. Used everywhere a `PhotoUrl` needs to be attached (conversations, DM location, group member endpoints).
-- `ToUserConversationDto(UserConversation, Conversation, photoUrl?)` — maps the combined data → `UserConversationDto`, including `LastReadMessageOrder` and (new) `PhotoUrl`.
+- `ToUserConversationDto(UserConversation, Conversation, photoUrl?, peerLastReadMessageOrder?)` — maps the combined data → `UserConversationDto`, including `LastReadMessageOrder`, `PhotoUrl`, and `PeerLastReadMessageOrder` (force-nulled when `uc.IsGroup`, regardless of what's passed in).
 - `IsAdmin(GroupModel, string? userId)` — true if `userId` is non-empty and belongs to a member with `Role == GroupMemberRole.Admin`. Used to gate `UpdateMemberRole` and `RemoveMember`.
 
 ## Dependencies

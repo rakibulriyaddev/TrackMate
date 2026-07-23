@@ -8,9 +8,13 @@ dart_path: lib/core/services/signal_r_service.dart
 
 ## Purpose
 
-Thin wrapper around the `signalr_netcore` `HubConnection`. Manages a single WebSocket connection to `/hubs/chat`, deserialises incoming `NewMessage` events into `ChatMessage` objects, and exposes them as a broadcast `Stream`. Consumers subscribe to `onNewMessage` and filter by `conversationId`.
+Thin wrapper around the `signalr_netcore` `HubConnection`. Manages a single WebSocket connection to `/hubs/chat`, deserialises incoming `NewMessage`/`MessagesRead`/`MessageDelivered` events into value objects, and exposes each as its own broadcast `Stream`. Consumers subscribe and filter by `conversationId`.
 
-## Key Class
+## Key Classes
+
+**`MessagesReadEvent`** — `{conversationId, userId, lastReadMessageOrder}`. Broadcast when any conversation member reads up to `lastReadMessageOrder`; the sender's client uses it to flip its own messages' ticks to "seen".
+
+**`MessageDeliveredEvent`** — `{conversationId, messageId}`. Broadcast to a sender once a recipient's client has acked live receipt of `messageId`; flips that message's tick to "delivered".
 
 **`SignalRService`**
 
@@ -18,14 +22,19 @@ Thin wrapper around the `signalr_netcore` `HubConnection`. Manages a single WebS
 |--------|------|-------------|
 | `_connection` | `HubConnection?` | The underlying SignalR connection; null when disconnected |
 | `_controller` | `StreamController<ChatMessage>` | Broadcast stream controller — multiple listeners allowed |
+| `_messagesReadController` | `StreamController<MessagesReadEvent>` | Broadcast stream for `MessagesRead` events |
+| `_messageDeliveredController` | `StreamController<MessageDeliveredEvent>` | Broadcast stream for `MessageDelivered` events |
 | `onNewMessage` | `Stream<ChatMessage>` | Public stream; subscribers filter by `conversationId` |
+| `onMessagesRead` | `Stream<MessagesReadEvent>` | Public stream — see [[../../05_Conversation/frontend/chat_tab\|chat_tab.dart]]'s seen-tick logic |
+| `onMessageDelivered` | `Stream<MessageDeliveredEvent>` | Public stream — see [[../../05_Conversation/frontend/chat_tab\|chat_tab.dart]]'s delivered-tick logic |
 | `isConnected` | `bool` | True when `_connection.state == Connected` |
 
 ## Key Methods
 
 | Method | Description |
 |--------|-------------|
-| `connect(Future<String> Function() getToken)` | Builds the `HubConnection` with `accessTokenFactory: getToken`, registers the `"NewMessage"` handler, calls `start()`. No-op if already connected; if a connect attempt is already in flight, returns that same `Future` instead of racing a second one. |
+| `connect(Future<String> Function() getToken)` | Builds the `HubConnection` with `accessTokenFactory: getToken`, registers the `"NewMessage"`, `"MessagesRead"`, and `"MessageDelivered"` handlers, calls `start()`. No-op if already connected; if a connect attempt is already in flight, returns that same `Future` instead of racing a second one. |
+| `ackDelivered(conversationId, messageId, senderId)` | Invokes the hub method `AckDelivered` so [[../../05_Conversation/backend/ChatHub\|ChatHub]] relays a `MessageDelivered` event back to `senderId`. Best-effort — failures are swallowed, same pattern as `ChatApiClient.markAsRead`; a dropped ack just leaves that message's tick at "sent" until the peer's next `MarkAsRead` (which implies delivered too). Called from [[../../04_Home/frontend/home_screen\|home_screen.dart]]'s global `onNewMessage` listener, not from `ChatTab`, so delivery is acked even when that conversation's screen isn't open. |
 | `disconnect()` | Marks the disconnect as manual (suppresses auto-reconnect), resets the retry counter, calls `stop()` and nulls the connection. |
 
 ## Data Flow / Sequence
@@ -41,6 +50,10 @@ signalRConnectionProvider calls connect(getToken)
         connection.on("NewMessage", handler)
              deserialise args[0] → ChatMessage (isSystem = senderId == "system")
              _controller.add(message)
+        connection.on("MessagesRead", handler)
+             deserialise args[0] → MessagesReadEvent → _messagesReadController.add(...)
+        connection.on("MessageDelivered", handler)
+             deserialise args[0] → MessageDeliveredEvent → _messageDeliveredController.add(...)
         connection.onclose(...) → _scheduleReconnect()
         connection.start()
         on success → _retryCount = 0
@@ -67,7 +80,8 @@ onclose fires (either: a live connection dropped, or the very first start() thre
 - `withAutomaticReconnect()` only retries for a bounded window on its own (defaults to ~42s across 4 attempts) then gives up permanently and fires `onclose` — without the app-level retry loop here, a single dropped connection (backgrounding, Doze, network blip) would end live delivery until the app restarts.
 - The app-level retry loop is capped at **3 consecutive attempts** (`_maxRetries`), 5s apart. After 3 straight failures it stops on its own — further recovery needs an explicit `connect()` call from outside (auth-state change, app relaunch), not an unbounded background loop. The counter resets to 0 on any successful connection or on `disconnect()`.
 - `connect()`'s in-flight guard (`_connecting`) exists because two callers can race: the auth-driven provider and the retry timer. Without it, both could build a fresh `HubConnection` concurrently and the second would silently orphan the first's socket.
-- The `_controller` is a **broadcast** stream so multiple screens (e.g. `ChatTab` and `HomeScreen`) can listen simultaneously without conflict, and it survives reconnects (only `_connection` itself is rebuilt).
+- The `_controller` is a **broadcast** stream so multiple screens (e.g. `ChatTab` and `HomeScreen`) can listen simultaneously without conflict, and it survives reconnects (only `_connection` itself is rebuilt). Same broadcast pattern for `_messagesReadController`/`_messageDeliveredController`.
+- `MessagesRead`/`MessageDelivered` deliberately never became a single combined event — they arrive from two entirely different triggers (a REST `MarkAsRead` call vs. a live hub-to-hub ack) and are consumed differently (`MessagesRead` sets a per-conversation watermark; `MessageDelivered` adds one message id to a set).
 - Date parsing uses `DateTime.tryParse` with a `DateTime.now()` fallback to avoid crashes on malformed server timestamps.
 
 ## Dependencies

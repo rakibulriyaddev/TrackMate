@@ -16,5 +16,6 @@ namespace TrackMate.Domain.DTOs
         public bool IsGroup { get; set; }
         public string? GroupId { get; set; }
         public DateTime? PeerLastLocationAt { get; set; }
+        public int? PeerLastReadMessageOrder { get; set; }
     }
 }

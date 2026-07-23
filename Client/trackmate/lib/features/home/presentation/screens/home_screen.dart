@@ -58,7 +58,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     _signalRSub = ref
         .read(signalRServiceProvider)
         .onNewMessage
-        .listen((_) => ref.invalidate(conversationListProvider));
+        .listen((m) {
+          ref.invalidate(conversationListProvider);
+          // Ack live receipt so the sender's tick can flip to "delivered" —
+          // this fires for every incoming message regardless of which
+          // conversation screen (if any) is currently open.
+          final myId = ref.read(authStateProvider).valueOrNull?.userId;
+          if (myId != null && m.senderId != myId) {
+            ref
+                .read(signalRServiceProvider)
+                .ackDelivered(m.conversationId, m.id, m.senderId);
+          }
+        });
     // Set up push-notification permission/listeners once, then keep the
     // FCM device token registered for as long as the user stays signed in.
     ref.read(pushNotificationServiceProvider).initialize();
