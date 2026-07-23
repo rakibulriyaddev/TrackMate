@@ -23,10 +23,11 @@ The root screen of the app. Shows the user's conversation list with All/Unread t
 
 ## initState Responsibilities
 
-On mount, `_HomeScreenState.initState` performs three one-time setup tasks:
+On mount, `_HomeScreenState.initState` performs four one-time setup tasks:
 1. **Location upload** — `ref.read(locationUploadServiceProvider).start()` — begins the 30-second background GPS upload loop.
 2. **SignalR connect** — `ref.read(signalRConnectionProvider)` — triggers the `FutureProvider` that connects the hub with the current user's token.
 3. **Live conversation refresh** — subscribes to `signalRServiceProvider.onNewMessage` and calls `ref.invalidate(conversationListProvider)` on every incoming message so the conversation list's unread count and preview update without a manual refresh.
+4. **Push notifications** — `ref.read(pushNotificationServiceProvider).initialize()` sets up the notification channel/permission/listeners once, then `ref.read(pushRegistrationProvider)` activates the auth-driven FCM token registration (see [[../../05_Conversation/frontend/push_notification_provider|push_notification_provider]]) — mirrors the SignalR connect/disconnect lifecycle immediately above it.
 
 `_signalRSub` is cancelled in `dispose()`.
 
@@ -74,7 +75,11 @@ Scaffold
 
 - Tap conversation tile → `context.push(conversationPath(id), extra: conversation)`
 - Add DM → `context.push(HomeRoutes.addConversation)`
-- Logout → tap `PopupMenuButton` (⋮) in appbar actions → select "Logout" → `authStateProvider.notifier.logout()` then `context.go(AuthRoutes.login)`
+- Logout → tap `PopupMenuButton` (⋮) in appbar actions → select "Logout" → `ref.read(pushNotificationServiceProvider).unregisterForUser()` (best-effort: deletes the local FCM token and tells the backend to drop it) → `authStateProvider.notifier.logout()` → `context.go(AuthRoutes.login)`
+
+## AppBar Actions
+
+`AppBar.actions` now includes `NotificationBell()` (see [[../../05_Conversation/frontend/notification_bar|notification_bar]]) before the `PopupMenuButton` (⋮) overflow menu.
 
 ## Dependencies
 
@@ -86,6 +91,8 @@ Scaffold
 - [[../../../../core/providers/signal_r_provider]] — `signalRConnectionProvider`, `signalRServiceProvider`
 - [[../../../../core/services/location_upload_service]] — `locationUploadServiceProvider`
 - [[../../../../core/services/location_status_service]] — `locationAvailableNotifier`, `attemptEnableLocation()` (drives `_LocationOffBanner`)
+- [[../../../../core/providers/push_notification_provider]] — `pushNotificationServiceProvider`, `pushRegistrationProvider`
+- [[../widgets/notification_bar]] — `NotificationBell`
 
 ## Notes
 

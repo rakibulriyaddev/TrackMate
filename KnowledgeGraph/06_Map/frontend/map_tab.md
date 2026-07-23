@@ -84,7 +84,7 @@ The route is rendered as a `PolylineLayer` (black line, white border, rounded ca
 | Current user | `_MeMarker` | Pulsing black dot with scale animation |
 | Other members | `_UserMarker` | `member.photoUrl` via `Image.network` (sized to match the marker's selected/unselected diameter), falling back to `_MarkerInitial` when null/on load error; enlarges when selected. Shows a green/gray presence dot bottom-right whenever `member.hasLocation` — green if `member.isActive` (location pulled within the last minute), gray otherwise; a present-but-stale location still shows the dot, just gray. |
 
-Tapping a marker calls `_selectMember(m)` → pans map to `latLng` at zoom 15.5, or shows a toast if no location.
+Tapping a marker calls `_selectMember(m)` → pans map to `latLng` at zoom 15.5, or shows a toast if no location — `"You haven't shared your location yet"` for self, `"{member.name} hasn't shared their location yet"` for others (previously showed the raw `member.userId` instead of the display name).
 
 ## Overlay Elements
 
@@ -102,7 +102,7 @@ Tapping a marker calls `_selectMember(m)` → pans map to `latLng` at zoom 15.5,
 ## Bottom Sheet
 
 - Horizontal `ListView` of `_AvatarChip` — shows `member.photoUrl` (falling back to `_ChipAvatarInitial`), a presence dot when `member.hasLocation` (green if `member.isActive`, gray if stale — same rule as `_UserMarker`), inverted colours when selected, and (new) a distance caption under the name for every non-me member — see **Distance Captions** below.
-- `_SelectedMemberRow` (animated height) — shown for non-me selected members with location. Shows `member.photoUrl` (falling back to `_RowAvatarInitial`), name, role, and the Navigate/Stop button (see **In-App Navigation** above). Does *not* show the distance caption — that's ambient, avatar-strip-only (see below); this row is about the navigate action, not "how far".
+- `_SelectedMemberRow` (animated height) — shown for non-me selected members with location. Shows `member.photoUrl` (falling back to `_RowAvatarInitial`), name, and the Navigate/Stop button (see **In-App Navigation** above). Does *not* show the distance caption — that's ambient, avatar-strip-only (see below); this row is about the navigate action, not "how far". Previously also rendered a hardcoded-green status dot and a role-label tag next to the name — both were removed entirely: the dot was always green regardless of the member's real active/stale state (misleading, and redundant with the avatar-strip's own correctly-colored presence dot), and the role tag is meaningless in a DM (no real member roles outside a group).
 
 ## Distance Captions
 

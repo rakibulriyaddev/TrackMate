@@ -12,7 +12,8 @@ Application entry point. Initialises Flutter bindings, preserves the native spla
 
 ## Key Classes
 
-- **`main()`** — Calls `WidgetsFlutterBinding.ensureInitialized()`, preserves the native splash via `FlutterNativeSplash.preserve()`, then runs `ProviderScope > RootApp`.
+- **`main()`** — Calls `WidgetsFlutterBinding.ensureInitialized()`, preserves the native splash via `FlutterNativeSplash.preserve()`, calls `Firebase.initializeApp()` and registers the top-level `firebaseMessagingBackgroundHandler` via `FirebaseMessaging.onBackgroundMessage(...)` (both before `runApp` — Android can deliver an FCM message while the app is fully backgrounded/terminated, invoking the background handler in its own isolate, so it must be registered up front), then runs `ProviderScope > RootApp`.
+- **`firebaseMessagingBackgroundHandler`** — top-level function defined in [[../../05_Conversation/frontend/push_notification_service|push_notification_service.dart]], not this file; see that note for what it does. Imported here purely to pass to `FirebaseMessaging.onBackgroundMessage`.
 - **`RootApp`** (`StatefulWidget`, `with WidgetsBindingObserver`) — Owns the `_showSplash` boolean. Renders **one persistent `MaterialApp`** for the entire app lifetime — its `home` is a `Stack` of whichever startup phase is current plus [[../../_Shared/frontend/update_dialog|update_dialog]]'s `UpdateOverlay` on top, always. `_phaseContent()` switches between `SplashScreen(onComplete)` (while `_showSplash`) and `App()` (after) — there is no gate widget anywhere in between; [[splash_screen|SplashScreen]] fully self-manages its own fetch/route/retry before ever calling `onComplete`.
 - **`initState`** — adds itself as a `WidgetsBindingObserver`, schedules `FlutterNativeSplash.remove()` on the first post-frame callback, and calls [[../../_Shared/frontend/location_status_service|location_status_service]]`.locationStatusMonitor.start()` — this is independent of splash and stays live for the rest of the app's lifetime, since the user can turn location off at any point after reaching home.
 - **`didChangeAppLifecycleState`** — on `AppLifecycleState.resumed`, calls `locationStatusMonitor.recheck()`. Permission grants/revokes aren't observable via a stream, so a resume-recheck is the only way to notice them (the GPS-toggle half is already covered live by the monitor's own stream subscription).
@@ -22,6 +23,7 @@ Application entry point. Initialises Flutter bindings, preserves the native spla
 
 ```
 main()
+  ├─ Firebase.initializeApp() + FirebaseMessaging.onBackgroundMessage(...)   (before runApp)
   └─ ProviderScope
        └─ RootApp  (single MaterialApp, home: Stack[_phaseContent(), UpdateOverlay])
             ├─ (showSplash=true)  → SplashScreen(onComplete)  — owns its own fetch + route decision + retry
@@ -43,6 +45,7 @@ main()
 - [[app]] — root `MaterialApp.router` (routing/theme only; no longer owns the update overlay)
 - [[../../_Shared/frontend/location_status_service|location_status_service]] — `locationStatusMonitor`, started here and rechecked on every app resume
 - [[../../_Shared/frontend/update_checker|update_checker]], [[../../_Shared/frontend/update_dialog|update_dialog]] — startup update check + overlay
+- [[../../05_Conversation/frontend/push_notification_service|push_notification_service]] — `firebaseMessagingBackgroundHandler`; `firebase_core`/`firebase_messaging` initialization
 
 ## Notes
 

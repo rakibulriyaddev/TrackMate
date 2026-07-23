@@ -26,6 +26,7 @@ Root scaffold for an open conversation. Holds a two-tab layout (Chat + Map) and 
 - Computes `_isGroup`, `_groupId`, and `_title` (getter, `widget.item?.title ?? 'Conversation'`) from `widget.item`.
 - Watches `_groupProvider(groupId)` — a `FutureProvider.autoDispose.family<Group?, String>` defined in this file — to get live member count for the AppBar subtitle (groups only).
 - For DMs (`!_isGroup`), owns `_dmDistanceLabel`, `_dmGroup`, and `_dmLocationTimer` — see **DM Location Polling**.
+- `initState` sets `ActiveConversationTracker.current = widget.conversationId`; `dispose` clears it back to `null` (only if it still equals this screen's own id, guarding against a stale clear if a second conversation mounted before this one unmounted). This lets [[../../../core/services/push_notification_service|push_notification_service]] suppress a redundant local-notification banner for a push that arrives for whichever conversation the user already has open — see [[../../../core/services/active_conversation_tracker|active_conversation_tracker]].
 
 ## DM Location Polling
 
@@ -111,3 +112,4 @@ Local `_AppColors` and `_AppTypography` classes — not imported from theme. Col
 - [[../../../home/home_routes]] — `HomeRoutes`
 - [[tabs/chat_tab]] — `ChatTab`
 - [[tabs/map_tab]] — `MapTab`
+- [[../../../core/services/active_conversation_tracker|active_conversation_tracker]] — `ActiveConversationTracker.current`, set/cleared on mount/dispose

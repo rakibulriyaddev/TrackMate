@@ -35,7 +35,10 @@ Body: `SendMessageRequest` (`Text`)
 6. Saves both `message` and `conversation` (upsert).
 7. Looks up the sender's `UserConversation` and sets `LastReadMessageOrder = conversation.MessageCnt` — ensures the sender's own unread count stays 0.
 8. Resolves recipients via `GetConversationMemberIdsAsync(conversationId)` (all `UserConversation.UserId` for this conversation, distinct, non-deleted) and broadcasts the `MessageDto` to each recipient's personal SignalR channel: `_hubContext.Clients.Groups(memberIds).SendAsync("NewMessage", dto)`.
-9. Returns the new `MessageDto`.
+9. **Push notification (best-effort)** — wrapped in its own `try/catch` so a push failure never breaks message sending: excludes the sender from `memberIds`, looks up any recipient's `UserConversation` for the conversation title/`IsGroup` flag, and calls [[IPushNotificationService]]`.SendNewMessagePushAsync(recipientIds, conversationId, conversationTitle, senderName, preview, isGroup)`. No-ops if there are no other recipients.
+10. Returns the new `MessageDto`.
+
+**Only this endpoint sends pushes.** System/group-event messages (posted by `SocialController` — see [[../../04_Home/backend/SocialController|SocialController]]) intentionally do not trigger a push, even though they go through the same `MessageModel` path elsewhere.
 
 ### `PUT {conversationId}/read`
 1. Loads `Conversation` (for its `MessageCnt`).
@@ -63,6 +66,7 @@ UnreadCount = Conversation.MessageCnt - UserConversation.LastReadMessageOrder
 
 - [[../../TrackMate.Application/Interfaces/IDatabaseContext]]
 - [[ChatHub]] — `IHubContext<ChatHub>` for real-time broadcast
+- [[IPushNotificationService]] — FCM push after a successful send
 - [[../../TrackMate.Domain/Context/TellMe]]
 - [[../../TrackMate.Domain/Models/MessageModel]] — `MessageModel`, `Conversation`, `UserConversation`, `MessageType`
 - [[../../TrackMate.Domain/DTOs/MessageDto]], [[../../TrackMate.Domain/DTOs/SendMessageRequest]]

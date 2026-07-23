@@ -30,6 +30,8 @@ Flutter infrastructure: the root `App` widget, GoRouter, shared Dio instance cha
 | [[update_dialog]] | `UpdateOverlay` widget — renders the update prompt, drives the in-app download/install progress UI |
 | [[update_downloader]] | Downloads the update APK in-app via `Dio` and hands off to `open_filex` for install |
 | [[build_gradle]] | Android/Gradle build config — signing, `applicationId`, arm64-v8a-only native library restriction |
+| [[android_manifest]] | App-level `AndroidManifest.xml` — permissions, main activity, FCM default-notification-channel meta-data |
+| [[pubspec]] | Project manifest — version, all dependencies (including the new push-notification packages) |
 
 ## Shared Dio Instance Chain
 ```

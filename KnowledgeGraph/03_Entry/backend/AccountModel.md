@@ -22,6 +22,7 @@ Defines the user profile document stored in the `accountmodel` MongoDB collectio
 | `Nickname` | `string` | Currently unused |
 | `PhotoUrl` | `string` | Profile photo URL (currently empty) |
 | `CreatedAt` | `DateTime` | UTC creation time |
+| `DeviceTokens` | `List<string>` | Registered FCM device tokens for push notifications — a user may have multiple (one per device). Managed by [[../../05_Conversation/backend/PushNotificationService|PushNotificationService]] via [[../../05_Conversation/backend/DeviceTokenController|DeviceTokenController]]'s register/unregister endpoints. |
 
 **ID**: Pre-assigned `Guid.NewGuid().ToString()` during `AuthService.RegisterWithUsernamePasswordAsync`.
 
@@ -30,6 +31,7 @@ Defines the user profile document stored in the `accountmodel` MongoDB collectio
 - [[RepositoryItem]] — base class providing `Id` and MongoDB mapping
 - [[AuthModel]] — companion document storing auth credentials (split into its own file)
 - [[AuthType]] — enum used by `AuthModel` (split into its own file)
+- [[../../05_Conversation/backend/PushNotificationService|PushNotificationService]] / [[../../05_Conversation/backend/DeviceTokenController|DeviceTokenController]] — read/write `DeviceTokens`
 
 ## Notes
 

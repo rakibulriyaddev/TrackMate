@@ -22,6 +22,7 @@ All DI registration and middleware pipeline configuration in one place, split in
   - `ITokenService` → `TokenService`
   - `IDatabaseContext` → `MongoDbContext`
   - `IAuthService` → `AuthService`
+  - `IPushNotificationService` → `PushNotificationService` — safe no-op when `Firebase:ServiceAccountKeyPath` doesn't point at a real file yet (see [[../../05_Conversation/backend/PushNotificationService|PushNotificationService]])
 - **OAuth provider pipeline** (registered in this order):
   - `HttpClient<GoogleOAuthProvider>` — typed `HttpClient` for token-info calls
   - `IOAuthProvider` → `GoogleOAuthProvider` — concrete provider (add new providers here)
@@ -59,3 +60,4 @@ Registers middleware in this order:
 - [[MongoClientFactory]], [[MongoDbContext]]
 - [[IOAuthProvider]], [[IOAuthProviderFactory]]
 - [[GoogleOAuthProvider]], [[OAuthProviderFactory]]
+- [[../../05_Conversation/backend/IPushNotificationService|IPushNotificationService]], [[../../05_Conversation/backend/PushNotificationService|PushNotificationService]]

@@ -21,12 +21,16 @@ Root configuration file for the ASP.NET Core API. Defines logging levels, allowe
 | `Jwt:Issuer` / `Jwt:Audience` | JWT `iss` and `aud` claims |
 | `Jwt:ExpirationMinutes` | Access token lifetime (60 min) |
 | `Jwt:RefreshExpirationDays` | Refresh token lifetime (30 days) |
+| `Firebase:ServiceAccountKeyPath` | Filename/path of the Firebase Admin SDK service-account JSON, read by [[../../05_Conversation/backend/PushNotificationService|PushNotificationService]] to send FCM pushes. Resolved relative to `AppContext.BaseDirectory` if not rooted. |
 
 ## Notes
 
 `Google:WebClientId` is the **Web** (type 3) OAuth 2.0 client from Google Cloud Console — not the Android client. The Android client (type 1) drives the native account picker via `google-services.json` on the Flutter side. The Web client ID is what Google sets as the `aud` claim in the ID token, and what the backend validates against.
 
+The `Firebase:ServiceAccountKeyPath` file itself is **not committed** — it's a secret obtained manually from the Firebase console (Project Settings → Service Accounts → Generate new private key) and is gitignored (see `Api/.gitignore`). If the file is missing, [[../../05_Conversation/backend/PushNotificationService|PushNotificationService]] logs one warning and becomes a safe no-op rather than crashing the app.
+
 ## Dependencies
 
 - [[GoogleOAuthProvider]] — reads `Google:WebClientId`
 - [[TokenService]] — reads `Jwt:*` settings
+- [[../../05_Conversation/backend/PushNotificationService|PushNotificationService]] — reads `Firebase:ServiceAccountKeyPath`
