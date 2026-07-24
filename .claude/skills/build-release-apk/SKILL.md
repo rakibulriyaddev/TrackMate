@@ -12,14 +12,14 @@ Ask the user (if not already clear from their message):
 Never touch `pubspec.yaml`'s `version:` — user bumps that manually. Don't edit it, don't ask about bump level.
 
 ## 2. Point at production API
-`Client/trackmate/lib/core/constants/api_constants.dart`'s `baseUrl` reads `String.fromEnvironment('API_BASE_URL', defaultValue: 'http://localhost:7000')` — no source edit needed. Pass the prod URL at build time via `--dart-define` (step 5). Verify the domain against [KnowledgeGraph/_Shared/Release.md](../../../KnowledgeGraph/_Shared/Release.md) in case it changed — currently `https://trackmate.ttzs.live`.
+`Client/trackmate/lib/core/constants/api_constants.dart`'s `baseUrl` reads `String.fromEnvironment('API_BASE_URL', defaultValue: 'http://localhost:7000')` — no source edit needed. Pass the prod URL at build time via `--dart-define` (step 5). Verify the domain against [docs/WORKFLOWS.md](../../../docs/WORKFLOWS.md) in case it changed — currently `https://trackmate.ttzs.live`.
 
 ## 3. Check release signing
 ```bash
 ls Client/trackmate/android/key.properties
 ```
 - Present → real upload keystore, good.
-- Missing → build falls back to **debug signing**. This works but breaks Play Console's upload-key continuity if this isn't the very first release, and per [KnowledgeGraph/_Shared/Release.md](../../../KnowledgeGraph/_Shared/Release.md) any signing-key change requires a matching Android OAuth client update in Google Cloud Console + re-downloaded `google-services.json`, or Google Sign-In breaks with a developer-error on that build. Flag this to the user before proceeding if the file is missing — don't silently continue.
+- Missing → build falls back to **debug signing**. This works but breaks Play Console's upload-key continuity if this isn't the very first release, and per [docs/WORKFLOWS.md](../../../docs/WORKFLOWS.md) any signing-key change requires a matching Android OAuth client update in Google Cloud Console + re-downloaded `google-services.json`, or Google Sign-In breaks with a developer-error on that build. Flag this to the user before proceeding if the file is missing — don't silently continue.
 
 ## 4. Build
 ```bash
@@ -56,4 +56,4 @@ scp "C:/WorkStation/TrackMate/Client/trackmate/build/app/outputs/flutter-apk/app
 Server-side path and filename stay generic (`app-release.apk`) every release, regardless of version — nginx just serves whatever's at that fixed path. So the public URL (`https://trackmate.ttzs.live/downloads/app-release.apk`) never changes and `ApiConstants.apkDownloadUrl` never needs a code update. The versioned `TrackMate Vx.x.x.apk` name from step 4 is local-only, for the person handling the build to tell releases apart — never upload it under that name. Skip this step for AAB builds — those go to Play Console manually, not this path.
 
 ## 6. Report
-Tell the user: output file path(s) + size (both the original and the versioned local copy, if APK), current version (unchanged), whether it was AAB or APK, whether the APK was uploaded to the download path, and the manual next step (Play Console → Testing → Internal testing → upload) if AAB — see [KnowledgeGraph/_Shared/Release.md](../../../KnowledgeGraph/_Shared/Release.md) for the full checklist.
+Tell the user: output file path(s) + size (both the original and the versioned local copy, if APK), current version (unchanged), whether it was AAB or APK, whether the APK was uploaded to the download path, and the manual next step (Play Console → Testing → Internal testing → upload) if AAB — see [docs/WORKFLOWS.md](../../../docs/WORKFLOWS.md) for the full checklist.

@@ -32,16 +32,26 @@ flutter test test/widget_test.dart                   :: run a single test file
 
 **No device connected**: skip run/launch step after code change. No adb, no `flutter run`, no device connect prompt. Code change alone done.
 
-**Release build**: `flutter build appbundle` (uploads to Play Console — see [KnowledgeGraph/_Shared/Release.md](KnowledgeGraph/_Shared/Release.md) for the full process, versioning scheme, and the Google Sign-In package/signing-cert coupling to watch out for).
+**Release build**: `flutter build appbundle` (uploads to Play Console — see [docs/WORKFLOWS.md](docs/WORKFLOWS.md) for the full process, versioning scheme, and the Google Sign-In package/signing-cert coupling to watch out for).
+
+## Sub-project guidance
+- `Api/CLAUDE.md` — backend-specific conventions and quick reference (loaded automatically when working inside `Api/`).
+- `Client/trackmate/CLAUDE.md` — frontend-specific conventions and quick reference (loaded automatically when working inside `Client/trackmate/`).
 
 ## Architecture
 
-**`KnowledgeGraph/_index.md` is the source of truth for architecture** — read it first for the feature map, the backend/frontend layering diagram, and the cross-cutting patterns (deterministic MD5 IDs, upsert-first Mongo, `TellMe` ambient context, OAuth-only auth + refresh rotation, SignalR JWT-via-query-param, background location upload). Notes are organized by feature under `KnowledgeGraph/<NN_Feature>/{backend,frontend}/`, each with backend and frontend notes together so a full user flow can be understood without switching folders; `KnowledgeGraph/_Shared/` covers cross-feature infrastructure (DI, MongoDB, GoRouter, Dio, theme, utils).
+**`docs/ARCHITECTURE.md` is the source of truth for architecture** — read it first for the feature map, the backend/frontend layering diagram, and the cross-cutting patterns (deterministic MD5 IDs, upsert-first Mongo, `TellMe` ambient context, OAuth-only auth + refresh rotation, SignalR JWT-via-query-param, background location upload). The full doc set:
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — feature map, layering, cross-cutting patterns, shared infrastructure
+- [docs/CODING_STANDARDS.md](docs/CODING_STANDARDS.md) — naming/style/error-handling conventions, backend and frontend
+- [docs/DECISIONS.md](docs/DECISIONS.md) — why past architecture/process decisions were made
+- [docs/WORKFLOWS.md](docs/WORKFLOWS.md) — release, deploy, versioning, local dev environment
 
-Quick orientation, not a substitute for the KG:
+These are kept **high-level** — narrative architecture and rationale, not a per-class/per-file reference. For file-level detail, read the code directly.
+
+Quick orientation, not a substitute for the docs:
 - Backend is four-project layered: `TrackMate.Api` (controllers, hubs, DI/middleware wiring) → `TrackMate.Application` (interfaces only) → `TrackMate.Infrastructure` (Mongo, OAuth, service implementations) → `TrackMate.Domain` (models, DTOs, helpers, no dependency on the others).
 - Client is feature-first: `lib/features/<feature>/{data,domain,presentation}`, plus `lib/core/` (router, providers, constants, shared services) and `lib/shared/` (shared widgets). State is Riverpod, routing is GoRouter.
 
-When code and KG disagree, trust the code and update the KG note — don't propagate the stale version into new work.
+When code and `docs/` disagree, trust the code and update the doc — don't propagate the stale version into new work.
 
-**After any code or feature-level change**, suggest the user update the affected `KnowledgeGraph/` note(s) (the `update-kg` skill handles this) so the KG stays the source of truth — don't let it silently go stale.
+**After any code or feature-level change**, suggest the user update the affected `docs/` file(s) so it stays the source of truth — don't let it silently go stale.

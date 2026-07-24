@@ -1,0 +1,63 @@
+# Decision Records
+
+Why things are the way they are — architecture/process choices that aren't obvious from reading the code alone. Newest first. When a decision is reversed or superseded, add a new entry rather than editing the old one, so the history stays legible.
+
+---
+
+### 2026-07-13 — HTTPS-only, everywhere
+**Decision**: Enforce HTTPS across backend and client; no plaintext HTTP fallback.
+**Why**: Closing a real gap before wider release — mixed HTTP/HTTPS paths existed from dev-mode shortcuts.
+**Commit**: `66a69b0`.
+
+### 2026-07-12 — `applicationId` renamed to `com.trackmate.app`
+**Decision**: Android `applicationId` changed for Play Store submission; distribution moved to Play Store internal testing rather than a custom in-app update-check mechanism.
+**Why**: Play Store handles update distribution/signing for free; building a custom update-check endpoint would duplicate that for no benefit. See [WORKFLOWS.md](WORKFLOWS.md) for the full versioning/signing process.
+**Gotcha**: Google Sign-In client ID is coupled to the signing certificate — changing `applicationId` or signing config requires re-issuing OAuth client IDs (see `8fab362 fix(oauth): swap Google Web client ID to freshly issued one`, same day).
+**Commit**: `f519e9a`.
+
+### 2026-07-12 — Cold start gates on location + auth; signup flow dropped
+**Decision**: App startup blocks on a location-permission check and an auth check before showing any screen; the separate email/password signup flow was removed entirely.
+**Why**: Consistent with the OAuth-only auth decision below — signup is meaningless once account creation happens implicitly on first Google Sign-In. Location gating centralizes a check every downstream feature (map, location upload) needs anyway.
+**Commit**: `294481b`, docs `7630e09`.
+
+### 2026-07-12 — Location awareness made non-blocking except on Map
+**Decision**: Location permission is only hard-required when the user opens the Map tab; elsewhere the app degrades gracefully without it.
+**Why**: Original all-or-nothing gate blocked users from chat/social features they didn't need location for.
+**Commit**: `7d95cd9`, docs `70d2ee6`.
+
+### 2026-07-12 — OAuth-only authentication (no password auth)
+**Decision**: Google Sign-In is the only auth method. No password login/registration. Accounts are created implicitly on first successful OAuth sign-in.
+**Why**: Simpler security surface (no password storage/reset flows to build or secure) and less onboarding friction. This reversed an earlier password-based design (`93d8299 feat(auth): enforce strong password policy` from 2026-05, later fully removed).
+**How it's implemented**: `IOAuthProviderFactory` maps a provider name to an `IOAuthProvider` — adding a second provider (e.g. Apple Sign-In) means registering another implementation, not touching `AuthService`. See [ARCHITECTURE.md](ARCHITECTURE.md).
+**Commit**: `8683845` (docs sync), earlier implementation across `85c3caa`, `0aab2f3`, `ab41ece`, `23ae966`.
+
+### 2026-05-31 — Google Sign-In: Android-only, no web client platform
+**Decision**: Dropped web platform support from Google Sign-In config; Android-only.
+**Why**: App ships Android-only (see `run-client.bat` targets `-d android`, changed from Chrome the same period) — web OAuth config was unused surface area.
+**Commit**: `23ae966`.
+
+### 2026-05-02 — Errors surfaced via a single global Dio interceptor
+**Decision**: Centralized user-facing error snackbars in one Dio interceptor (`AuthApiClient.setupErrorInterceptor`) instead of each screen/provider handling its own error display.
+**Why**: Avoids every feature reimplementing "turn this DioException into a snackbar." Per-request opt-out (`Options(extra: {'silent': true})`) covers cases needing custom handling.
+**Commit**: `25e8757`.
+
+### 2026-05-01 — One class per file in `TrackMate.Domain`
+**Decision**: Domain-layer classes (models, DTOs, enums) each get their own file; enums moved to a `Models/Enums/` subfolder.
+**Why**: Readability/navigability as the domain layer grew — multiple unrelated types in one file made it hard to find things.
+**Commit**: `8a899fa` (split), `274cf69` (enums subfolder), `c952637` (removed a redundant overload surfaced by the split).
+
+### 2026-05-01 — Knowledge Graph reorganized feature-first, not layer-first
+**Decision**: Docs organized as `KnowledgeGraph/<NN_Feature>/{backend,frontend}/` instead of separate top-level backend/frontend trees.
+**Why**: A full user-flow (e.g. sending a chat message) previously required jumping between disconnected backend and frontend doc trees. Feature-first keeps both halves of one flow adjacent.
+**Commit**: `e8d2009`.
+**Superseded**: 2026-07-24 — KnowledgeGraph replaced with a flat `docs/` set (`ARCHITECTURE.md`, `CODING_STANDARDS.md`, `DECISIONS.md`, `WORKFLOWS.md`) referenced from root `CLAUDE.md`, to make the repo fully AI-agent-driven without a per-feature vault.
+
+### (undated, foundational) — Deterministic MD5 IDs + upsert-first Mongo writes
+**Decision**: Document IDs are MD5 checksums of a composite natural key (not ObjectId/GUID); all writes go through `ReplaceOneAsync(IsUpsert=true)` with no separate insert path.
+**Why**: Eliminates secondary unique indexes and insert-vs-update branching — the ID is derivable from the data itself, so "does this document exist" never needs to be checked before a write.
+**How**: See [ARCHITECTURE.md](ARCHITECTURE.md) and [CODING_STANDARDS.md](CODING_STANDARDS.md) for the code pattern.
+
+### (undated, foundational) — `TellMe` ambient request context
+**Decision**: Caller identity (user ID, etc.) is exposed via a static ambient accessor (`TellMe`) populated by `RequestContextMiddleware` right after authentication, rather than threading it through every method signature.
+**Why**: Avoids plumbing the current-user ID through every service/repository call in a request chain.
+**Gotcha**: Middleware order matters — must run after authentication, before authorization. See [ARCHITECTURE.md](ARCHITECTURE.md).

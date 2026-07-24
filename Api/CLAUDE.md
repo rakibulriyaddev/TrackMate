@@ -1,0 +1,34 @@
+# CLAUDE.md — Api/
+
+Backend-specific guidance. Repo-wide context, feature map, and architecture live in [../docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) — read that first. This file is quick reference for working inside `Api/` only.
+
+## Project layout
+Four-project layered solution (`TrackMate.slnx`):
+- `TrackMate.Api` — controllers, SignalR hubs, DI/middleware wiring (`Program.cs`, `Extensions/ServiceExtensions.cs`)
+- `TrackMate.Application` — interfaces only (`I*Service`)
+- `TrackMate.Infrastructure` — MongoDB, OAuth providers, service implementations
+- `TrackMate.Domain` — models, DTOs, enums, helpers; no dependency on the other three layers
+
+## Commands
+```bat
+dotnet restore Api\TrackMate.slnx
+dotnet build Api\TrackMate.slnx
+dotnet run --project Api\TrackMate.Api\TrackMate.Api.csproj --launch-profile http
+```
+Or from repo root: `run-api.bat` (restore + build + run on `http://localhost:5001`, behind local nginx on `:80` — see [../docs/WORKFLOWS.md](../docs/WORKFLOWS.md#local-dev-environment)).
+
+No test project exists in `Api/` currently — don't assume test coverage exists when reasoning about safety of a change.
+
+## Conventions
+Full naming/error-handling/DI rules: [../docs/CODING_STANDARDS.md](../docs/CODING_STANDARDS.md#backend-api). Highlights:
+- Controllers `*Controller`, services `*Service`/`I*Service`, Mongo documents suffixed `*Model` (exceptions exist).
+- Per-action try/catch mapping exception type → HTTP status; no global exception middleware, no `Result<T>`.
+- All DI wiring goes through `ServiceExtensions.cs` — don't register services ad hoc in `Program.cs`.
+- No `IDatabaseContext`/`MongoDbContext` per-entity repositories — inject directly. Deterministic MD5 IDs + upsert-first writes (`ReplaceOneAsync(IsUpsert=true)`), see [../docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md#deterministic-ids).
+- No `ILogger`, no `CancellationToken` threading anywhere today — current convention, not an oversight.
+
+## Known gaps (don't imitate, flag instead)
+- JWT signing secret is committed in plaintext in `appsettings.json` (dev-only value; prod overrides via env var, see [../docs/WORKFLOWS.md](../docs/WORKFLOWS.md#backend-release-process-oracle-cloud-vm)).
+
+## Why things are this way
+See [../docs/DECISIONS.md](../docs/DECISIONS.md) for rationale on OAuth-only auth, deterministic IDs, `TellMe` ambient context, one-class-per-file, etc.

@@ -76,9 +76,9 @@ run-client.bat
 TrackMate/
 ├── Api/            # ASP.NET Core 10 backend
 ├── Client/         # Flutter 3 frontend
-├── KnowledgeGraph/ # Feature-by-feature architecture notes (Obsidian)
+├── docs/           # Architecture, coding standards, decisions, workflows
 ├── run-api.bat
 └── run-client.bat
 ```
 
-Detailed notes on each feature (backend + frontend together) live in `KnowledgeGraph/` — see `KnowledgeGraph/_index.md` for the full feature map.
+Architecture, conventions, and rationale live in `docs/` — see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full feature map.

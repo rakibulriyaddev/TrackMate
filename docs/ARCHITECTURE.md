@@ -1,0 +1,190 @@
+# Architecture
+
+TrackMate — real-time location-sharing and group chat mobile app.
+- **Backend**: ASP.NET Core 10, MongoDB, Google OAuth + JWT/refresh-token auth, SignalR.
+- **Frontend**: Flutter 3, Riverpod, GoRouter, Dio.
+
+```
+Flutter Client (Riverpod + GoRouter + Dio)
+        │  HTTPS/REST (auth, social, chat HTTP)
+        │  WebSocket/SignalR (/hubs/chat — real-time message push)
+        ▼
+ASP.NET Core API (JWT Bearer + SignalR)
+        │
+        ▼
+MongoDB (upsert-first, deterministic MD5 IDs)
+```
+
+Backend is four-project layered: `TrackMate.Api` (controllers, hubs, DI/middleware wiring) → `TrackMate.Application` (interfaces only) → `TrackMate.Infrastructure` (Mongo, OAuth, service implementations) → `TrackMate.Domain` (models, DTOs, helpers, no dependency on the others).
+
+Client is feature-first: `lib/features/<feature>/{data,domain,presentation}`, plus `lib/core/` (router, providers, constants, shared services) and `lib/shared/` (shared widgets).
+
+## Feature Map
+
+| Feature | User Journey |
+|---------|-------------|
+| Startup | Native splash → Flutter init → DI wiring |
+| Location Permission | **Superseded** — location never blocks app entry. Non-blocking everywhere except the Map tab (see "Location awareness" diagram under Shared Infrastructure). An earlier standalone `LocationGate` widget was removed once "location must never block app entry" became the explicit product decision. |
+| Entry (Google Sign-In) | OAuth-only auth; account auto-created on first sign-in; JWT + refresh token issued |
+| Home | Conversation list, friend management, groups |
+| Conversation (Chat) | Direct & group messaging; real-time delivery via SignalR |
+| Live Map | Member locations; 30 s poll (MapTab) / 30 s push (LocationUploadService) |
+
+> Per-feature deep-dive notes (screen-by-screen, class-by-class) previously lived in `KnowledgeGraph/`. As each feature is migrated into this doc set, its section replaces the old KG folder below — see migration status at the bottom of this file.
+
+## Key Cross-Cutting Patterns
+
+### Deterministic IDs
+`ChecksumExtension.ToMd5()` (backend) turns a deterministic composite key into a short hex ID (MD5 checksum) instead of using `ObjectId`/GUID — eliminates the need for secondary unique indexes on business keys. A model overrides `RepositoryItem.GetId()` to return that composite key, e.g. `UserConversation.GetId()` → `$"{UserId}/{ConversationId}".ChecksumId()`. See the decision record in [DECISIONS.md](DECISIONS.md).
+
+### Upsert-First Persistence
+All MongoDB writes use `ReplaceOneAsync(filter, item, new ReplaceOptions{IsUpsert=true})` — no separate insert/update distinction. `MongoDbContext.SaveItemAsync` always does `item.Id = item.GetItemId()` then that same `ReplaceOneAsync` call, for both insert and update.
+
+### Ambient Request Context (`TellMe`)
+Caller identity (`UserId`, `Username`) is exposed via a static `AsyncLocal<RequestContext>` accessor (`TellMe`), populated by `RequestContextMiddleware` right after authentication — avoids threading the current-user ID through every service/repository method signature. Middleware order matters: `UseHttpsRedirection` → `UseAuthentication` → `UseAuthorization` → `UseMiddleware<RequestContextMiddleware>` → `MapControllers`.
+
+### OAuth-Only Auth, Pluggable Providers
+Google Sign-In only, no password auth. `IOAuthProviderFactory` maps a provider name to an `IOAuthProvider` — adding a provider means registering another implementation, not touching `AuthService`. Refresh tokens are opaque, DB-stored, and rotated one-time-use; both `signin/oauth` and `refresh` sit behind a 5/min-per-IP rate limit.
+
+### Real-Time Messaging via SignalR
+`ChatHub` joins each connection to a single group named after its own `UserId` (a personal channel, not a per-conversation group — avoids a gap where conversations created after connecting were invisible to that socket); `ChatController.SendMessage`/`SocialController` resolve a message's recipient `UserId`s and broadcast `NewMessage` to `Clients.Groups(recipientIds)` after each save. Flutter receives events via `SignalRService` and appends to `MessagesNotifier` without re-fetching; reconnects re-read the access token live from secure storage (not a value frozen at connect time) and are capped at 3 auto-retries. Since WebSocket handshakes can't carry custom headers, the JWT travels as `?access_token=` on the hub URL.
+
+### Centralised Background Location Upload
+A single `LocationUploadService` (started by `HomeScreen`) uploads GPS coordinates every 30 s via `PUT /api/social/location`. Replaces an earlier per-tab timer that lived inside `MapTab`.
+
+## Features
+
+### Startup
+First moments of the app lifecycle — native splash, Flutter widget tree bootstrap, ASP.NET Core service pipeline init. No user interaction; goal is to reach the auth/home route as fast as possible. Location is never part of this chain (see Location Permission below).
+
+- **Backend**: `Program.cs` is a thin entry point — delegates entirely to `ServiceExtensions` (see Shared Infrastructure below) then runs the app. Scalar UI replaces Swagger for API docs.
+- **Frontend**: `main()`'s `RootApp` initializes the Riverpod `ProviderScope`, starts the app-lifetime location monitor, and owns the persistent update overlay, then hands off to `SplashScreen`. Splash is self-contained: it fetches version+auth info itself (`app_version_service`), sets GoRouter's initial route (home/login) on success, shows a retry banner on failure (a real server response is mandatory — the app never guesses home vs. login), and blocks on any pending update dialog before fading into `App`. Earlier `startup_gate`/`location_gate` widgets were removed — their responsibilities folded into `SplashScreen`, then location-gating was removed entirely once "location must never block app entry" became the explicit product decision.
+
+### Entry (Google Sign-In)
+OAuth-only auth, `/api/auth` endpoints. A user with no valid token lands here; account is created automatically on first sign-in. On success, GoRouter redirects to Home.
+
+- **Backend**: `AuthController` exposes `POST /signin/oauth` and `POST /refresh`. `AuthService.SignInWithOAuthAsync` resolves the provider via `IOAuthProviderFactory` → `IOAuthProvider.VerifyTokenAsync` (only `GoogleOAuthProvider` implemented, verifies via Google's `tokeninfo` endpoint) → looks up `AuthModel` by a deterministic `authId` (MD5 of `"{authType}/{sub}"`) → creates or updates the account → `TokenService` issues an access token (JWT HS256, 1h expiry) + a cryptographically random refresh token. `POST /refresh` validates + revokes the old `RefreshTokenModel` and issues a new pair — refresh tokens are one-time-use, each refresh rotates the token. Adding a new OAuth provider only requires implementing `IOAuthProvider` and registering it in `ServiceExtensions` — the factory picks it up automatically.
+- **Frontend**: `LoginScreen` is the sole auth entry point — a single "Continue with Google" button (the password form and separate Register screen were both removed). `AuthNotifier.signInWithOAuth()` → `AuthRepository` → `GoogleSignInProvider.getIdToken()` (native Google sign-in) → `AuthApiClient` posts to `/signin/oauth` → tokens persisted to `FlutterSecureStorage`. A 401 anywhere in the app triggers `AuthRepository._performRefresh()` (calls `/refresh`, stores new tokens, retries the original request) — this is the silent-refresh path the shared Dio interceptor relies on.
+
+### Home
+Main hub after login: conversation list, friend management, group creation/management, logout. `HomeScreen.initState` is the **bootstrap point for all real-time and background services** — starts `LocationUploadService` and connects the SignalR hub, both active for the lifetime of the home session.
+
+- **Backend**: `SocialController` (`/api/social`) — friend search/requests, DM creation, group CRUD, member role management, proximity-based nearby-user discovery. Conversation IDs are deterministic MD5 of sorted participant IDs (O(1) DM lookup, no secondary index); group IDs are MD5 of `"group:{creatorId}:{timestamp}"`. Member locations live inside `GroupModel.Members[].Location`, updated via `PUT /api/social/groups/{id}/location`.
+- **Frontend**: `HomeScreen` (conversation list, pull-to-refresh, logout), `AddConversationScreen` (search + start DM/group), `GroupManageScreen` (members/roles), all via `SocialApiClient` → `social_data_provider`.
+
+### Conversation (Chat)
+Real-time direct + group chat, delivered via SignalR WebSocket push (HTTP polling removed). `ConversationScreen` is a tab container: **Chat tab** (live messages) + **Map tab** (see Live Map below).
+
+- **Backend**: `ChatController` (`/api/chat`) — `GET /messages`, `POST /messages` (send + SignalR broadcast + FCM push), `PUT /read`. `ChatHub` (SignalR, `/hubs/chat`) groups each connection by `UserId` (personal channel, not per-conversation — see the SignalR pattern under Shared Infrastructure). Message IDs are deterministic MD5 of `"{conversationId}:{order}"` (prevents duplicate inserts on retry); unread count = `totalMessages - userLastReadOrder`. After the SignalR broadcast, `SendMessage` also sends an FCM push to other members via `IPushNotificationService`, wrapped in its own try/catch — push is best-effort and must never break message sending.
+- **Frontend**: `chat_messages_provider` (`AsyncNotifierProvider`) loads messages on open, `append()` inserts real-time SignalR messages without re-fetching. `ChatTab` subscribes to `SignalRService.onNewMessage` filtered by conversation. Push notifications: `PushNotificationService` shows a local notification unless the target conversation is the one currently on-screen (`ActiveConversationTracker`); tap navigates via `rootNavigatorKey`.
+
+### Live Map
+Live location sharing inside a group conversation — the second tab in `ConversationScreen`. Polls member positions every 30 s; offers in-app OSRM-based navigation (route + ETA drawn on the map, no Google Maps handoff). Own-position upload is handled globally by `LocationUploadService`, not by this tab.
+
+- **Backend**: `UserLocation` (one document per user, `Id = userId` — upsert by primary key, zero index overhead) plus `LocationDto` embedded in `GroupMemberDto` so the client gets positions in the same group fetch. The upsert endpoint lives on `SocialController` (`PUT /api/social/groups/{id}/location`), since location updates are part of the group lifecycle.
+- **Frontend**: `MapTab` — `flutter_map` view, `Timer(30s)` polls `SocialApiClient.getGroup()`/`getDmLocation()` and updates pins. Tapping "Navigate" fetches a driving route from the public OSRM demo server (`router.project-osrm.org`, no API key) and draws it as a polyline with a distance/ETA banner.
+
+## Shared Infrastructure
+
+Cross-cutting plumbing used by every feature — nothing here is specific to a single user flow.
+
+### Backend (`Api/`)
+
+| Component | Purpose |
+|---|---|
+| `ServiceExtensions` | Registers all services, JWT bearer, MongoDB, Scalar/OpenAPI; defines middleware pipeline order |
+| `RequestContextMiddleware` | Extracts JWT claims into `TellMe` ambient context on every request |
+| `RequestContext` | POCO holding `UserId` and `Username` for the current request |
+| `TellMe` | `AsyncLocal<RequestContext>` static accessor — provides caller identity without constructor injection |
+| `IDatabaseContext` | Interface: typed MongoDB collection accessors |
+| `MongoDbContext` | Implementation of `IDatabaseContext` — collection factory wrapping `IMongoDatabase` |
+| `MongoClientFactory` | Singleton `MongoClient` with connection pool; registered via `AddSingleton` |
+| `ChecksumExtension` | MD5-based deterministic ID generation (`ToMd5()` extension on `string`) |
+| `StringExtension` | General string utilities used across controllers and services |
+| `RepositoryItem` | Generic base class for MongoDB documents (`Id`, serialization helpers) |
+| `appsettings` | Root API configuration — Google `WebClientId`, JWT settings, logging |
+| `AppController` | `GET /api/app/version` (deploy-check only, no auth) + `POST /api/app/authenticate` (app's cold-start auth decision — validates/refreshes tokens) |
+
+### Frontend (`Client/trackmate/lib/`)
+
+| Component | Purpose |
+|---|---|
+| `app` | Root `MaterialApp.router` widget — wires `GoRouter` and `AppTheme` |
+| `app_router` | GoRouter configuration; auth-redirect guard watching `authStateProvider` |
+| `api_constants` | Base URL and all endpoint path constants |
+| `app_theme` | Material 3 `ThemeData` — light theme only |
+| `error_utils` | Extracts user-friendly error messages from `DioException` and server responses |
+| `geo_utils` | Straight-line (haversine) distance + formatting — shared by the map tab and DM distance subtitle |
+| `validators` | Form field validators: required, email, min-length, password match |
+| `app_scaffold` | Shared `Scaffold` wrapper with consistent `AppBar` styling |
+| `loading_button` | `ElevatedButton` that shows a `CircularProgressIndicator` while `isLoading` |
+| `app_providers` | Root-level Riverpod `ProviderScope` overrides (used in tests and `main()`) |
+| `signal_r_service` | Wraps `signalr_netcore` `HubConnection`; exposes `Stream<ChatMessage>` for real-time messages |
+| `signal_r_provider` | Riverpod providers that manage `SignalRService` lifecycle and auto-connect on auth state |
+| `location_upload_service` | Periodic 30-s background GPS upload service; started by `HomeScreen` on mount |
+| `location_status_service` | App-lifetime location awareness (`locationAvailableNotifier`, `attemptEnableLocation()`); started by `main.dart`, read by home's banner and the map's hard gate |
+| `app_version_service` | Fetches frontend (`pubspec.yaml`) version + calls `/api/app/authenticate` — the app's cold-start auth decision, combined with the backend version string |
+| `update_checker` | Compares app vs. backend version (major.minor only); holds `updateSeverityNotifier` |
+| `update_dialog` | `UpdateOverlay` widget — renders the update prompt, drives the in-app download/install progress UI |
+| `update_downloader` | Downloads the update APK in-app via `Dio` and hands off to `open_filex` for install |
+| `build_gradle` | Android/Gradle build config — signing, `applicationId`, arm64-v8a-only native library restriction |
+| `android_manifest` | App-level `AndroidManifest.xml` — permissions, main activity, FCM default-notification-channel meta-data |
+| `pubspec` | Project manifest — version, all dependencies |
+
+**Shared Dio instance chain**
+```
+AuthApiClient.dio   ← one Dio instance with base URL + JWT interceptor
+        ↓ shared
+SocialApiClient (Home)   uses same Dio → inherits headers + 401 auto-refresh
+ChatApiClient (Conversation)   uses same Dio → inherits headers + 401 auto-refresh
+```
+
+**Real-time & background services**
+```
+signal_r_provider
+    ↓ signalRServiceProvider    singleton HubConnection
+    ↓ signalRConnectionProvider watches authStateProvider → connect/disconnect
+
+location_upload_service
+    ↓ locationUploadServiceProvider   Timer.periodic(30s) → PUT /api/social/location
+    └─ started by HomeScreen.initState
+    └─ skips its tick if locationAvailableNotifier is false
+```
+
+**Location awareness (non-blocking, except on the map)**
+```
+main.dart RootApp.initState → locationStatusMonitor.start()   (app-lifetime, independent of splash/routing)
+    ↓ Geolocator.getServiceStatusStream() → recheck()   (real-time GPS-toggle changes)
+    ↓ AppLifecycleState.resumed → recheck()             (catches permission changes, no stream for those)
+    ↓
+locationAvailableNotifier (ValueNotifier<bool>)
+    ├─ read by HomeScreen  → non-blocking, non-dismissing reminder banner
+    └─ read by MapTab      → hard gate, replaces the map entirely (the one mandatory case)
+
+attemptEnableLocation() — shared fix-it action for both banner and gate:
+  checkPermission() → requestPermission() if denied (native chooser) → openAppSettings() if deniedForever
+  → if granted but service off → openLocationSettings()
+  → recheck()
+```
+
+**GoRouter guard**
+```
+app_router
+    ↓ watches authStateProvider
+    ├─ unauthenticated → redirect to /login
+    └─ authenticated   → allow through to /home, /conversation/:id, etc.
+```
+
+---
+
+## Migration status (KnowledgeGraph → docs/)
+
+- [x] `_Shared` (this doc + [CODING_STANDARDS.md](CODING_STANDARDS.md), [DECISIONS.md](DECISIONS.md), [WORKFLOWS.md](WORKFLOWS.md))
+- [x] `01_Startup`
+- [x] `02_LocationPermission`
+- [x] `03_Entry`
+- [x] `04_Home`
+- [x] `05_Conversation`
+- [x] `06_Map`
+
+All KG features migrated. `KnowledgeGraph/` folder removed — see [DECISIONS.md](DECISIONS.md).
