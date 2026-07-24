@@ -8,31 +8,20 @@ TrackMate — real-time location-sharing and group chat mobile app. ASP.NET Core
 
 ## Commands
 
-**Backend** (`Api/`, solution file is `TrackMate.slnx`)
 ```bat
-run-api.bat                                          :: restore + build + run on http://localhost:5001 (behind local nginx on :80)
-dotnet restore Api\TrackMate.slnx
-dotnet build Api\TrackMate.slnx
-dotnet run --project Api\TrackMate.Api\TrackMate.Api.csproj --launch-profile http
-```
-No test project exists in `Api/` currently.
-
-**Frontend** (`Client/trackmate/`)
-```bat
-run-client.bat                                       :: adb reverse tcp:80 tcp:80, then flutter run -d android
-flutter pub get
-flutter analyze                                      :: lint (flutter_lints, see analysis_options.yaml)
-flutter test                                         :: run all tests
-flutter test test/widget_test.dart                   :: run a single test file
+run-api.bat       :: backend: restore + build + run on http://localhost:5001 (behind local nginx on :80) — full command set: Api/CLAUDE.md
+run-client.bat    :: frontend: adb reverse tcp:80 tcp:80, then flutter run -d android — full command set: Client/trackmate/CLAUDE.md
 ```
 
-**Local environment mirrors the Oracle VM**: locally, nginx sits in front of Kestrel exactly like prod — nginx listens on `:80` and reverse-proxies to Kestrel on `:5001`; prod's nginx on `trackmate.ttzs.live` proxies to Kestrel `:5001` on the Oracle VM the same way. Run the `env-setup-local` skill to install/configure/repair this — full steps live in that skill, not here. That skill also requires a local MongoDB instance on `:27017` (dev config, prod uses Atlas) — `run-api.bat` alone will start but every DB-touching request fails without it.
+**Local environment mirrors the Oracle VM**: nginx `:80` in front of Kestrel `:5001`, same shape as prod. Set up/repair via the `env-setup-local` skill — also installs/checks the required local MongoDB on `:27017` (dev config, prod uses Atlas); `run-api.bat` alone starts but every DB-touching request fails without it. Full detail: [docs/WORKFLOWS.md](docs/WORKFLOWS.md#local-dev-environment).
 
-**Android device over USB**: the client's `ApiConstants.baseUrl` is `http://localhost` ([api_constants.dart](Client/trackmate/lib/core/constants/api_constants.dart)), routed through local nginx on `:80`. On a physical device connected via USB, `localhost` resolves to the device itself, not the host machine — run `adb reverse tcp:80 tcp:80` after every USB reconnect/reboot to forward it. On an emulator, use `10.0.2.2` instead (no port needed — nginx is on the default HTTP port `80`). The debug build permits cleartext HTTP to `localhost`/`10.0.2.2` via `android/app/src/debug/res/xml/network_security_config.xml`; release builds block cleartext (real HTTPS via nginx in prod).
+**Android device over USB**: `localhost` inside the device resolves to itself, not the host — run `adb reverse tcp:80 tcp:80` after every USB reconnect/reboot (`run-adb` skill). Emulator: use `10.0.2.2` instead. Full detail: [docs/WORKFLOWS.md](docs/WORKFLOWS.md#local-dev-environment).
 
 **No device connected**: skip run/launch step after code change. No adb, no `flutter run`, no device connect prompt. Code change alone done.
 
-**Release build**: `flutter build appbundle` (uploads to Play Console — see [docs/WORKFLOWS.md](docs/WORKFLOWS.md) for the full process, versioning scheme, and the Google Sign-In package/signing-cert coupling to watch out for).
+**Release build**: see [docs/WORKFLOWS.md](docs/WORKFLOWS.md) for the AAB/APK process, versioning scheme, and the Google Sign-In signing-cert coupling to watch for.
+
+**CI**: `.github/workflows/ci.yml` runs backend build + frontend analyze/test on every push/PR to `main` — see [docs/WORKFLOWS.md](docs/WORKFLOWS.md#continuous-integration).
 
 ## Sub-project guidance
 - `Api/CLAUDE.md` — backend-specific conventions and quick reference (loaded automatically when working inside `Api/`).
@@ -44,13 +33,9 @@ flutter test test/widget_test.dart                   :: run a single test file
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — feature map, layering, cross-cutting patterns, shared infrastructure
 - [docs/CODING_STANDARDS.md](docs/CODING_STANDARDS.md) — naming/style/error-handling conventions, backend and frontend
 - [docs/DECISIONS.md](docs/DECISIONS.md) — why past architecture/process decisions were made
-- [docs/WORKFLOWS.md](docs/WORKFLOWS.md) — release, deploy, versioning, local dev environment
+- [docs/WORKFLOWS.md](docs/WORKFLOWS.md) — release, deploy, versioning, local dev environment, CI
 
-These are kept **high-level** — narrative architecture and rationale, not a per-class/per-file reference. For file-level detail, read the code directly.
-
-Quick orientation, not a substitute for the docs:
-- Backend is four-project layered: `TrackMate.Api` (controllers, hubs, DI/middleware wiring) → `TrackMate.Application` (interfaces only) → `TrackMate.Infrastructure` (Mongo, OAuth, service implementations) → `TrackMate.Domain` (models, DTOs, helpers, no dependency on the others).
-- Client is feature-first: `lib/features/<feature>/{data,domain,presentation}`, plus `lib/core/` (router, providers, constants, shared services) and `lib/shared/` (shared widgets). State is Riverpod, routing is GoRouter.
+These are kept **high-level** — narrative architecture and rationale, not a per-class/per-file reference. For file-level detail, read the code directly, or `Api/CLAUDE.md`/`Client/trackmate/CLAUDE.md` for project layout.
 
 When code and `docs/` disagree, trust the code and update the doc — don't propagate the stale version into new work.
 

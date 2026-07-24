@@ -59,6 +59,9 @@ Handled by the **`deploy-api`** skill.
 - Android device over USB: client's `baseUrl` is `http://localhost`, which resolves to the device itself over USB — run `adb reverse tcp:80 tcp:80` after every USB reconnect/reboot (the **`run-adb`** skill does this). Emulator: use `10.0.2.2` instead, no port needed.
 - Debug builds permit cleartext HTTP to `localhost`/`10.0.2.2` via `android/app/src/debug/res/xml/network_security_config.xml`; release builds block cleartext (real HTTPS via nginx in prod, see the HTTPS-only decision in [DECISIONS.md](DECISIONS.md)).
 
+## Continuous Integration
+`.github/workflows/ci.yml` runs on every push/PR to `main`: backend job (`dotnet restore`/`build` on `Api/TrackMate.slnx`), frontend job (`flutter pub get`, `flutter analyze --no-fatal-infos`, `flutter test`). Gates compile/lint/test only — no deploy automation; shipping stays manual via the `deploy-api`/`build-release-apk` skills.
+
 ## Related skills
 | Skill | Purpose |
 |---|---|
@@ -69,9 +72,5 @@ Handled by the **`deploy-api`** skill.
 | `update-version` | Bump version across API + client, then commit |
 | `update-docs` | Scan recent changes, propose + apply doc updates |
 
-## Release log
-- **2026-07-24** — v2.2.0+6. Built raw APK (arm64, signed with real upload keystore), pointed at prod API `https://trackmate.ttzs.live`, uploaded to `oracle:/var/www/trackmate-downloads/app-release.apk`.
-- **2026-07-24** — v2.3.0+7. Same process, no signing-key change.
-
-## Deploy log
-- **2026-07-24** — v2.2.0 deployed via `deploy-api` skill: `dotnet publish` → `scp` → `systemctl restart trackmate-api.service`. Shipped `POST /api/app/authenticate` (server-side startup auth decision) and chat read-receipts/delivery-ticks (`ChatHub.AckDelivered`, `MessagesRead` broadcast). Verified live via `curl https://trackmate.ttzs.live/api/app/version` → `{"version":"2.2.0"}`.
+## Release & deploy history
+Not tracked here as a manual log — it drifts stale (this section previously stopped at v2.3.0 while the repo had already moved to v2.4.0) and duplicates what git already records reliably. For version-bump commits: `git log --oneline -- Client/trackmate/pubspec.yaml Api/TrackMate.Api/TrackMate.Api.csproj`. For actual deploy timestamps: `ssh oracle "sudo journalctl -u trackmate-api.service --no-pager"`.
