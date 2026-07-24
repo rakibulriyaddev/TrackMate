@@ -79,7 +79,7 @@ Scaffold
 
 ## AppBar Actions
 
-`AppBar.actions` now includes `NotificationBell()` (see [[../../05_Conversation/frontend/notification_bar|notification_bar]]) before the `PopupMenuButton` (⋮) overflow menu.
+`AppBar.actions` is just the `PopupMenuButton` (⋮) overflow menu — the `NotificationBell()` bell/badge icon that used to precede it was removed per user request (see [[../../05_Conversation/frontend/notification_bar|notification_bar]], now a deleted file).
 
 ## Dependencies
 
@@ -92,7 +92,6 @@ Scaffold
 - [[../../../../core/services/location_upload_service]] — `locationUploadServiceProvider`
 - [[../../../../core/services/location_status_service]] — `locationAvailableNotifier`, `attemptEnableLocation()` (drives `_LocationOffBanner`)
 - [[../../../../core/providers/push_notification_provider]] — `pushNotificationServiceProvider`, `pushRegistrationProvider`
-- [[../widgets/notification_bar]] — `NotificationBell`
 
 ## Notes
 

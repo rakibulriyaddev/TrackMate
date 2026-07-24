@@ -13,7 +13,6 @@ import '../../../../features/auth/presentation/providers/auth_provider.dart';
 import '../../data/social_data_provider.dart';
 import '../../domain/models/conversation_item.dart';
 import '../../home_routes.dart';
-import '../widgets/notification_bar.dart';
 
 // ─────────────────────────────────────────────
 //  Design tokens
@@ -188,7 +187,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           ],
         ),
         actions: [
-          const NotificationBell(),
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert_rounded,
                 color: _AppColors.textSub, size: 20),

@@ -10,22 +10,6 @@ import '../router/app_router.dart';
 import '../../features/home/home_routes.dart';
 import 'active_conversation_tracker.dart';
 
-/// A pending/undismissed push notification, kept for the lightweight
-/// in-app "notification bar" (see push_notification_provider.dart).
-class PendingNotification {
-  const PendingNotification({
-    required this.conversationId,
-    required this.title,
-    required this.preview,
-    required this.timestamp,
-  });
-
-  final String conversationId;
-  final String title;
-  final String preview;
-  final DateTime timestamp;
-}
-
 /// Top-level background message handler — required by
 /// `FirebaseMessaging.onBackgroundMessage`, which can run in a separate
 /// isolate with no Flutter engine already spun up, hence the
@@ -41,25 +25,11 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 }
 
 /// Owns FCM registration, foreground local-notification display, and
-/// tap-to-open navigation. The in-memory "pending notifications" list that
-/// backs the in-app notification bar is reported via [onNewPending] /
-/// [onCleared] callbacks so a Riverpod notifier (the actual source of truth
-/// for UI state) can own persistence without this class depending on
-/// Riverpod itself — see push_notification_provider.dart for the wiring.
+/// tap-to-open navigation.
 class PushNotificationService {
-  PushNotificationService(
-    this._dio, {
-    required void Function(PendingNotification item) onNewPending,
-    required void Function() onCleared,
-    required void Function(String conversationId) onDismissed,
-  })  : _onNewPending = onNewPending,
-        _onCleared = onCleared,
-        _onDismissed = onDismissed;
+  PushNotificationService(this._dio);
 
   final Dio _dio;
-  final void Function(PendingNotification item) _onNewPending;
-  final void Function() _onCleared;
-  final void Function(String conversationId) _onDismissed;
 
   final FlutterLocalNotificationsPlugin _localNotifications =
       FlutterLocalNotificationsPlugin();
@@ -189,13 +159,6 @@ class PushNotificationService {
     final body =
         data['body'] as String? ?? message.notification?.body ?? '';
 
-    _onNewPending(PendingNotification(
-      conversationId: conversationId,
-      title: title,
-      preview: body,
-      timestamp: DateTime.now(),
-    ));
-
     unawaited(_showLocalNotification(
       conversationId: conversationId,
       title: title,
@@ -238,31 +201,14 @@ class PushNotificationService {
   }
 
   /// Tapping any TrackMate notification clears every pending one from the
-  /// system tray and the in-app bar (not just the tapped conversation's) —
-  /// matches common chat-app tray behavior.
+  /// system tray — matches common chat-app tray behavior.
   void _openConversationAndClearAll(String conversationId) {
     unawaited(_localNotifications.cancelAll());
-    _onCleared();
 
     final context = rootNavigatorKey.currentContext;
     if (context != null) {
       GoRouter.of(context).go(HomeRoutes.conversationPath(conversationId));
     }
-  }
-
-  /// Manual "clear all" action for the notification bar UI.
-  void clearAll() {
-    unawaited(_localNotifications.cancelAll());
-    _onCleared();
-  }
-
-  /// Per-item dismiss for the notification bar UI. Also cancels that one
-  /// conversation's system notification (harmless if the user already
-  /// swiped it away).
-  void dismiss(String conversationId) {
-    final notificationId = conversationId.hashCode & 0x7fffffff;
-    unawaited(_localNotifications.cancel(notificationId));
-    _onDismissed(conversationId);
   }
 
   void dispose() {

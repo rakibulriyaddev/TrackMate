@@ -2,11 +2,14 @@
 title: notification_bar.dart
 type: file
 dart_path: lib/features/home/presentation/widgets/notification_bar.dart
+status: removed
 ---
 
 # notification_bar.dart
 
-## Purpose
+> **REMOVED** — file deleted per user request ("no need this bell icon at all"). The bell/badge/tray UI is gone from [[../../04_Home/frontend/home_screen|home_screen.dart]]'s AppBar. The bar-state plumbing it depended on (`PendingNotification`, `NotificationBarNotifier`, `notificationBarProvider`, and `PushNotificationService`'s callback params) was removed too as dead code — see [[push_notification_provider|push_notification_provider.dart]] and [[push_notification_service|push_notification_service.dart]]. Kept below for history.
+
+## Purpose (historical)
 
 The in-app "notification bar" required alongside real OS push notifications: a bell icon with an unread-count badge in the home AppBar, opening a lightweight bottom-sheet notification center listing pending/undismissed pushes with per-item dismiss and a "Clear all" action. Backed entirely by [[push_notification_provider|push_notification_provider.dart]]'s `notificationBarProvider`.
 
