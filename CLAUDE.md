@@ -10,7 +10,7 @@ TrackMate — real-time location-sharing and group chat mobile app. ASP.NET Core
 
 **Backend** (`Api/`, solution file is `TrackMate.slnx`)
 ```bat
-run-api.bat                                          :: restore + build + run on http://localhost:7000
+run-api.bat                                          :: restore + build + run on http://localhost:5001 (behind local nginx on :80)
 dotnet restore Api\TrackMate.slnx
 dotnet build Api\TrackMate.slnx
 dotnet run --project Api\TrackMate.Api\TrackMate.Api.csproj --launch-profile http
@@ -26,7 +26,9 @@ flutter test                                         :: run all tests
 flutter test test/widget_test.dart                   :: run a single test file
 ```
 
-**Android device over USB**: the client's `ApiConstants.baseUrl` is `http://localhost:7000` ([api_constants.dart](Client/trackmate/lib/core/constants/api_constants.dart)). Kestrel serves plain HTTP in dev; nginx terminates TLS in front of it in prod. On a physical device connected via USB, `localhost` resolves to the device itself, not the host machine — run `adb reverse tcp:7000 tcp:7000` after every USB reconnect/reboot to forward it. On an emulator, change the constant to `10.0.2.2` instead. The debug build permits cleartext HTTP to `localhost`/`10.0.2.2` via `android/app/src/debug/res/xml/network_security_config.xml`; release builds block cleartext (real HTTPS via nginx in prod).
+**Local environment mirrors the Oracle VM**: locally, nginx sits in front of Kestrel exactly like prod — nginx listens on `:80` and reverse-proxies to Kestrel on `:5001`; prod's nginx on `trackmate.ttzs.live` proxies to Kestrel `:5001` on the Oracle VM the same way. Run the `env-setup-local` skill to install/configure/repair this — full steps live in that skill, not here.
+
+**Android device over USB**: the client's `ApiConstants.baseUrl` is `http://localhost` ([api_constants.dart](Client/trackmate/lib/core/constants/api_constants.dart)), routed through local nginx on `:80`. On a physical device connected via USB, `localhost` resolves to the device itself, not the host machine — run `adb reverse tcp:80 tcp:80` after every USB reconnect/reboot to forward it. On an emulator, use `10.0.2.2` instead (no port needed — nginx is on the default HTTP port `80`). The debug build permits cleartext HTTP to `localhost`/`10.0.2.2` via `android/app/src/debug/res/xml/network_security_config.xml`; release builds block cleartext (real HTTPS via nginx in prod).
 
 **No device connected**: skip run/launch step after code change. No adb, no `flutter run`, no device connect prompt. Code change alone done.
 

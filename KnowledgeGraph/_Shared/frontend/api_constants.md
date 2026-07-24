@@ -19,7 +19,7 @@ Single source of truth for every URL path and secure-storage key used in the app
 ### Auth (`/api/auth/…`)
 | Constant | Path |
 |----------|------|
-| `baseUrl` | `String.fromEnvironment('API_BASE_URL', defaultValue: 'http://localhost:7000')` — dev default is Kestrel's plain HTTP (cleartext permitted for `localhost`/`10.0.2.2` in debug builds via `network_security_config.xml`; use `10.0.2.2:7000` for Android emulator). Release builds override it at compile time with `--dart-define=API_BASE_URL=https://trackmate.ttzs.live` (see [[build_gradle]] and the `build-release-apk` skill) instead of editing this file — nginx terminates TLS in front of Kestrel in prod. |
+| `baseUrl` | `String.fromEnvironment('API_BASE_URL', defaultValue: 'http://localhost')` — dev default routes through local nginx on `:80`, which reverse-proxies to Kestrel on `:5001`, mirroring the Oracle VM's nginx-in-front-of-Kestrel shape (see the `env-setup-local` skill). Cleartext permitted for `localhost`/`10.0.2.2` in debug builds via `network_security_config.xml`; use `10.0.2.2` (no port — nginx is on the default HTTP port) for Android emulator, or `10.0.2.2:5001` to bypass nginx and hit Kestrel directly. Release builds override it at compile time with `--dart-define=API_BASE_URL=https://trackmate.ttzs.live` (see [[build_gradle]] and the `build-release-apk` skill) instead of editing this file — nginx terminates TLS in front of Kestrel in prod. |
 | `oauthSignInPath` | `POST /api/auth/signin/oauth` |
 | `refreshPath` | `POST /api/auth/refresh` |
 

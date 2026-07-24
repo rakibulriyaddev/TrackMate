@@ -18,5 +18,5 @@ if %errorlevel% neq 0 (
     exit /b %errorlevel%
 )
 
-echo [TrackMate] Starting TrackMate.Api on http://localhost:7000 ...
+echo [TrackMate] Starting TrackMate.Api on http://localhost:5001 (behind local nginx on :80 - see env-setup-local skill) ...
 dotnet run --project TrackMate.Api\TrackMate.Api.csproj --no-build --launch-profile http

@@ -3,12 +3,14 @@ class ApiConstants {
   ApiConstants._();
 
   /// Base URL for the TrackMate API.
-  /// Defaults to http://localhost:7000 for dev; override at build time with
-  /// --dart-define=API_BASE_URL=https://trackmate.ttzs.live for release builds.
-  /// Use http://10.0.2.2:7000 when testing on Android emulator.
+  /// Defaults to http://localhost for dev, routed through the local nginx
+  /// reverse proxy on :80 (mirrors prod's nginx-in-front-of-Kestrel shape —
+  /// see the env-setup-local skill); Kestrel itself listens on :5001 behind it.
+  /// Override at build time with --dart-define=API_BASE_URL=https://trackmate.ttzs.live
+  /// for release builds. Use http://10.0.2.2 when testing on Android emulator.
   static const String baseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://localhost:7000',
+    defaultValue: 'http://localhost',
   );
 
   // ─── Auth ────────────────────────────────────────────────────────────────
