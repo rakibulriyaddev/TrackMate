@@ -54,6 +54,8 @@ public class ChatController : ControllerBase
             SenderName = nameMap.GetValueOrDefault(m.SenderId, m.SenderId),
             Order = m.Order,
             Text = m.TextContent,
+            ReplyToMessageId = m.ReplyToMessageId,
+            ReplyToMessageContent = m.ReplyToMessageContent,
             SentAt = m.SentAt
         }).ToList();
 
@@ -90,13 +92,27 @@ public class ChatController : ControllerBase
             : request.Text;
         conversation.UpdatedAt = DateTime.UtcNow;
 
+        string? replyToMessageContent = null;
+        if (!string.IsNullOrWhiteSpace(request.ReplyToMessageId))
+        {
+            var repliedMessage = await _databaseContext.GetItemByIdAsync<MessageModel>(request.ReplyToMessageId);
+            if (repliedMessage != null && string.Equals(repliedMessage.ConversationId, conversationId, StringComparison.OrdinalIgnoreCase))
+            {
+                replyToMessageContent = repliedMessage.TextContent?.Length > 100
+                    ? string.Concat(repliedMessage.TextContent.AsSpan(0, 100), "…")
+                    : repliedMessage.TextContent;
+            }
+        }
+
         var message = new MessageModel
         {
             ConversationId = conversationId,
             SenderId = senderId,
             Type = MessageType.Text,
             Order = conversation.MessageCnt,
-            TextContent = request.Text
+            TextContent = request.Text,
+            ReplyToMessageId = replyToMessageContent != null ? request.ReplyToMessageId : null,
+            ReplyToMessageContent = replyToMessageContent
         };
 
         await _databaseContext.SaveItemAsync(message);
@@ -119,6 +135,8 @@ public class ChatController : ControllerBase
             SenderName = nameMap.GetValueOrDefault(senderId, senderId),
             Order = message.Order,
             Text = message.TextContent,
+            ReplyToMessageId = message.ReplyToMessageId,
+            ReplyToMessageContent = message.ReplyToMessageContent,
             SentAt = message.SentAt
         };
 

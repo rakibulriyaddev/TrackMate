@@ -13,3 +13,4 @@ Request body for `POST /api/chat/{conversationId}/messages`.
 | Property | Type |
 |----------|------|
 | `Text` | `string` (required) |
+| `ReplyToMessageId` | `string?` — id of the message being replied to, if any |

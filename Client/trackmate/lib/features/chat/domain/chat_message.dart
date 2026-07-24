@@ -9,6 +9,8 @@ class ChatMessage {
     this.text,
     required this.sentAt,
     this.isSystem = false,
+    this.replyToMessageId,
+    this.replyToMessageContent,
   });
 
   final String id;
@@ -19,4 +21,6 @@ class ChatMessage {
   final String? text;
   final DateTime sentAt;
   final bool isSystem;
+  final String? replyToMessageId;
+  final String? replyToMessageContent;
 }

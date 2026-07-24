@@ -23,10 +23,14 @@ class ChatApiClient {
   Future<ChatMessage> sendMessage({
     required String conversationId,
     required String text,
+    String? replyToMessageId,
   }) async {
     final response = await _dio.post(
       ApiConstants.messagesPath(conversationId),
-      data: {'text': text},
+      data: {
+        'text': text,
+        if (replyToMessageId != null) 'replyToMessageId': replyToMessageId,
+      },
     );
     return _parseMessage(response.data as Map<String, dynamic>);
   }
@@ -49,6 +53,8 @@ class ChatApiClient {
       text: d['text'] as String?,
       sentAt: _parseDate(d['sentAt']),
       isSystem: senderId == 'system',
+      replyToMessageId: d['replyToMessageId'] as String?,
+      replyToMessageContent: d['replyToMessageContent'] as String?,
     );
   }
 

@@ -26,6 +26,8 @@ Immutable value object representing a single chat message as returned by the API
 | `text` | `String?` | Message content (null for non-text message types, not yet used) |
 | `sentAt` | `DateTime` | Server-assigned send timestamp |
 | `isSystem` | `bool` | `true` when `senderId == "system"` — set by `ChatApiClient._parseMessage` and `SignalRService` handler |
+| `replyToMessageId` | `String?` | Id of the quoted message, if this message is a reply |
+| `replyToMessageContent` | `String?` | Denormalised snippet of the quoted message's text, rendered inside the bubble in `chat_tab.dart` |
 
 ## Notes
 

@@ -27,12 +27,12 @@ Takes the shared `Dio` from `AuthApiClient` — no authentication setup needed h
 | Method | HTTP | Endpoint | Description |
 |--------|------|----------|-------------|
 | `getMessages(conversationId)` | GET | `/api/chat/{id}/messages` | Returns `List<ChatMessage>` sorted by `order`; marked `silent` — no error SnackBar |
-| `sendMessage(conversationId, text)` | POST | `/api/chat/{id}/messages` | Returns newly created `ChatMessage` |
+| `sendMessage(conversationId, text, replyToMessageId)` | POST | `/api/chat/{id}/messages` | `replyToMessageId` optional — omitted from the request body entirely when null, rather than sent as `null`. Returns newly created `ChatMessage` |
 | `markAsRead(conversationId)` | PUT | `/api/chat/{id}/read` | Sets `LastReadMessageOrder` server-side; marked `silent` |
 
 ### `_parseMessage(d)` — private
 
-Maps raw `Map<String, dynamic>` → `ChatMessage`. Handles null-safety for all fields. Populates `senderName` from `d['senderName']`, falling back to `senderId` when absent. Sets `ChatMessage.isSystem = true` when `senderId == "system"` (used for group lifecycle events such as "You created this group." or "{Name} added.").
+Maps raw `Map<String, dynamic>` → `ChatMessage`. Handles null-safety for all fields. Populates `senderName` from `d['senderName']`, falling back to `senderId` when absent. Sets `ChatMessage.isSystem = true` when `senderId == "system"` (used for group lifecycle events such as "You created this group." or "{Name} added."). Passes `d['replyToMessageId']`/`d['replyToMessageContent']` straight through as nullable strings.
 
 ### `_parseDate(v)` — private
 

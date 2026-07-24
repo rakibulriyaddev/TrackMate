@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:trackmate/core/providers/signal_r_provider.dart';
@@ -177,6 +178,10 @@ class _ChatTabState extends ConsumerState<ChatTab> with WidgetsBindingObserver {
   /// null means "show the default tick only" (last message, if it's mine).
   String? _revealedMessageId;
 
+  /// The message the user swiped on, pending send as a reply — null means
+  /// no reply in progress, shown as a preview bar above the input.
+  ChatMessage? _replyTarget;
+
   @override
   void initState() {
     super.initState();
@@ -313,6 +318,15 @@ class _ChatTabState extends ConsumerState<ChatTab> with WidgetsBindingObserver {
     });
   }
 
+  // ── Reply (swipe on a message row) ─────────────
+
+  void _setReplyTarget(ChatMessage message) {
+    setState(() => _replyTarget = message);
+    _textFieldFocusNode.requestFocus();
+  }
+
+  void _cancelReply() => setState(() => _replyTarget = null);
+
   // ── Send message ───────────────────────────────
 
   Future<void> _sendMessage() async {
@@ -321,13 +335,18 @@ class _ChatTabState extends ConsumerState<ChatTab> with WidgetsBindingObserver {
     final user = ref.read(authStateProvider).valueOrNull;
     if (user == null) return;
 
-    setState(() => _sending = true);
+    final replyToMessageId = _replyTarget?.id;
+    setState(() {
+      _sending = true;
+      _replyTarget = null;
+    });
     _messageController.clear();
     try {
       final client = ref.read(chatApiClientProvider);
       await client.sendMessage(
         conversationId: widget.conversationId,
         text: text,
+        replyToMessageId: replyToMessageId,
       );
       ref.invalidate(messagesProvider(widget.conversationId));
       ref.invalidate(conversationListProvider);
@@ -458,27 +477,31 @@ class _ChatTabState extends ConsumerState<ChatTab> with WidgetsBindingObserver {
                           children: [
                             if (showTimestamp)
                               _TimestampDivider(date: m.sentAt),
-                            _MessageRow(
-                              text: m.text ?? '',
-                              senderId: m.senderId,
-                              senderName: isMe ? 'You' : m.senderName,
-                              isMe: isMe,
-                              showAvatar: isLastInRun,
-                              showSenderLabel: isFirstInRun,
-                              photoUrl: isMe
-                                  ? widget.myPhotoUrl
-                                  : widget.senderAvatars[m.senderId] ??
-                                      widget.dmPhotoUrl,
-                              myUserId: currentUserId,
-                              isFirstInRun: isFirstInRun,
-                              isLastInRun: isLastInRun,
-                              status: isMe
-                                  ? _statusFor(m, _peerLastReadMessageOrder,
-                                      _deliveredMessageIds)
-                                  : null,
-                              showTicks: showTicks,
-                              onTapBubble:
-                                  isMe ? () => _toggleTicks(m.id) : null,
+                            _SwipeToReplyRow(
+                              onReply: () => _setReplyTarget(m),
+                              child: _MessageRow(
+                                text: m.text ?? '',
+                                senderId: m.senderId,
+                                senderName: isMe ? 'You' : m.senderName,
+                                isMe: isMe,
+                                showAvatar: isLastInRun,
+                                showSenderLabel: isFirstInRun,
+                                photoUrl: isMe
+                                    ? widget.myPhotoUrl
+                                    : widget.senderAvatars[m.senderId] ??
+                                        widget.dmPhotoUrl,
+                                myUserId: currentUserId,
+                                isFirstInRun: isFirstInRun,
+                                isLastInRun: isLastInRun,
+                                status: isMe
+                                    ? _statusFor(m, _peerLastReadMessageOrder,
+                                        _deliveredMessageIds)
+                                    : null,
+                                showTicks: showTicks,
+                                onTapBubble:
+                                    isMe ? () => _toggleTicks(m.id) : null,
+                                replyPreviewText: m.replyToMessageContent,
+                              ),
                             ),
                           ],
                         ),
@@ -489,6 +512,16 @@ class _ChatTabState extends ConsumerState<ChatTab> with WidgetsBindingObserver {
               },
             ),
           ),
+
+          // ── Reply preview ─────────────────────────────
+          if (_replyTarget != null)
+            _ReplyPreviewBar(
+              senderName: _replyTarget!.senderId == currentUserId
+                  ? 'You'
+                  : _replyTarget!.senderName,
+              text: _replyTarget!.text ?? '',
+              onCancel: _cancelReply,
+            ),
 
           // ── Input bar ─────────────────────────────────
           _InputBar(
@@ -782,6 +815,7 @@ class _MessageRow extends StatelessWidget {
     this.status,
     this.showTicks = false,
     this.onTapBubble,
+    this.replyPreviewText,
   });
 
   final String text;
@@ -803,6 +837,9 @@ class _MessageRow extends StatelessWidget {
 
   /// Tapping the bubble toggles [showTicks] — only set when [isMe].
   final VoidCallback? onTapBubble;
+
+  /// Denormalised snippet of the quoted message, if this message is a reply.
+  final String? replyPreviewText;
 
   @override
   Widget build(BuildContext context) {
@@ -832,6 +869,7 @@ class _MessageRow extends StatelessWidget {
                       isMe: true,
                       isFirstInRun: isFirstInRun,
                       isLastInRun: isLastInRun,
+                      replyPreviewText: replyPreviewText,
                     ),
                   ),
                 ),
@@ -881,6 +919,7 @@ class _MessageRow extends StatelessWidget {
                   isMe: false,
                   isFirstInRun: isFirstInRun,
                   isLastInRun: isLastInRun,
+                  replyPreviewText: replyPreviewText,
                 ),
               ),
             ],
@@ -918,12 +957,14 @@ class _Bubble extends StatelessWidget {
     required this.isMe,
     required this.isFirstInRun,
     required this.isLastInRun,
+    this.replyPreviewText,
   });
 
   final String text;
   final bool isMe;
   final bool isFirstInRun;
   final bool isLastInRun;
+  final String? replyPreviewText;
 
   BorderRadius get _radius {
     const r = Radius.circular(18);
@@ -969,9 +1010,202 @@ class _Bubble extends StatelessWidget {
                 ),
               ],
       ),
-      child: Text(
-        text,
-        style: isMe ? _T.bubbleMy : _T.bubbleTheir,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (replyPreviewText != null && replyPreviewText!.isNotEmpty)
+            Container(
+              margin: const EdgeInsets.only(bottom: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              decoration: BoxDecoration(
+                color: isMe
+                    ? Colors.white.withValues(alpha: 0.12)
+                    : _C.background,
+                borderRadius: BorderRadius.circular(8),
+                border: Border(
+                  left: BorderSide(
+                    color: isMe
+                        ? Colors.white.withValues(alpha: 0.5)
+                        : _C.textTertiary,
+                    width: 2,
+                  ),
+                ),
+              ),
+              child: Text(
+                replyPreviewText!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.3,
+                  color: isMe
+                      ? Colors.white.withValues(alpha: 0.8)
+                      : _C.textSecondary,
+                ),
+              ),
+            ),
+          Text(text, style: isMe ? _T.bubbleMy : _T.bubbleTheir),
+        ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
+//  Swipe-to-reply (Messenger-style horizontal drag)
+// ─────────────────────────────────────────────
+class _SwipeToReplyRow extends StatefulWidget {
+  const _SwipeToReplyRow({required this.child, required this.onReply});
+
+  final Widget child;
+  final VoidCallback onReply;
+
+  @override
+  State<_SwipeToReplyRow> createState() => _SwipeToReplyRowState();
+}
+
+class _SwipeToReplyRowState extends State<_SwipeToReplyRow>
+    with SingleTickerProviderStateMixin {
+  static const double _maxDragPx = 64.0;
+  static const double _triggerDragPx = 48.0;
+
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 180),
+  )..addListener(() => setState(() {}));
+
+  bool _triggeredThisDrag = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  double get _offsetPx => _controller.value * _maxDragPx;
+
+  void _onDragStart(DragStartDetails _) {
+    _controller.stop();
+    _triggeredThisDrag = false;
+  }
+
+  void _onDragUpdate(DragUpdateDetails details) {
+    // Only rightward drag reveals the reply icon — leftward is ignored,
+    // mirroring Messenger's single-direction swipe-to-reply.
+    final nextPx =
+        (_offsetPx + details.primaryDelta!).clamp(0.0, _maxDragPx);
+    _controller.value = nextPx / _maxDragPx;
+    if (!_triggeredThisDrag && nextPx >= _triggerDragPx) {
+      _triggeredThisDrag = true;
+      HapticFeedback.selectionClick();
+    }
+  }
+
+  void _onDragEnd(DragEndDetails details) {
+    if (_triggeredThisDrag) widget.onReply();
+    _controller.animateTo(0, curve: Curves.easeOut);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onHorizontalDragStart: _onDragStart,
+      onHorizontalDragUpdate: _onDragUpdate,
+      onHorizontalDragEnd: _onDragEnd,
+      child: Stack(
+        alignment: Alignment.centerLeft,
+        children: [
+          Opacity(
+            opacity: (_offsetPx / _triggerDragPx).clamp(0.0, 1.0),
+            child: const Padding(
+              padding: EdgeInsets.only(left: 6),
+              child: Icon(
+                Icons.reply_rounded,
+                size: 20,
+                color: _C.iconSubtle,
+              ),
+            ),
+          ),
+          Transform.translate(
+            offset: Offset(_offsetPx, 0),
+            child: widget.child,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
+//  Reply Preview Bar (above the input, while composing a reply)
+// ─────────────────────────────────────────────
+class _ReplyPreviewBar extends StatelessWidget {
+  const _ReplyPreviewBar({
+    required this.senderName,
+    required this.text,
+    required this.onCancel,
+  });
+
+  final String senderName;
+  final String text;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+      decoration: const BoxDecoration(
+        color: _C.surface,
+        border: Border(top: BorderSide(color: _C.divider, width: 1)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 3,
+            height: 32,
+            color: _C.textTertiary,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Replying to $senderName',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: _C.textPrimary,
+                    letterSpacing: 0.1,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _T.hintText,
+                ),
+              ],
+            ),
+          ),
+          MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              onTap: onCancel,
+              child: const Padding(
+                padding: EdgeInsets.all(8),
+                child: Icon(
+                  Icons.close_rounded,
+                  size: 18,
+                  color: _C.iconSubtle,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

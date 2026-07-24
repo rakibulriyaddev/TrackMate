@@ -23,20 +23,21 @@ Manages chat messages within a conversation. Uses `IDatabaseContext` directly (n
 | `PUT` | `{conversationId}/read` | `[Authorize]` | Mark all messages as read |
 
 ### `GET {conversationId}/messages`
-Returns all non-deleted `MessageModel` records for the conversation, ordered by `Order` ascending, mapped to `MessageDto`.
+Returns all non-deleted `MessageModel` records for the conversation, ordered by `Order` ascending, mapped to `MessageDto` (including `ReplyToMessageId`/`ReplyToMessageContent` verbatim from the stored model — no re-resolution against the live message on read).
 
 ### `POST {conversationId}/messages`
-Body: `SendMessageRequest` (`Text`)
+Body: `SendMessageRequest` (`Text`, optional `ReplyToMessageId`)
 1. Reads `senderId = TellMe.UserId`.
 2. Loads `Conversation` by ID; returns `404` if missing.
 3. Increments `conversation.MessageCnt` — this becomes the message's `Order`.
 4. Updates `LastMessagePreview` (truncated to 100 chars + "…").
-5. Creates `MessageModel` with `Order = MessageCnt`.
-6. Saves both `message` and `conversation` (upsert).
-7. Looks up the sender's `UserConversation` and sets `LastReadMessageOrder = conversation.MessageCnt` — ensures the sender's own unread count stays 0.
-8. Resolves recipients via `GetConversationMemberIdsAsync(conversationId)` (all `UserConversation.UserId` for this conversation, distinct, non-deleted) and broadcasts the `MessageDto` to each recipient's personal SignalR channel: `_hubContext.Clients.Groups(memberIds).SendAsync("NewMessage", dto)`.
-9. **Push notification (best-effort)** — wrapped in its own `try/catch` so a push failure never breaks message sending: excludes the sender from `memberIds`, looks up any recipient's `UserConversation` for the conversation title/`IsGroup` flag, and calls [[IPushNotificationService]]`.SendNewMessagePushAsync(recipientIds, conversationId, conversationTitle, senderName, preview, isGroup)`. No-ops if there are no other recipients.
-10. Returns the new `MessageDto`.
+5. If `ReplyToMessageId` is set, loads that `MessageModel` by id and — only if found and it belongs to the same `conversationId` — snapshots its `TextContent` (truncated to 100 chars + "…") into a local `replyToMessageContent`. A `ReplyToMessageId` that fails this lookup (message not found, or belongs to a different conversation) is silently dropped — the new message is saved without any reply reference rather than erroring.
+6. Creates `MessageModel` with `Order = MessageCnt`, and `ReplyToMessageId`/`ReplyToMessageContent` set only when step 5's lookup succeeded (denormalised — so quoting still shows correct text even if the original message is later edited or deleted).
+7. Saves both `message` and `conversation` (upsert).
+8. Looks up the sender's `UserConversation` and sets `LastReadMessageOrder = conversation.MessageCnt` — ensures the sender's own unread count stays 0.
+9. Resolves recipients via `GetConversationMemberIdsAsync(conversationId)` (all `UserConversation.UserId` for this conversation, distinct, non-deleted) and broadcasts the `MessageDto` (including the reply fields) to each recipient's personal SignalR channel: `_hubContext.Clients.Groups(memberIds).SendAsync("NewMessage", dto)`.
+10. **Push notification (best-effort)** — wrapped in its own `try/catch` so a push failure never breaks message sending: excludes the sender from `memberIds`, looks up any recipient's `UserConversation` for the conversation title/`IsGroup` flag, and calls [[IPushNotificationService]]`.SendNewMessagePushAsync(recipientIds, conversationId, conversationTitle, senderName, preview, isGroup)`. No-ops if there are no other recipients.
+11. Returns the new `MessageDto`.
 
 **Only this endpoint sends pushes.** System/group-event messages (posted by `SocialController` — see [[../../04_Home/backend/SocialController|SocialController]]) intentionally do not trigger a push, even though they go through the same `MessageModel` path elsewhere.
 
