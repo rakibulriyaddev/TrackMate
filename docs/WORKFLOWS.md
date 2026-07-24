@@ -29,6 +29,7 @@ Since the app isn't currently published on Play Store, the in-app prompt (`updat
 **Implementation note — do not render the update prompt as a pushed `Route`/`showDialog`.** GoRouter's auth `redirect` reconciles the Navigator's declarative page stack on every auth-state change, popping any imperatively-pushed route that isn't part of that declarative stack — a `showDialog` on the root Navigator opens and closes within the same frame. The fix: `UpdateOverlay` is a permanent `Stack` sibling one level above `App()`, in `main.dart`'s `RootApp` — a single persistent `MaterialApp` wraps every startup phase (splash, location gate, startup gate, `App`) plus `UpdateOverlay`, driven by a plain `ValueNotifier` (`updateSeverityNotifier`). This lets the overlay render as early as the splash screen while staying immune to GoRouter's page reconciliation.
 
 ## Android release process (Play Store internal testing)
+**Not yet the live path** — set up but the app isn't published on Play Store yet; see "Raw APK sideload process" below for what's actually active today.
 1. Bump `version` in `pubspec.yaml` (via `update-version` skill).
 2. `flutter build appbundle` → produces `build/app/outputs/bundle/release/app-release.aab`.
 3. Play Console → app → Testing → Internal testing → create/select release → upload the `.aab`.
@@ -66,6 +67,7 @@ Handled by the **`deploy-api`** skill.
 | `env-setup-local` | Install/repair local nginx-in-front-of-Kestrel |
 | `run-adb` | `adb reverse tcp:80 tcp:80` for USB-connected devices |
 | `update-version` | Bump version across API + client, then commit |
+| `update-docs` | Scan recent changes, propose + apply doc updates |
 
 ## Release log
 - **2026-07-24** — v2.2.0+6. Built raw APK (arm64, signed with real upload keystore), pointed at prod API `https://trackmate.ttzs.live`, uploaded to `oracle:/var/www/trackmate-downloads/app-release.apk`.

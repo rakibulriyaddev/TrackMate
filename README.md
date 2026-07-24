@@ -2,6 +2,8 @@
 
 A real-time location-sharing and group chat mobile app.
 
+> For AI-agent/contributor conventions see [CLAUDE.md](CLAUDE.md); architecture detail lives in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## Tech Stack
 
 | Layer | Technology |
@@ -13,7 +15,8 @@ A real-time location-sharing and group chat mobile app.
 
 - **Authentication** — Google OAuth sign-in; JWT + rotating refresh token issuance and silent renewal
 - **Friend & Group Management** — user search, direct messages, group creation and member management
-- **Real-Time Chat** — messages delivered instantly via SignalR WebSocket push (no polling)
+- **Real-Time Chat** — messages delivered instantly via SignalR WebSocket push (no polling); swipe a message to reply inline
+- **Push Notifications** — FCM push for new chat messages when the app isn't in the foreground on that conversation
 - **Live Location Sharing** — background GPS upload every 30 s; group member positions visible on an in-app map
 
 ## Architecture

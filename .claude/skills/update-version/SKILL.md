@@ -13,7 +13,8 @@ Version lives in two places and must stay in sync:
 2. Update both files:
    - csproj: set `<Version>` to the new `X.Y.Z`.
    - pubspec.yaml: set the `version:` line to `X.Y.Z+B`. Reuse the same `X.Y.Z` the user gave you. For `B`, increment the existing build number by 1 unless the user specifies one.
-3. Stage only these two files and commit — no need to ask permission first, just do it:
+3. Re-read both files and confirm the `X.Y.Z` in the csproj `<Version>` matches the `X.Y.Z` in pubspec.yaml's `version:` line before committing — don't commit on a mismatch.
+4. Stage only these two files and commit — no need to ask permission first, just do it:
    ```
    git add Api/TrackMate.Api/TrackMate.Api.csproj Client/trackmate/pubspec.yaml
    git commit -m "chore: bump version to X.Y.Z"

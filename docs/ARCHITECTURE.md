@@ -35,13 +35,13 @@ Client is feature-first: `lib/features/<feature>/{data,domain,presentation}`, pl
 ## Key Cross-Cutting Patterns
 
 ### Deterministic IDs
-`ChecksumExtension.ToMd5()` (backend) turns a deterministic composite key into a short hex ID (MD5 checksum) instead of using `ObjectId`/GUID — eliminates the need for secondary unique indexes on business keys. A model overrides `RepositoryItem.GetId()` to return that composite key, e.g. `UserConversation.GetId()` → `$"{UserId}/{ConversationId}".ChecksumId()`. See the decision record in [DECISIONS.md](DECISIONS.md).
+`ChecksumExtension.ToMd5()` (`Api/TrackMate.Domain/Extesnsions/ChecksumExtension.cs` — folder name is misspelled in the actual repo, leave it as-is) turns a deterministic composite key into a short hex ID (MD5 checksum) instead of using `ObjectId`/GUID — eliminates the need for secondary unique indexes on business keys. A model overrides `RepositoryItem.GetId()` to return that composite key, e.g. `UserConversation.GetId()` → `$"{UserId}/{ConversationId}".ChecksumId()`. See the decision record in [DECISIONS.md](DECISIONS.md).
 
 ### Upsert-First Persistence
 All MongoDB writes use `ReplaceOneAsync(filter, item, new ReplaceOptions{IsUpsert=true})` — no separate insert/update distinction. `MongoDbContext.SaveItemAsync` always does `item.Id = item.GetItemId()` then that same `ReplaceOneAsync` call, for both insert and update.
 
 ### Ambient Request Context (`TellMe`)
-Caller identity (`UserId`, `Username`) is exposed via a static `AsyncLocal<RequestContext>` accessor (`TellMe`), populated by `RequestContextMiddleware` right after authentication — avoids threading the current-user ID through every service/repository method signature. Middleware order matters: `UseHttpsRedirection` → `UseAuthentication` → `UseAuthorization` → `UseMiddleware<RequestContextMiddleware>` → `MapControllers`.
+Caller identity (`UserId`, `Username`) is exposed via a static `AsyncLocal<RequestContext>` accessor (`TellMe`, `Api/TrackMate.Domain/Context/TellMe.cs`), populated by `RequestContextMiddleware` (`Api/TrackMate.Api/Middleware/RequestContextMiddleware.cs`) right after authentication — avoids threading the current-user ID through every service/repository method signature. Middleware order matters: `UseHttpsRedirection` → `UseAuthentication` → `UseAuthorization` → `UseMiddleware<RequestContextMiddleware>` → `MapControllers`.
 
 ### OAuth-Only Auth, Pluggable Providers
 Google Sign-In only, no password auth. `IOAuthProviderFactory` maps a provider name to an `IOAuthProvider` — adding a provider means registering another implementation, not touching `AuthService`. Refresh tokens are opaque, DB-stored, and rotated one-time-use; both `signin/oauth` and `refresh` sit behind a 5/min-per-IP rate limit.
@@ -50,7 +50,7 @@ Google Sign-In only, no password auth. `IOAuthProviderFactory` maps a provider n
 `ChatHub` joins each connection to a single group named after its own `UserId` (a personal channel, not a per-conversation group — avoids a gap where conversations created after connecting were invisible to that socket); `ChatController.SendMessage`/`SocialController` resolve a message's recipient `UserId`s and broadcast `NewMessage` to `Clients.Groups(recipientIds)` after each save. Flutter receives events via `SignalRService` and appends to `MessagesNotifier` without re-fetching; reconnects re-read the access token live from secure storage (not a value frozen at connect time) and are capped at 3 auto-retries. Since WebSocket handshakes can't carry custom headers, the JWT travels as `?access_token=` on the hub URL.
 
 ### Centralised Background Location Upload
-A single `LocationUploadService` (started by `HomeScreen`) uploads GPS coordinates every 30 s via `PUT /api/social/location`. Replaces an earlier per-tab timer that lived inside `MapTab`.
+A single `LocationUploadService` (`Client/trackmate/lib/core/services/location_upload_service.dart`, started by `HomeScreen`) uploads GPS coordinates every 30 s via `PUT /api/social/location`. Replaces an earlier per-tab timer that lived inside `MapTab`.
 
 ## Features
 
@@ -58,7 +58,7 @@ A single `LocationUploadService` (started by `HomeScreen`) uploads GPS coordinat
 First moments of the app lifecycle — native splash, Flutter widget tree bootstrap, ASP.NET Core service pipeline init. No user interaction; goal is to reach the auth/home route as fast as possible. Location is never part of this chain (see Location Permission below).
 
 - **Backend**: `Program.cs` is a thin entry point — delegates entirely to `ServiceExtensions` (see Shared Infrastructure below) then runs the app. Scalar UI replaces Swagger for API docs.
-- **Frontend**: `main()`'s `RootApp` initializes the Riverpod `ProviderScope`, starts the app-lifetime location monitor, and owns the persistent update overlay, then hands off to `SplashScreen`. Splash is self-contained: it fetches version+auth info itself (`app_version_service`), sets GoRouter's initial route (home/login) on success, shows a retry banner on failure (a real server response is mandatory — the app never guesses home vs. login), and blocks on any pending update dialog before fading into `App`. Earlier `startup_gate`/`location_gate` widgets were removed — their responsibilities folded into `SplashScreen`, then location-gating was removed entirely once "location must never block app entry" became the explicit product decision.
+- **Frontend**: `main()`'s `RootApp` initializes the Riverpod `ProviderScope`, starts the app-lifetime location monitor, and owns the persistent update overlay, then hands off to `SplashScreen`. Splash is self-contained: it fetches version+auth info itself (`app_version_service`), sets GoRouter's initial route (home/login) on success, shows a retry banner on failure (a real server response is mandatory — the app never guesses home vs. login), and blocks on any pending update dialog before fading into `App`. Earlier `startup_gate`/`location_gate` widgets were removed — their responsibilities folded into `SplashScreen`, then location-gating was removed entirely once "location must never block app entry" became the explicit product decision. This supersedes the location-gating half of the [DECISIONS.md](DECISIONS.md) "Cold start gates on location + auth" entry — startup blocks only on the auth/version check now, never on location.
 
 ### Entry (Google Sign-In)
 OAuth-only auth, `/api/auth` endpoints. A user with no valid token lands here; account is created automatically on first sign-in. On success, GoRouter redirects to Home.
@@ -177,14 +177,4 @@ app_router
 
 ---
 
-## Migration status (KnowledgeGraph → docs/)
-
-- [x] `_Shared` (this doc + [CODING_STANDARDS.md](CODING_STANDARDS.md), [DECISIONS.md](DECISIONS.md), [WORKFLOWS.md](WORKFLOWS.md))
-- [x] `01_Startup`
-- [x] `02_LocationPermission`
-- [x] `03_Entry`
-- [x] `04_Home`
-- [x] `05_Conversation`
-- [x] `06_Map`
-
-All KG features migrated. `KnowledgeGraph/` folder removed — see [DECISIONS.md](DECISIONS.md).
+`KnowledgeGraph/` (the old per-feature doc vault) was fully migrated into this flat `docs/` set and removed — see the "Knowledge Graph reorganized" entry (superseded) in [DECISIONS.md](DECISIONS.md).

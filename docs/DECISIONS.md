@@ -19,6 +19,7 @@ Why things are the way they are — architecture/process choices that aren't obv
 **Decision**: App startup blocks on a location-permission check and an auth check before showing any screen; the separate email/password signup flow was removed entirely.
 **Why**: Consistent with the OAuth-only auth decision below — signup is meaningless once account creation happens implicitly on first Google Sign-In. Location gating centralizes a check every downstream feature (map, location upload) needs anyway.
 **Commit**: `294481b`, docs `7630e09`.
+**Superseded (location-gating part only)**: the location-gating half of this decision no longer holds — see the "non-blocking except on Map" entry directly below, later finalized per [ARCHITECTURE.md](ARCHITECTURE.md#startup) ("location gating was removed entirely"; startup blocks only on the auth/version check now). The signup-flow removal in this entry is still current.
 
 ### 2026-07-12 — Location awareness made non-blocking except on Map
 **Decision**: Location permission is only hard-required when the user opens the Map tab; elsewhere the app degrades gracefully without it.

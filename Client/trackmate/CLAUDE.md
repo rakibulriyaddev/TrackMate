@@ -12,7 +12,7 @@ flutter analyze                                      :: lint (flutter_lints, see
 flutter test                                          :: run all tests
 flutter test test/widget_test.dart                    :: run a single test file
 ```
-Or from repo root: `run-client.bat` (`flutter run -d android`).
+Or from repo root: `run-client.bat` (runs `adb reverse tcp:80 tcp:80`, then `flutter run -d android`).
 
 **Android device over USB**: `ApiConstants.baseUrl` is `http://localhost` — on a physical device over USB, `localhost` resolves to the device itself, not the host. Run `adb reverse tcp:80 tcp:80` after every USB reconnect/reboot (`run-adb` skill). Emulator: use `10.0.2.2` instead. See [../../docs/WORKFLOWS.md](../../docs/WORKFLOWS.md#local-dev-environment).
 

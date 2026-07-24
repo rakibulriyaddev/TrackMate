@@ -78,7 +78,17 @@ nginx -s stop     :: full stop
 nginx -t          :: test config syntax before reload
 ```
 
-## 5. Start the backend
+## 5. Check local MongoDB is running
+
+`Api/TrackMate.Api/appsettings.Development.json` points the backend at `mongodb://localhost:27017` (database `TrackMate`) — a local MongoDB install, not Atlas (prod uses Atlas, see [docs/WORKFLOWS.md](../../../docs/WORKFLOWS.md#backend-release-process-oracle-cloud-vm)). Check it's reachable before starting the backend:
+
+```bat
+netstat -ano -p tcp | findstr ":27017 "
+```
+
+If nothing's listening, install MongoDB Community Server for Windows (mongodb.com/try/download/community) and start the `MongoDB` service (installer sets this up by default), or run `mongod` manually. Without this, `run-api.bat` will start but every request touching the database will fail with an unexplained connection error.
+
+## 6. Start the backend
 
 ```bat
 run-api.bat
@@ -86,15 +96,15 @@ run-api.bat
 
 Kestrel now listens on `:5001` ([launchSettings.json](../../../Api/TrackMate.Api/Properties/launchSettings.json)) — nginx proxies `:80` to it. Kestrel itself isn't meant to be hit directly anymore in this setup; nginx is the entry point, same as prod.
 
-## 6. Verify end-to-end
+## 7. Verify end-to-end
 
 ```bat
 curl http://localhost/api/app/version
 ```
 
-Expect the version JSON (e.g. `{"version":"2.3.0"}`) proxied through nginx to Kestrel. A `502 Bad Gateway` means nginx is up but Kestrel isn't (check step 5); connection refused means nginx itself isn't running (check step 4).
+Expect a version JSON response proxied through nginx to Kestrel, shaped like `{"version":"X.Y.Z"}` where `X.Y.Z` matches the current `<Version>` in `Api/TrackMate.Api/TrackMate.Api.csproj` — don't treat any specific version number as the expected value, only the shape; the csproj version changes over time. A `502 Bad Gateway` means nginx is up but Kestrel isn't (check step 6); connection refused means nginx itself isn't running (check step 4).
 
-## 7. Point the client at it
+## 8. Point the client at it
 
 - **Desktop/no device**: nothing else needed — `ApiConstants.baseUrl` already defaults to `http://localhost` ([api_constants.dart](../../../Client/trackmate/lib/core/constants/api_constants.dart)).
 - **Physical Android device over USB**: run the `run-adb` skill (`adb reverse tcp:80 tcp:80`) after every USB reconnect/reboot.
@@ -103,6 +113,6 @@ Expect the version JSON (e.g. `{"version":"2.3.0"}`) proxied through nginx to Ke
   flutter run --dart-define=API_BASE_URL=http://10.0.2.2
   ```
 
-## 8. Report
+## 9. Report
 
-Confirm: port 80 was free (or freed), nginx installed/already-present, config written, nginx running, Kestrel running on :5001, and the `curl` verification in step 6 succeeded. If any step required stopping an existing service (e.g. IIS), call that out explicitly since it changes the user's machine state beyond this repo.
+Confirm: port 80 was free (or freed), nginx installed/already-present, config written, nginx running, MongoDB reachable on :27017, Kestrel running on :5001, and the `curl` verification in step 7 succeeded. If any step required stopping an existing service (e.g. IIS), call that out explicitly since it changes the user's machine state beyond this repo.

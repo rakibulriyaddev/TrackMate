@@ -23,7 +23,6 @@ class _AppColors {
   static const surface2     = Color(0xFFE8ECF2);
   static const border       = Color(0xFFD4DAE6);
   static const accent       = Color(0xFF2C4A8F);
-  static const accentAmber  = Color(0xFF4A6080);
   static const textPrimary  = Color(0xFF0F1F3D);
   static const textSub      = Color(0xFF5A6A85);
   static const textMuted    = Color(0xFFAAB4C8);

@@ -12,7 +12,7 @@ Ask the user (if not already clear from their message):
 Never touch `pubspec.yaml`'s `version:` — user bumps that manually. Don't edit it, don't ask about bump level.
 
 ## 2. Point at production API
-`Client/trackmate/lib/core/constants/api_constants.dart`'s `baseUrl` reads `String.fromEnvironment('API_BASE_URL', defaultValue: 'http://localhost:7000')` — no source edit needed. Pass the prod URL at build time via `--dart-define` (step 5). Verify the domain against [docs/WORKFLOWS.md](../../../docs/WORKFLOWS.md) in case it changed — currently `https://trackmate.ttzs.live`.
+`Client/trackmate/lib/core/constants/api_constants.dart`'s `baseUrl` reads `String.fromEnvironment('API_BASE_URL', defaultValue: 'http://localhost')` — no source edit needed. Pass the prod URL at build time via `--dart-define` (step 5). Verify the domain against [docs/WORKFLOWS.md](../../../docs/WORKFLOWS.md) in case it changed — currently `https://trackmate.ttzs.live`.
 
 ## 3. Check release signing
 ```bash
@@ -25,7 +25,11 @@ ls Client/trackmate/android/key.properties
 ```bash
 cd Client/trackmate
 flutter pub get
+flutter analyze --no-fatal-infos
+flutter test
 ```
+Don't proceed if `analyze` or `test` fail — this is the same bar `Client/trackmate/CLAUDE.md` sets for "frontend work done," and a release build is exactly the point that bar matters most. `--no-fatal-infos` because the repo currently has ~75 pre-existing info-level lints (mostly `withOpacity` deprecation notices); only warnings/errors should block a release.
+
 Then, AAB (default, for Play Console):
 ```bash
 flutter build appbundle --target-platform android-arm64 --dart-define=API_BASE_URL=https://trackmate.ttzs.live
@@ -49,7 +53,9 @@ This local rename is cosmetic only (readable filename for manual sideloading/sha
 Confirm with `git diff` that no source files changed (pubspec.yaml included — version is manual, not this skill's job).
 
 ## 5. Upload (APK only)
-If this was a raw APK build, upload the **original** `app-release.apk` (not the renamed copy from step 4) to the nginx-served download path on the Oracle VM — this is what the in-app update dialog links to ([[update_dialog]] → `ApiConstants.apkDownloadUrl`, not Play Store):
+If this was a raw APK build, this step **overwrites the live, publicly-downloadable file real users' in-app updater points at** (`https://trackmate.ttzs.live/downloads/app-release.apk`). Stop and ask the user to explicitly confirm before running the `scp` — state the exact file and URL that will be overwritten. Do not proceed on an implicit "build a release" request alone.
+
+Once confirmed, upload the **original** `app-release.apk` (not the renamed copy from step 4) to the nginx-served download path on the Oracle VM — this is what the in-app update dialog links to (`update_dialog` → `ApiConstants.apkDownloadUrl`, not Play Store):
 ```bash
 scp "C:/WorkStation/TrackMate/Client/trackmate/build/app/outputs/flutter-apk/app-release.apk" oracle:/var/www/trackmate-downloads/app-release.apk
 ```

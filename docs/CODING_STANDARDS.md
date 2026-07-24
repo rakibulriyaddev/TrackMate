@@ -23,7 +23,7 @@ catch (Exception) { return BadRequest(...); }
 
 **Async** — every controller/service method is `async Task`. **No `CancellationToken` threading anywhere in the codebase today** — this is the current convention (or lack of one), not an oversight to silently fix. If you add cancellation support, do it deliberately and broadly, not on one endpoint.
 
-**Logging** — no `ILogger` injection anywhere; only a `Program.cs` comment mentions it. Don't add logging calls to a single file as a one-off — there's no established structured-logging convention yet.
+**Logging** — no `ILogger` injection in controllers or domain services. `PushNotificationService` (`TrackMate.Infrastructure/Services/PushNotificationService.cs`) is established precedent for `ILogger` in infrastructure services that do external I/O (FCM calls) which can fail silently otherwise — follow that precedent for new infra services in the same shape. Don't add ad hoc logging to controllers/domain services without discussing the convention first; there's no established structured-logging convention at that layer yet.
 
 **MongoDB access** — no per-entity repository classes. Controllers/services inject `IDatabaseContext`/`MongoDbContext` directly; collection name is `typeof(T).Name.ToLower()`. Deterministic-ID + upsert pattern (see [ARCHITECTURE.md](ARCHITECTURE.md#deterministic-ids)): a model overrides `RepositoryItem.GetId()` to return a composite key run through `.ChecksumId()` (MD5 hex), e.g. `UserConversation.GetId()` → `$"{UserId}/{ConversationId}".ChecksumId()`. `MongoDbContext.SaveItemAsync` always does `item.Id = item.GetItemId()` then `ReplaceOneAsync(filter, item, new ReplaceOptions{IsUpsert=true})` — same call path for insert and update, so never branch insert-vs-update yourself.
 
