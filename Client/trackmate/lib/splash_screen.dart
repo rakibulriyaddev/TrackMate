@@ -219,10 +219,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
           info.isAuthenticated ? AuthRoutes.home : AuthRoutes.login;
       setState(() => _fetchState = _FetchState.success);
       // If the fetch flagged an update, splash blocks here — it must not
-      // hand off to login/home with the prompt still open. Minor updates
-      // resolve once the user taps Later/Update; major (forced) updates
-      // never resolve on their own, so splash stays parked here until an
-      // actual update is installed.
+      // hand off to login/home with the prompt still open. Both major and
+      // minor are forced now; neither resolves on its own, so splash stays
+      // parked here until an actual update is installed.
       await _waitForUpdateDialogResolved();
       if (!mounted) return;
       await _fadeOutController.forward();

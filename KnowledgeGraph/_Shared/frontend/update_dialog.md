@@ -8,15 +8,14 @@ dart_path: lib/core/widgets/update_dialog.dart
 
 ## Purpose
 
-Renders the update prompt and drives an in-app APK download + install (no browser hand-off). The prompt severity (soft/dismissible vs. forced/blocking) comes from [[update_checker]]'s `updateSeverityNotifier`; download/install progress comes from [[update_downloader]]'s `updateDownloadNotifier`.
+Renders the update prompt and drives an in-app APK download + install (no browser hand-off). Both `UpdateSeverity` values are forced/blocking — no soft path. Severity comes from [[update_checker]]'s `updateSeverityNotifier`; download/install progress comes from [[update_downloader]]'s `updateDownloadNotifier`.
 
 ## Key Class / Functions
 
 - **`UpdateOverlay`** (`StatelessWidget`) — nested `ValueListenableBuilder`s: outer on `updateSeverityNotifier` (severity gate), inner on `updateDownloadNotifier` (download progress). Renders `SizedBox.shrink()` when severity is `null`/`none`. Otherwise renders `Positioned.fill` (guarantees full-screen tap-blocking regardless of where it sits in the `Stack`) wrapping a `Material(color: black54)` barrier centered on a plain `Dialog` (title, body copy, progress bar, actions) — **not** a pushed `Route`.
-  - `UpdateSeverity.minor` → "Later" (clears the notifier, hidden once downloading) + "Update"/"Downloading…"/"Retry" (calls `downloadAndInstallUpdate()`; clears the notifier once `DownloadStatus.done` — tapping either button, or finishing the download, counts as the user's choice). "Later" stays available even once retries are exhausted, so a minor update is never a dead end.
-  - `UpdateSeverity.major` → same download button only, no "Later"; the notifier is deliberately never cleared even on `done`, so the overlay stays up until an actual update is installed (next cold start reports a non-major version).
+  - `UpdateSeverity.minor` and `UpdateSeverity.major` are both forced now: same "Update"/"Downloading…"/"Retry" button only, no "Later". The notifier is deliberately never cleared even on `DownloadStatus.done`, so the overlay stays up for either severity until an actual update is installed (next cold start reports a version that no longer trips `compareVersions`). Prior to this change, minor had a dismissible "Later" path — removed per product decision: every flagged update, major or minor, now blocks entry until installed.
   - While `DownloadStatus.downloading`, a `LinearProgressIndicator` (indeterminate until `progress > 0`) plus a `%` label render below the body copy; `DownloadStatus.error` renders a red "Download failed" line and flips the action button to "Retry".
-  - **`exhausted`** = `status == error && attempts >= maxDownloadRetries` (see [[update_downloader]]). When true: error text switches to a permanent "Download failed after N attempts — check your connection and restart the app" message, and the Update/Retry button is hidden entirely. For a forced (major) update this is a genuine dead end by design — no "Later", no button, only a restart can retry — since there was never a way past a major prompt other than installing. For a minor update, "Later" still renders so the user can dismiss and try again another time.
+  - **`exhausted`** = `status == error && attempts >= maxDownloadRetries` (see [[update_downloader]]). When true: error text switches to a permanent "Download failed after N attempts — check your connection and restart the app" message, and the Update/Retry button is hidden entirely — a genuine dead end by design for both severities now, since there is no "Later" for either; only a restart can retry.
 - Actual download/install mechanics live in [[update_downloader]] — this file only renders state and calls `downloadAndInstallUpdate()`.
 
 ## Dependencies
@@ -24,7 +23,7 @@ Renders the update prompt and drives an in-app APK download + install (no browse
 - [[update_checker]] — `updateSeverityNotifier`, `UpdateSeverity`
 - [[update_downloader]] — `updateDownloadNotifier`, `UpdateDownloadState`, `DownloadStatus`, `downloadAndInstallUpdate()`
 - Rendered by [[main|RootApp]] as a permanent `Stack` sibling of whichever startup phase is current (not inside `App()`/`MaterialApp.router` — see [[main]])
-- [[../../01_Startup/frontend/splash_screen|splash_screen]] — blocks its own hand-off to `LocationGate`/`StartupGate` until `updateSeverityNotifier` resolves back to `none`, so a minor prompt is guaranteed to close on splash and never carries over onto login/home; a major prompt (which never resolves) parks the whole app on splash indefinitely
+- [[../../01_Startup/frontend/splash_screen|splash_screen]] — blocks its own hand-off to `LocationGate`/`StartupGate` until `updateSeverityNotifier` resolves back to `none`; since neither severity resolves on its own anymore, any flagged update (minor or major) parks the whole app on splash until installed
 
 ## Notes — download flow history
 
@@ -37,3 +36,14 @@ The original implementation pushed this as a `showDialog()` route on GoRouter's 
 Fix: render `UpdateOverlay` as a permanent `Stack` sibling of the routed content via `MaterialApp.router`'s `builder`, driven by a plain `ValueNotifier` instead of route state. `Dialog` is just a styled `Material` widget — it doesn't require a `Navigator` ancestor to render — so this works fine sitting outside GoRouter's tree entirely, and nothing GoRouter does to its own page stack can dismiss it.
 
 No `PopScope`/back-button interception is used for the forced case — since the overlay isn't inside a `Route`, `PopScope` has no `ModalRoute` to hook into. The block is purely visual/gesture (the opaque barrier covers and captures taps over the whole screen); verified on-device that pressing the Android back button does not dismiss it.
+
+## Notes — entry-point bypass audit (stale version reaching login/home)
+
+Audited whether a stale-version session can ever reach login/home without tripping the overlay:
+
+- Single Android `Activity`, single launcher `intent-filter` in `AndroidManifest.xml` — no alternate deep-link entry point into the engine.
+- Notification-tap cold start: `PushNotificationService.initialize()` (which drains `getInitialMessage()`) is only called from `home_screen.dart` — i.e. already past the version gate, since `home_screen` only builds after GoRouter has routed there. A killed app opened via notification tap still runs `main()` → `RootApp` → `SplashScreen` first.
+- No Flutter state restoration (`RestorationMixin`/`restorationScopeId`) anywhere — every process death is a genuinely fresh `main()` run, `_showSplash = true` by default.
+- `SplashScreen._waitForUpdateDialogResolved()` blocks `onComplete()` (the only thing that flips `_showSplash` to `false`) until severity resolves to `none`; since the overlay never self-clears while forced, `App()`/GoRouter/login/home widgets never even get built while stale.
+
+Conclusion: every genuine app open (cold start, notification-tap launch, task-switcher relaunch after a kill) is airtight. The one accepted gap is **not** an entry-point bypass — see [[update_checker]]'s "Known trade-off" note: a process that stays alive across a backend version bump (never killed) keeps running the stale build until the user actually force-closes and reopens it, because version is deliberately only checked at bootstrap, not on resume.

@@ -10,12 +10,10 @@ import '../services/update_downloader.dart';
 /// cause). `Dialog` is a plain widget and doesn't require a Navigator, so
 /// it renders fine here.
 class UpdateOverlay extends StatelessWidget {
-  /// Both severities are interaction-gated: the overlay stays up — blocking
-  /// the screen underneath, whatever phase is currently showing — until the
-  /// user taps a button. Minor updates resolve on "Later", or once the
-  /// download finishes and the system installer has been handed the APK.
-  /// Major (forced) updates have no "Later" and never dismiss on their own —
-  /// there is no way past this screen without actually installing.
+  /// Both severities are forced: the overlay stays up — blocking the screen
+  /// underneath, whatever phase is currently showing — until an update is
+  /// actually installed. No "Later" for either severity, no dismiss on tap —
+  /// there is no way past this screen without installing.
   const UpdateOverlay({super.key});
 
   @override
@@ -26,8 +24,6 @@ class UpdateOverlay extends StatelessWidget {
         if (severity == null || severity == UpdateSeverity.none) {
           return const SizedBox.shrink();
         }
-
-        final forced = severity == UpdateSeverity.major;
 
         return Positioned.fill(
           child: Material(
@@ -57,10 +53,8 @@ class UpdateOverlay extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: 16),
-                          Text(
-                            forced
-                                ? 'A required update is available. Please update TrackMate to continue.'
-                                : 'A new version of TrackMate is available.',
+                          const Text(
+                            'A required update is available. Please update TrackMate to continue.',
                           ),
                           if (downloading) ...[
                             const SizedBox(height: 20),
@@ -92,13 +86,6 @@ class UpdateOverlay extends StatelessWidget {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.end,
                             children: [
-                              if (!forced && !downloading)
-                                TextButton(
-                                  onPressed:
-                                      () =>
-                                          updateSeverityNotifier.value = null,
-                                  child: const Text('Later'),
-                                ),
                               if (!exhausted)
                                 TextButton(
                                   onPressed:
@@ -106,20 +93,9 @@ class UpdateOverlay extends StatelessWidget {
                                           ? null
                                           : () async {
                                             await downloadAndInstallUpdate();
-                                            // Forced updates never dismiss —
-                                            // there's no way past this screen
-                                            // without actually installing.
-                                            // Minor updates dismiss once the
-                                            // APK has been handed to the
-                                            // system installer.
-                                            if (!forced &&
-                                                updateDownloadNotifier
-                                                        .value
-                                                        .status ==
-                                                    DownloadStatus.done) {
-                                              updateSeverityNotifier.value =
-                                                  null;
-                                            }
+                                            // Never dismiss — no way past
+                                            // this screen without actually
+                                            // installing.
                                           },
                                   child: Text(
                                     downloading
