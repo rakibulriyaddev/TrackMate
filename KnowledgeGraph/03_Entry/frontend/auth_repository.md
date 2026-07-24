@@ -30,7 +30,7 @@ Takes an `OAuthProvider` (e.g. `GoogleSignInProvider`) in addition to the API cl
 
 | Method | Description |
 |--------|-------------|
-| `getStoredUser()` | Reads 4 storage keys; returns `AuthUser` if all present, `null` otherwise. Also calls `setAuthToken`. |
+| `getStoredUser()` | Reads 4 storage keys. Only `token`/`refreshToken` are load-bearing — `null` only if either of those is missing. `displayName`/`userId` fall back to decoding the token's own JWT claims (`Username`/`UserId`) if their storage key is missing, instead of nulling out the whole user. Also calls `setAuthToken`. |
 | `signInWithOAuth(OAuthProvider provider)` | Calls `provider.getIdToken()` → `_apiClient.signInWithOAuth()` → `_handleAuthResponse()` → returns `AuthUser` |
 | `logout()` | Calls `_oauthProvider.signOut()`, then clears storage and removes auth header |
 
@@ -49,6 +49,8 @@ Takes an `OAuthProvider` (e.g. `GoogleSignInProvider`) in addition to the API cl
 ## Notes
 
 JWT claims are decoded locally to avoid an extra network round-trip. Signature verification is not performed client-side — trust is handled server-side.
+
+**Real incident**: `getStoredUser()` used to require all 4 storage keys non-null. On one device, `displayName`/`userId` had gone missing (partial write or pre-upgrade schema) while `token`/`refreshToken` stayed valid — REST kept working (Dio only needs the token, set independently at splash via `AppVersionService.fetchStartupInfo`), but `authStateProvider.valueOrNull` resolved null, so anything gated on it — notably [[../../_Shared/frontend/signal_r_service|signal_r_service.dart]]'s hub connect via [[signal_r_provider]] — silently never even attempted a connection, with no recovery short of reinstalling. Fixed by only requiring `token`+`refreshToken` and re-deriving the display fields from the token's own claims via the existing `_extractClaimFromJwt` helper — self-heals on next app open instead of needing a clean reinstall.
 
 `refreshSession()` (public wrapper around `_performRefresh()`, used to rebuild an `AuthUser` from storage after a manual refresh) was removed — its only caller was `AuthNotifier.build()`'s own expiry-check-and-refresh, which is gone now that [[../../_Shared/frontend/app_version_service|app_version_service]]'s `fetchStartupInfo()` is the single place that decision gets made on cold start (see [[auth_provider]]). `_performRefresh()` itself stays — still wired to the 401 interceptor for mid-session token refresh.
 
