@@ -41,8 +41,8 @@ Play Console account creation, app registration, and the OAuth client / `google-
 ## Raw APK sideload process (current primary distribution)
 Since the app isn't currently published on Play Store, sideload APK is the actual live distribution path — handled by the **`build-release-apk`** skill:
 1. `flutter build apk --target-platform android-arm64 --dart-define=API_BASE_URL=https://trackmate.ttzs.live` → `build/app/outputs/flutter-apk/app-release.apk` (~20MB; `--target-platform` is required to actually shrink the build, `abiFilters` alone does not).
-2. `scp` the **original** `app-release.apk` (not a renamed copy) to `oracle:/var/www/trackmate-downloads/trackmate-X.Y.Z.apk`, then mirror it over the legacy fixed name (`cp` to `app-release.apk` on the VM) and prune versioned archives beyond the last 3 by mtime (`ls -t trackmate-*.apk | tail -n +4 | xargs -r rm --`).
-3. Both files matter: `trackmate-X.Y.Z.apk` is what current-code clients fetch via `ApiConstants.apkDownloadUrlForVersion()`; `app-release.apk` must keep existing and always equal the latest release, because clients built before this versioned scheme still hardcode that fixed name and would otherwise 404 on every future update check. nginx needs no config change either way — `location /downloads/` is a generic `alias`, not a per-file rewrite.
+2. `scp` the **original** `app-release.apk` (not a renamed copy) to `oracle:/var/www/trackmate-downloads/trackmate-X.Y.Z.apk`, then prune versioned archives beyond the last 3 by mtime (`ls -t trackmate-*.apk | tail -n +4 | xargs -r rm --`).
+3. `trackmate-X.Y.Z.apk` is what clients fetch via `ApiConstants.apkDownloadUrlForVersion()`. The legacy fixed `app-release.apk` mirror was removed 2026-07-26 (no client hardcodes that name anymore) — do not recreate it. nginx needs no config change either way — `location /downloads/` is a generic `alias`, not a per-file rewrite.
 4. In-app update flow (`update_downloader`) picks up the new file next time a client's version check trips.
 
 ## Backend release process (Oracle Cloud VM)

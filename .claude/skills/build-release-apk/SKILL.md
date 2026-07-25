@@ -45,23 +45,26 @@ Rename the raw APK locally to a human-readable, versioned name — read the vers
 ```bash
 cp "Client/trackmate/build/app/outputs/flutter-apk/app-release.apk" "Client/trackmate/build/app/outputs/flutter-apk/TrackMate V2.1.0.apk"
 ```
-This local rename is cosmetic only (readable filename for manual sideloading/sharing) — it must NOT change what gets uploaded to nginx in step 5, since the in-app updater links a fixed URL.
+This local rename is cosmetic only (readable filename for manual sideloading/sharing) — it must NOT change what gets uploaded to nginx in step 5.
 
 **Always pass `--target-platform android-arm64`.** This is the flag that actually restricts output to arm64-v8a — `android/app/build.gradle.kts`'s `ndk.abiFilters` alone does NOT shrink the build: it only filters native `.so` files from NDK/JNI plugins, not Flutter's own bundled engine/AOT libs (`libflutter.so`, `libapp.so`), which the Flutter tool controls via this flag, not gradle. Confirmed by testing — `abiFilters` alone left the APK at 51.6MB unchanged; only `--target-platform` actually reduced it.
 
 Confirm with `git diff` that no source files changed (pubspec.yaml included — version is manual, not this skill's job).
 
 ## 5. Upload (APK only)
-If this was a raw APK build, this step **overwrites the live, publicly-downloadable files real users' in-app updater points at**. Stop and ask the user to explicitly confirm before running the `scp`/`ssh` — state the exact version and both filenames that will be written. Do not proceed on an implicit "build a release" request alone.
+If this was a raw APK build, this step **overwrites the live, publicly-downloadable file the in-app updater points at**. Stop and ask the user to explicitly confirm before running the `scp` — state the exact version and filename that will be written. Do not proceed on an implicit "build a release" request alone.
 
-The client builds its download URL at runtime from the version the backend just reported (`ApiConstants.apkDownloadUrlForVersion`), so the server must hold a **versioned** copy per release — but older already-installed clients (built before this scheme) still hardcode the old fixed `app-release.apk` name, so that fixed file must keep existing too, always equal to the latest release, or those installs can never auto-update again.
+The client builds its download URL at runtime from the version the backend just reported (`ApiConstants.apkDownloadUrlForVersion`), so the server must hold a **versioned** copy per release. No client hardcodes the old fixed `app-release.apk` name anymore — that legacy mirror file was removed 2026-07-26 and must not be recreated.
 
-Once confirmed, upload the **original** `app-release.apk` (not the renamed copy from step 4) under the versioned server-side name (`trackmate-X.Y.Z.apk`, matching `ApiConstants.apkDownloadUrlForVersion`), then mirror it to the fixed legacy name and prune old versioned archives beyond the last 3:
+Once confirmed, upload the **original** `app-release.apk` (not the renamed copy from step 4) under the versioned server-side name (`trackmate-X.Y.Z.apk`, matching `ApiConstants.apkDownloadUrlForVersion`), then prune old versioned archives beyond the last 3:
 ```bash
 scp "C:/WorkStation/TrackMate/Client/trackmate/build/app/outputs/flutter-apk/app-release.apk" oracle:/var/www/trackmate-downloads/trackmate-2.5.0.apk
-ssh oracle "cp /var/www/trackmate-downloads/trackmate-2.5.0.apk /var/www/trackmate-downloads/app-release.apk && cd /var/www/trackmate-downloads && ls -t trackmate-*.apk | tail -n +4 | xargs -r rm --"
+ssh oracle "cd /var/www/trackmate-downloads && ls -t trackmate-*.apk | tail -n +4 | xargs -r rm --"
 ```
-(Replace `2.5.0` with the actual `pubspec.yaml` version.) The prune keeps the 3 most-recently-uploaded versioned files by mtime and deletes the rest — `app-release.apk` itself is never pruned, it's just overwritten every release. `nginx`'s `location /downloads/` is a generic `alias` (no per-file rewrite), so no nginx config change is ever needed for new filenames. The versioned `TrackMate Vx.x.x.apk` name from step 4 is local-only, for the person handling the build to tell releases apart — never upload it under that name (space instead of dash, different from the server's `trackmate-X.Y.Z.apk`). Skip this step for AAB builds — those go to Play Console manually, not this path.
+(Replace `2.5.0` with the actual `pubspec.yaml` version.) The prune keeps the 3 most-recently-uploaded versioned files by mtime and deletes the rest. `nginx`'s `location /downloads/` is a generic `alias` (no per-file rewrite), so no nginx config change is ever needed for new filenames. The versioned `TrackMate Vx.x.x.apk` name from step 4 is local-only, for the person handling the build to tell releases apart — never upload it under that name (space instead of dash, different from the server's `trackmate-X.Y.Z.apk`). Skip this step for AAB builds — those go to Play Console manually, not this path.
 
-## 6. Report
-Tell the user: output file path(s) + size (both the original and the versioned local copy, if APK), current version (unchanged), whether it was AAB or APK, whether the APK was uploaded to the download path, and the manual next step (Play Console → Testing → Internal testing → upload) if AAB — see [docs/WORKFLOWS.md](../../../docs/WORKFLOWS.md) for the full checklist.
+## 6. Update README download link (APK only, after upload confirmed)
+`README.md`'s "Download the latest release APK" link hardcodes a versioned filename (`trackmate-X.Y.Z.apk`) — there's no fixed alias anymore (removed 2026-07-26), so it goes stale every release. After a confirmed upload, `Edit` that link to the new version.
+
+## 7. Report
+Tell the user: output file path(s) + size (both the original and the versioned local copy, if APK), current version (unchanged), whether it was AAB or APK, whether the APK was uploaded to the download path, whether the README link was updated, and the manual next step (Play Console → Testing → Internal testing → upload) if AAB — see [docs/WORKFLOWS.md](../../../docs/WORKFLOWS.md) for the full checklist.

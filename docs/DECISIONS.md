@@ -4,7 +4,12 @@ Why things are the way they are — architecture/process choices that aren't obv
 
 ---
 
-### 2026-07-26 — APK download URL versioned; legacy fixed name kept as a compat mirror
+### 2026-07-26 — Legacy `app-release.apk` compat mirror removed
+**Decision**: Deleted the fixed `app-release.apk` file from `oracle:/var/www/trackmate-downloads/` and stopped the `build-release-apk` skill's mirror-copy step. Server now only ever holds versioned `trackmate-X.Y.Z.apk` archives (last 3, pruned by mtime).
+**Why**: The compat mirror below existed to keep pre-versioning clients auto-updating; no such client remains in the field, so the fixed file was pure upload/prune overhead with no consumer.
+**Commit**: (uncommitted at time of writing).
+
+### 2026-07-26 — APK download URL versioned; legacy fixed name kept as a compat mirror *(superseded same day, see above)*
 **Decision**: The in-app updater's download URL is no longer a fixed constant (`app-release.apk`); it's built at runtime from the backend-reported version (`ApiConstants.apkDownloadUrlForVersion()` → `trackmate-X.Y.Z.apk`). nginx keeps the last 3 versioned archives (pruned by mtime in the `build-release-apk` skill's upload step) instead of one file always overwritten. The old fixed `app-release.apk` name is still uploaded every release, always mirroring latest.
 **Why**: Already-installed clients built before this change have the fixed URL hardcoded and can never construct a versioned filename — dropping the fixed file would 404 their update check permanently, with no way to recover short of manual sideload. Keeping both avoids a breaking migration: new clients get precise per-version files (useful for rollback), old clients keep auto-updating through the fixed name indefinitely.
 **Commit**: `375d2e1`.
