@@ -38,6 +38,7 @@ class SignalRService {
   final _messagesReadController = StreamController<MessagesReadEvent>.broadcast();
   final _messageDeliveredController =
       StreamController<MessageDeliveredEvent>.broadcast();
+  final _reconnectedController = StreamController<void>.broadcast();
   Future<String> Function()? _getToken;
   bool _manuallyDisconnected = false;
   Future<void>? _connecting;
@@ -48,6 +49,13 @@ class SignalRService {
   Stream<MessagesReadEvent> get onMessagesRead => _messagesReadController.stream;
   Stream<MessageDeliveredEvent> get onMessageDelivered =>
       _messageDeliveredController.stream;
+
+  /// Fires when `signalr_netcore`'s own automatic-reconnect (distinct from
+  /// [_scheduleReconnect], which only covers the case where auto-reconnect
+  /// gave up entirely) re-establishes the hub after a drop — a "we're back
+  /// online" signal for anything that wants to retry/resync, e.g. the chat
+  /// outbox.
+  Stream<void> get onReconnected => _reconnectedController.stream;
 
   bool get isConnected =>
       _connection?.state == HubConnectionState.Connected;
@@ -132,6 +140,10 @@ class SignalRService {
     _connection!.onclose(({error}) {
       debugPrint('SignalR connection closed: $error');
       _scheduleReconnect();
+    });
+
+    _connection!.onreconnected(({connectionId}) {
+      _reconnectedController.add(null);
     });
 
     await _connection!.start();

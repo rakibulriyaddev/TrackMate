@@ -7,6 +7,7 @@ import 'dart:async';
 import '../../../../core/providers/push_notification_provider.dart';
 import '../../../../core/providers/signal_r_provider.dart';
 import '../../../../core/services/location_upload_service.dart';
+import '../../../chat/data/chat_outbox_service.dart';
 import '../../../../features/auth/auth_routes.dart';
 import '../../../../features/auth/presentation/providers/auth_provider.dart';
 import '../../data/social_data_provider.dart';
@@ -52,6 +53,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     ref.read(locationUploadServiceProvider).start();
     // Connect SignalR hub and listen for incoming messages.
     ref.read(signalRConnectionProvider);
+    // Retries any chat message queued while offline, once connectivity or
+    // the hub comes back — see ChatOutboxService.
+    ref.read(chatOutboxServiceProvider).start();
     _signalRSub = ref
         .read(signalRServiceProvider)
         .onNewMessage

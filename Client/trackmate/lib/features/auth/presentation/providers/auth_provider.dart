@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/services/location_upload_service.dart';
 import '../../data/auth_api_client.dart';
 import '../../data/auth_repository.dart';
 import '../../data/oauth/google_sign_in_provider.dart';
@@ -53,6 +54,9 @@ class AuthNotifier extends AsyncNotifier<AuthUser?> {
   Future<void> logout() async {
     final repository = ref.read(authRepositoryProvider);
     await repository.logout();
+    // No signed-in user left to locate — stop the foreground service rather
+    // than let it keep polling GPS/uploading with a stale token.
+    ref.read(locationUploadServiceProvider).stop();
     state = const AsyncData(null);
   }
 }

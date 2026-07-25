@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Microsoft.Extensions.Configuration;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Serializers;
@@ -65,6 +66,18 @@ namespace TrackMate.Infrastructure.MongoDB
             var collection = GetCollection<T>();
             var filter = Builders<T>.Filter.Empty;
             return await collection.Find(filter).ToListAsync();
+        }
+
+        public async Task<List<T>> GetItemsAsync<T>(
+            Expression<Func<T, bool>> filter,
+            Expression<Func<T, object>> sortBy,
+            bool sortDescending,
+            int limit) where T : RepositoryItem
+        {
+            var collection = GetCollection<T>();
+            var find = collection.Find(filter);
+            find = sortDescending ? find.SortByDescending(sortBy) : find.SortBy(sortBy);
+            return await find.Limit(limit).ToListAsync();
         }
     }
 }

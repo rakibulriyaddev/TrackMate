@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../../../core/constants/api_constants.dart';
 import '../domain/chat_message.dart';
+import '../domain/chat_messages_page.dart';
 
 /// API client for chat messages. Uses the same Dio as auth (token set after login).
 class ChatApiClient {
@@ -9,15 +10,30 @@ class ChatApiClient {
 
   final Dio _dio;
 
-  Future<List<ChatMessage>> getMessages(String conversationId) async {
+  /// Fetches a page of messages, newest-first cursor pagination.
+  /// Pass [beforeOrder] (the previous page's nextCursor) to load the next
+  /// older page. Returned messages are ascending (oldest first).
+  Future<ChatMessagesPage> getMessages(
+    String conversationId, {
+    int? beforeOrder,
+    int limit = 30,
+  }) async {
     final response = await _dio.get(
       ApiConstants.messagesPath(conversationId),
+      queryParameters: {
+        'limit': limit,
+        if (beforeOrder != null) 'beforeOrder': beforeOrder,
+      },
       options: Options(extra: {'silent': true}),
     );
-    final list = response.data as List<dynamic>? ?? [];
-    return list
-        .map((e) => _parseMessage(e as Map<String, dynamic>))
-        .toList();
+    final data = response.data as Map<String, dynamic>;
+    final list = data['messages'] as List<dynamic>? ?? [];
+    return ChatMessagesPage(
+      messages:
+          list.map((e) => _parseMessage(e as Map<String, dynamic>)).toList(),
+      hasMore: data['hasMore'] as bool? ?? false,
+      nextCursor: data['nextCursor'] as int?,
+    );
   }
 
   Future<ChatMessage> sendMessage({

@@ -11,6 +11,7 @@ class ChatMessage {
     this.isSystem = false,
     this.replyToMessageId,
     this.replyToMessageContent,
+    this.isPending = false,
   });
 
   final String id;
@@ -23,4 +24,9 @@ class ChatMessage {
   final bool isSystem;
   final String? replyToMessageId;
   final String? replyToMessageContent;
+
+  /// True for an outbox-queued message that hasn't reached the server yet
+  /// (sent while offline) — [id] is a locally generated placeholder, not a
+  /// real server ID, until [ChatOutboxService] swaps it for the real message.
+  final bool isPending;
 }

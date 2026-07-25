@@ -77,6 +77,14 @@ Future<void> attemptEnableLocation() async {
   if (permission == LocationPermission.denied) {
     permission = await Geolocator.requestPermission();
   }
+  // Android treats "all the time" (background) as a separate grant from
+  // foreground — it can't be bundled into the first prompt. A second
+  // requestPermission() call, made only once foreground is granted, is what
+  // surfaces the "Allow all the time" option (needed for the location
+  // foreground service to keep uploading while the app is minimized/closed).
+  if (permission == LocationPermission.whileInUse) {
+    permission = await Geolocator.requestPermission();
+  }
   if (permission == LocationPermission.deniedForever) {
     await Geolocator.openAppSettings();
   } else if (permission == LocationPermission.whileInUse ||

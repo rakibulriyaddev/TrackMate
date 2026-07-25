@@ -29,24 +29,36 @@ public class ChatController : ControllerBase
     }
 
     /// <summary>
-    /// Returns all messages for a conversation.
+    /// Returns a page of messages for a conversation, newest-first cursor pagination.
+    /// Pass <paramref name="beforeOrder"/> (the previous page's NextCursor) to fetch
+    /// the next older page. Response messages are ascending (oldest first).
     /// </summary>
     [HttpGet("{conversationId}/messages")]
-    public async Task<ActionResult<List<MessageDto>>> GetMessages(string conversationId)
+    public async Task<ActionResult<MessagesPageDto>> GetMessages(
+        string conversationId,
+        [FromQuery] int? beforeOrder,
+        [FromQuery] int limit = 30)
     {
         if (string.IsNullOrWhiteSpace(conversationId))
             return BadRequest("ConversationId is required.");
 
-        var allMessages = await _databaseContext.GetItemsAsync<MessageModel>();
-        var filtered = allMessages
-            .Where(m => string.Equals(m.ConversationId, conversationId, StringComparison.OrdinalIgnoreCase))
-            .Where(m => !m.IsDeleted)
-            .OrderBy(m => m.Order)
-            .ToList();
+        limit = limit <= 0 ? 30 : Math.Min(limit, 100);
 
-        var nameMap = await GetNameMapAsync(filtered.Select(m => m.SenderId).Distinct());
+        var page = await _databaseContext.GetItemsAsync<MessageModel>(
+            m => m.ConversationId == conversationId
+                && !m.IsDeleted
+                && (beforeOrder == null || m.Order < beforeOrder),
+            m => m.Order,
+            sortDescending: true,
+            limit: limit + 1);
 
-        var messages = filtered.Select(m => new MessageDto
+        var hasMore = page.Count > limit;
+        if (hasMore) page = page.Take(limit).ToList();
+        page.Reverse(); // ascending (oldest first) for display
+
+        var nameMap = await GetNameMapAsync(page.Select(m => m.SenderId).Distinct());
+
+        var messages = page.Select(m => new MessageDto
         {
             Id = m.Id,
             ConversationId = m.ConversationId,
@@ -59,7 +71,12 @@ public class ChatController : ControllerBase
             SentAt = m.SentAt
         }).ToList();
 
-        return Ok(messages);
+        return Ok(new MessagesPageDto
+        {
+            Messages = messages,
+            HasMore = hasMore,
+            NextCursor = messages.Count > 0 ? messages[0].Order : null
+        });
     }
 
     /// <summary>

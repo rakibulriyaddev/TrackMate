@@ -19,24 +19,24 @@ import 'tabs/map_tab.dart';
 //  Design Tokens
 // ─────────────────────────────────────────────
 class _AppColors {
-  static const background = Color(0xFFFBF7F2);
+  static const background = Color(0xFFF3F8EC);
   static const surface = Color(0xFFFFFFFF);
-  static const border = Color(0xFFF0E6DA);
+  static const border = Color(0xFFE3EFD3);
 
-  static const textPrimary = Color(0xFF241C14);
-  static const textTertiary = Color(0xFFB98A52);
+  static const textPrimary = Color(0xFF173404);
+  static const textTertiary = Color(0xFF639922);
 
-  static const inactiveTab = Color(0xFFB98A52);
+  static const inactiveTab = Color(0xFF639922);
 
-  static const iconDefault = Color(0xFF5B4636);
+  static const iconDefault = Color(0xFF3B6D11);
 
-  /// Faint warm chip background — toggle-pill track, group-avatar fallback.
-  static const avatarBg = Color(0xFFF4EAD9);
+  /// Faint green chip background — toggle-pill track, group-avatar fallback.
+  static const avatarBg = Color(0xFFEAF3DE);
 
-  static const avatarGradientStart = Color(0xFFFFB347);
-  static const avatarGradientEnd = Color(0xFFFF5E62);
+  static const avatarGradientStart = Color(0xFF97C459);
+  static const avatarGradientEnd = Color(0xFF639922);
 
-  static const shadow = Color(0x145A3C14);
+  static const shadow = Color(0x14173404);
   static const onlineGreen = Color(0xFF4CAF50);
   static const offlineGray = Color(0xFFBDBDBD);
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,19 +10,24 @@ import 'package:trackmate/core/providers/signal_r_provider.dart';
 import 'package:trackmate/core/services/signal_r_service.dart';
 import 'package:trackmate/features/auth/presentation/providers/auth_provider.dart';
 import 'package:trackmate/features/chat/data/chat_messages_provider.dart';
+import 'package:trackmate/features/chat/data/chat_outbox_service.dart';
 import 'package:trackmate/features/chat/domain/chat_message.dart';
 import 'package:trackmate/features/home/data/social_data_provider.dart';
 
 /// Outgoing-message delivery state, derived client-side — never persisted
 /// per-message. [seen] is a watermark comparison against the peer's own read
 /// cursor; [delivered] is populated live from an ephemeral SignalR ack.
-enum _MsgStatus { sent, delivered, seen }
+enum _MsgStatus { pending, sent, delivered, seen }
 
 _MsgStatus _statusFor(
   ChatMessage message,
   int? peerLastReadMessageOrder,
   Set<String> deliveredMessageIds,
 ) {
+  // Still sitting in the offline outbox — hasn't reached the server, so it
+  // can't be sent/delivered/seen yet. Checked first: an outbox placeholder's
+  // `order` is meaningless for the seen-watermark comparison below.
+  if (message.isPending) return _MsgStatus.pending;
   if (peerLastReadMessageOrder != null &&
       message.order <= peerLastReadMessageOrder) {
     return _MsgStatus.seen;
@@ -34,34 +40,34 @@ _MsgStatus _statusFor(
 //  Design Tokens  (mirrors conversation_screen.dart)
 // ─────────────────────────────────────────────
 class _C {
-  static const background   = Color(0xFFFBF7F2);
+  static const background   = Color(0xFFF3F8EC);
   static const surface      = Color(0xFFFFFFFF);
-  static const divider      = Color(0xFFF0E6DA);
-  static const border       = Color(0xFFF0E6DA);
+  static const divider      = Color(0xFFE3EFD3);
+  static const border       = Color(0xFFE3EFD3);
 
-  static const textPrimary  = Color(0xFF241C14);
-  static const textSecondary= Color(0xFF5B4636);
-  static const textTertiary = Color(0xFFB98A52);
+  static const textPrimary  = Color(0xFF173404);
+  static const textSecondary= Color(0xFF3B6D11);
+  static const textTertiary = Color(0xFF639922);
 
-  /// Faint warm chip background — disabled send-button fill only.
-  static const avatarBg     = Color(0xFFF4EAD9);
-  static const avatarGradientStart = Color(0xFFFFB347);
-  static const avatarGradientEnd   = Color(0xFFFF5E62);
-  static const iconSubtle   = Color(0xFFB98A52);
+  /// Faint green chip background — disabled send-button fill only.
+  static const avatarBg     = Color(0xFFEAF3DE);
+  static const avatarGradientStart = Color(0xFF97C459);
+  static const avatarGradientEnd   = Color(0xFF639922);
+  static const iconSubtle   = Color(0xFF639922);
   static const seenTick     = Color(0xFF3897F0);
 
   // Bubbles
-  static const bubbleGradientStart = Color(0xFFFF9A44);
-  static const bubbleGradientEnd   = Color(0xFFFF5E62);
+  static const bubbleGradientStart = Color(0xFF97C459);
+  static const bubbleGradientEnd   = Color(0xFF639922);
   static const myBubbleText = Color(0xFFFFFFFF);
   static const theirBubble  = Color(0xFFFFFFFF);
-  static const theirBubbleText = Color(0xFF241C14);
+  static const theirBubbleText = Color(0xFF173404);
 
   // Input bar
   static const inputBg      = Color(0xFFFFFFFF);
-  static const sendBtn      = Color(0xFFFF7A45);
+  static const sendBtn      = Color(0xFF3B6D11);
 
-  static const shadow       = Color(0x145A3C14);
+  static const shadow       = Color(0x14173404);
 }
 
 class _T {
@@ -177,6 +183,7 @@ class _ChatTabState extends ConsumerState<ChatTab> with WidgetsBindingObserver {
 
   int? _peerLastReadMessageOrder;
   final Set<String> _deliveredMessageIds = {};
+  bool _loadingOlder = false;
 
   /// The one message (mine) whose tick is currently tapped into view —
   /// null means "show the default tick only" (last message, if it's mine).
@@ -197,6 +204,7 @@ class _ChatTabState extends ConsumerState<ChatTab> with WidgetsBindingObserver {
       }
     });
     WidgetsBinding.instance.addObserver(this);
+    _scrollController.addListener(_onScroll);
     _peerLastReadMessageOrder = widget.peerLastReadMessageOrder;
     // Subscribe to real-time messages for this conversation via SignalR.
     final signalR = ref.read(signalRServiceProvider);
@@ -284,6 +292,24 @@ class _ChatTabState extends ConsumerState<ChatTab> with WidgetsBindingObserver {
     }
   }
 
+  // ── Load older messages (scroll-up pagination) ─
+  // Reversed list: the top edge (oldest messages) is maxScrollExtent, not 0.
+  // Fire the older-page fetch a bit before the user actually hits it so the
+  // fetch has time to land before they see blank space.
+  void _onScroll() {
+    if (!_scrollController.hasClients || _loadingOlder) return;
+    final position = _scrollController.position;
+    if (position.pixels < position.maxScrollExtent - 400) return;
+
+    final notifier = ref.read(messagesProvider(widget.conversationId).notifier);
+    if (!notifier.hasMore) return;
+
+    _loadingOlder = true;
+    notifier.loadMore().whenComplete(() {
+      if (mounted) _loadingOlder = false;
+    });
+  }
+
   // ── Scroll to bottom ───────────────────────────
   // The list is rendered with `reverse: true`, so scroll offset 0 IS the
   // bottom (newest message) exactly, regardless of how many items
@@ -327,6 +353,9 @@ class _ChatTabState extends ConsumerState<ChatTab> with WidgetsBindingObserver {
   void _setReplyTarget(ChatMessage message) {
     setState(() => _replyTarget = message);
     _textFieldFocusNode.requestFocus();
+    // requestFocus() alone doesn't reliably raise the IME when called from a
+    // drag gesture (vs. a direct tap on the TextField) — force it explicitly.
+    SystemChannels.textInput.invokeMethod('TextInput.show');
   }
 
   void _cancelReply() => setState(() => _replyTarget = null);
@@ -356,10 +385,53 @@ class _ChatTabState extends ConsumerState<ChatTab> with WidgetsBindingObserver {
       ref.invalidate(conversationListProvider);
       await Future<void>.delayed(const Duration(milliseconds: 100));
       if (mounted) _scrollToBottom();
+    } on DioException catch (e) {
+      if (_isNetworkError(e)) {
+        // No connectivity right now — queue it instead of losing it. Shown
+        // optimistically with a pending (clock) tick; ChatOutboxService
+        // retries once connectivity or the SignalR hub comes back.
+        final localId = pendingMessageId();
+        ref.read(messagesProvider(widget.conversationId).notifier).append(
+              ChatMessage(
+                id: localId,
+                conversationId: widget.conversationId,
+                senderId: user.userId,
+                senderName: user.displayName,
+                order: 1 << 30, // sorts last until replaced by the real message
+                text: text,
+                sentAt: DateTime.now(),
+                replyToMessageId: replyToMessageId,
+                isPending: true,
+              ),
+            );
+        ref.read(chatOutboxServiceProvider).enqueue(
+              localId: localId,
+              conversationId: widget.conversationId,
+              text: text,
+              replyToMessageId: replyToMessageId,
+            );
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        if (mounted) _scrollToBottom();
+      }
+      // Non-network errors (validation, 4xx/5xx): drop, same as before —
+      // the global error interceptor's SnackBar already told the user.
     } catch (_) {
       // Error SnackBar is shown by the global error interceptor.
     } finally {
       if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  bool _isNetworkError(DioException e) {
+    switch (e.type) {
+      case DioExceptionType.connectionError:
+      case DioExceptionType.connectionTimeout:
+      case DioExceptionType.sendTimeout:
+      case DioExceptionType.receiveTimeout:
+      case DioExceptionType.unknown:
+        return true;
+      default:
+        return false;
     }
   }
 
@@ -946,6 +1018,9 @@ class _StatusTicks extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (status == _MsgStatus.pending) {
+      return Icon(Icons.schedule, size: 13, color: _C.textTertiary);
+    }
     final seen = status == _MsgStatus.seen;
     return Icon(
       status == _MsgStatus.sent ? Icons.check : Icons.done_all,
