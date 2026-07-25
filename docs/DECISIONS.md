@@ -4,6 +4,16 @@ Why things are the way they are — architecture/process choices that aren't obv
 
 ---
 
+### 2026-07-26 — Chat delivered/seen state made durable
+**Decision**: `ChatHub.AckDelivered` now persists onto `MessageModel.DeliveredTo` instead of just relaying a fire-and-forget SignalR event; the client also refetches messages/conversation-list on SignalR reconnect.
+**Why**: A dropped connection previously left a sender's message tick stuck at "sent" forever — the delivered/seen ack only ever reached currently-connected clients live, with no way to recover missed state after a reconnect.
+**Commit**: `d2aec61`.
+
+### 2026-07-26 — Background location upload moved to an Android foreground service
+**Decision**: `LocationUploadService` no longer runs a plain `Timer.periodic` in the main isolate; it starts/stops an Android foreground service (`flutter_foreground_task`) whose own isolate (`LocationTaskHandler`) performs the GPS-fetch/upload tick.
+**Why**: Android suspends or kills app timers once the app is backgrounded or swiped away, so the previous timer-based approach silently stopped uploading location outside the foreground session — undermining the app-lifetime location-sharing feature. A foreground service is the supported way to keep a background task alive independent of the main engine.
+**Commit**: `a7fbead`.
+
 ### 2026-07-26 — Legacy `app-release.apk` compat mirror removed
 **Decision**: Deleted the fixed `app-release.apk` file from `oracle:/var/www/trackmate-downloads/` and stopped the `build-release-apk` skill's mirror-copy step. Server now only ever holds versioned `trackmate-X.Y.Z.apk` archives (last 3, pruned by mtime).
 **Why**: The compat mirror below existed to keep pre-versioning clients auto-updating; no such client remains in the field, so the fixed file was pure upload/prune overhead with no consumer.
