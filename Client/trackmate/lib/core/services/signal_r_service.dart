@@ -108,6 +108,8 @@ class SignalRService {
         text: data['text'] as String?,
         sentAt: _parseDate(data['sentAt']),
         isSystem: senderId == 'system',
+        replyToMessageId: data['replyToMessageId'] as String?,
+        replyToMessageContent: data['replyToMessageContent'] as String?,
       );
       _controller.add(message);
     });
