@@ -24,7 +24,7 @@ Client is feature-first: `lib/features/<feature>/{data,domain,presentation}`, pl
 | Feature | User Journey |
 |---------|-------------|
 | Startup | Native splash → Flutter init → DI wiring |
-| Location Permission | **Superseded** — location never blocks app entry. Non-blocking everywhere except the Map tab (see "Location awareness" diagram under Shared Infrastructure). An earlier standalone `LocationGate` widget was removed once "location must never block app entry" became the explicit product decision. |
+| Location Permission | Blocking again, app-lifetime: splash gates on it (after the update/auth check, before home/login), and `LocationStatusMonitor` re-prompts Android's native "Location Accuracy" dialog any time the OS service toggle goes off during the session (see "Location awareness" diagram under Shared Infrastructure). Supersedes the prior "never blocks app entry" non-blocking design. |
 | Entry (Google Sign-In) | OAuth-only auth; account auto-created on first sign-in; JWT + refresh token issued |
 | Home | Conversation list, friend management, groups |
 | Conversation (Chat) | Direct & group messaging; real-time delivery via SignalR |
@@ -55,10 +55,10 @@ A single `LocationUploadService` (`Client/trackmate/lib/core/services/location_u
 ## Features
 
 ### Startup
-First moments of the app lifecycle — native splash, Flutter widget tree bootstrap, ASP.NET Core service pipeline init. No user interaction; goal is to reach the auth/home route as fast as possible. Location is never part of this chain (see Location Permission below).
+First moments of the app lifecycle — native splash, Flutter widget tree bootstrap, ASP.NET Core service pipeline init. No user interaction; goal is to reach home as fast as possible while still guaranteeing location is on before handoff (see Location Permission below).
 
 - **Backend**: `Program.cs` is a thin entry point — delegates entirely to `ServiceExtensions` (see Shared Infrastructure below) then runs the app. Scalar UI replaces Swagger for API docs.
-- **Frontend**: `main()`'s `RootApp` initializes the Riverpod `ProviderScope`, starts the app-lifetime location monitor, and owns the persistent update overlay, then hands off to `SplashScreen`. Splash is self-contained: it fetches version+auth info itself (`app_version_service`), sets GoRouter's initial route (home/login) on success, shows a retry banner on failure (a real server response is mandatory — the app never guesses home vs. login), and blocks on any pending update dialog before fading into `App`. Earlier `startup_gate`/`location_gate` widgets were removed — their responsibilities folded into `SplashScreen`, then location-gating was removed entirely once "location must never block app entry" became the explicit product decision. This supersedes the location-gating half of the [DECISIONS.md](DECISIONS.md) "Cold start gates on location + auth" entry — startup blocks only on the auth/version check now, never on location.
+- **Frontend**: `main()`'s `RootApp` initializes the Riverpod `ProviderScope`, starts the app-lifetime location monitor, and owns the persistent update overlay, then hands off to `SplashScreen`. Splash is self-contained: it fetches version+auth info itself (`app_version_service`), sets GoRouter's initial route (home/login) on success, shows a retry banner on failure (a real server response is mandatory — the app never guesses home vs. login), then blocks on any pending update dialog, then blocks again on `_waitForLocationReady()` until `locationAvailableNotifier` is true, before fading into `App`. Earlier `startup_gate`/`location_gate` widgets were removed — their responsibilities folded into `SplashScreen`; location-gating was later removed entirely, then reinstated once "location must be on for the app's entire session" became the explicit product decision (the app's core feature is sharing where you are). This re-supersedes the [DECISIONS.md](DECISIONS.md) "Location awareness made non-blocking except on Map" entry — splash now blocks on both the auth/version check and location.
 
 ### Entry (Google Sign-In)
 OAuth-only auth, `/api/auth` endpoints. A user with no valid token lands here; account is created automatically on first sign-in. On success, GoRouter redirects to Home.
@@ -76,7 +76,7 @@ Main hub after login: conversation list, friend management, group creation/manag
 Real-time direct + group chat, delivered via SignalR WebSocket push (HTTP polling removed). `ConversationScreen` is a tab container: **Chat tab** (live messages) + **Map tab** (see Live Map below).
 
 - **Backend**: `ChatController` (`/api/chat`) — `GET /messages`, `POST /messages` (send + SignalR broadcast + FCM push), `PUT /read`. `ChatHub` (SignalR, `/hubs/chat`) groups each connection by `UserId` (personal channel, not per-conversation — see the SignalR pattern under Shared Infrastructure). Message IDs are deterministic MD5 of `"{conversationId}:{order}"` (prevents duplicate inserts on retry); unread count = `totalMessages - userLastReadOrder`. After the SignalR broadcast, `SendMessage` also sends an FCM push to other members via `IPushNotificationService`, wrapped in its own try/catch — push is best-effort and must never break message sending.
-- **Frontend**: `chat_messages_provider` (`AsyncNotifierProvider`) loads messages on open, `append()` inserts real-time SignalR messages without re-fetching. `ChatTab` subscribes to `SignalRService.onNewMessage` filtered by conversation. Swiping a message row (`_SwipeToReplyRow`, Messenger-style single-direction drag) sets it as `_replyTarget`, shown as a preview bar above the composer. Push notifications: `PushNotificationService` shows a local notification unless the target conversation is the one currently on-screen (`ActiveConversationTracker`); tap navigates via `rootNavigatorKey`.
+- **Frontend**: `chat_messages_provider` (`AsyncNotifierProvider`) loads messages on open, `append()` inserts real-time SignalR messages without re-fetching. `ChatTab` subscribes to `SignalRService.onNewMessage` filtered by conversation. Swiping a message row (`_SwipeToReplyRow`, Messenger-style single-direction drag) sets it as `_replyTarget`, shown as a preview bar above the composer. Push notifications: `PushNotificationService` shows a local notification unless the target conversation is the one currently on-screen (`ActiveConversationTracker`); tap clears the tray and opens Home (`rootNavigatorKey` → `HomeRoutes.home`), not the specific conversation — a direct deep-link into `ConversationScreen` from just a conversation ID (no `Conversation` object) broke the title/avatar and back-navigation.
 
 ### Live Map
 Live location sharing inside a group conversation — the second tab in `ConversationScreen`. Polls member positions every 30 s; offers in-app OSRM-based navigation (route + ETA drawn on the map, no Google Maps handoff). Own-position upload is handled globally by `LocationUploadService`, not by this tab.
@@ -122,7 +122,7 @@ Cross-cutting plumbing used by every feature — nothing here is specific to a s
 | `signal_r_service` | Wraps `signalr_netcore` `HubConnection`; exposes `Stream<ChatMessage>` for real-time messages |
 | `signal_r_provider` | Riverpod providers that manage `SignalRService` lifecycle and auto-connect on auth state |
 | `location_upload_service` | Periodic 30-s background GPS upload service; started by `HomeScreen` on mount |
-| `location_status_service` | App-lifetime location awareness (`locationAvailableNotifier`, `attemptEnableLocation()`); started by `main.dart`, read by home's banner and the map's hard gate |
+| `location_status_service` | App-lifetime location awareness (`locationAvailableNotifier`, `attemptEnableLocation()`); started by `main.dart`, gates `SplashScreen` before handoff; re-prompts Android's native "Location Accuracy" dialog (`location` package's `requestService()`) whenever the service toggle goes off, guarded against overlapping calls |
 | `app_version_service` | Fetches frontend (`pubspec.yaml`) version + calls `/api/app/authenticate` — the app's cold-start auth decision, combined with the backend version string |
 | `update_checker` | Compares app vs. backend version (major.minor only); holds `updateSeverityNotifier` |
 | `update_dialog` | `UpdateOverlay` widget — renders the update prompt, drives the in-app download/install progress UI |
@@ -149,21 +149,23 @@ location_upload_service
     ↓ locationUploadServiceProvider   Timer.periodic(30s) → PUT /api/social/location
     └─ started by HomeScreen.initState
     └─ skips its tick if locationAvailableNotifier is false
+    └─ listens to locationAvailableNotifier: false→true mid-cycle re-anchors the timer to now
+       (_restart()) instead of waiting out the stale schedule (up to 29s delay otherwise)
 ```
 
-**Location awareness (non-blocking, except on the map)**
+**Location awareness (blocking again, app-lifetime)**
 ```
 main.dart RootApp.initState → locationStatusMonitor.start()   (app-lifetime, independent of splash/routing)
-    ↓ Geolocator.getServiceStatusStream() → recheck()   (real-time GPS-toggle changes)
-    ↓ AppLifecycleState.resumed → recheck()             (catches permission changes, no stream for those)
+    ↓ Geolocator.getServiceStatusStream() → recheck() + native prompt on ServiceStatus.disabled
+    ↓ AppLifecycleState.resumed → recheck(); still unavailable → attemptEnableLocation()
     ↓
 locationAvailableNotifier (ValueNotifier<bool>)
-    ├─ read by HomeScreen  → non-blocking, non-dismissing reminder banner
-    └─ read by MapTab      → hard gate, replaces the map entirely (the one mandatory case)
+    └─ read by SplashScreen._waitForLocationReady() → blocks handoff to home/login until true
 
-attemptEnableLocation() — shared fix-it action for both banner and gate:
+attemptEnableLocation() — shared fix-it action:
   checkPermission() → requestPermission() if denied (native chooser) → openAppSettings() if deniedForever
-  → if granted but service off → openLocationSettings()
+  → if granted but service off → location package's requestService() (native "Location Accuracy"
+    dialog, same as Maps/other Play-services apps use — not the full Settings app)
   → recheck()
 ```
 

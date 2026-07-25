@@ -4,6 +4,12 @@ Why things are the way they are — architecture/process choices that aren't obv
 
 ---
 
+### 2026-07-25 — Location required app-lifetime again; splash gates on it
+**Decision**: Location must be on for the app's entire session, not just on the Map tab. `LocationStatusMonitor` re-triggers Android's native "Location Accuracy" prompt any time the OS service toggle is switched off, and `SplashScreen` blocks handoff to home/login until location is available. Home's dismissable reminder banner and the Map tab's hard-gate overlay were both removed — redundant once splash enforces it up front.
+**Why**: Sharing where you are is TrackMate's core feature, not a per-tab convenience — degrading gracefully elsewhere (per the 2026-07-12 non-blocking decision below) left too many sessions running with stale/no location. Using the OS's own resolution dialog (via the `location` package's `requestService()`) instead of a custom in-app dialog/deep link to Settings keeps the ask familiar (same dialog as Google Maps) and one tap instead of a full Settings detour.
+**Commit**: `adb2053`, `b3a7959`.
+**Supersedes**: the 2026-07-12 "Location awareness made non-blocking except on Map" entry below, and re-opens the location-gating half of "Cold start gates on location + auth" (also below) — both no longer hold.
+
 ### 2026-07-13 — HTTPS-only, everywhere
 **Decision**: Enforce HTTPS across backend and client; no plaintext HTTP fallback.
 **Why**: Closing a real gap before wider release — mixed HTTP/HTTPS paths existed from dev-mode shortcuts.
@@ -19,12 +25,13 @@ Why things are the way they are — architecture/process choices that aren't obv
 **Decision**: App startup blocks on a location-permission check and an auth check before showing any screen; the separate email/password signup flow was removed entirely.
 **Why**: Consistent with the OAuth-only auth decision below — signup is meaningless once account creation happens implicitly on first Google Sign-In. Location gating centralizes a check every downstream feature (map, location upload) needs anyway.
 **Commit**: `294481b`, docs `7630e09`.
-**Superseded (location-gating part only)**: the location-gating half of this decision no longer holds — see the "non-blocking except on Map" entry directly below, later finalized per [ARCHITECTURE.md](ARCHITECTURE.md#startup) ("location gating was removed entirely"; startup blocks only on the auth/version check now). The signup-flow removal in this entry is still current.
+**Superseded (location-gating part only)**: the location-gating half of this decision was dropped, then reinstated by the 2026-07-25 "Location required app-lifetime again" entry above — startup once again blocks on location, not just auth/version. The signup-flow removal in this entry is still current.
 
 ### 2026-07-12 — Location awareness made non-blocking except on Map
 **Decision**: Location permission is only hard-required when the user opens the Map tab; elsewhere the app degrades gracefully without it.
 **Why**: Original all-or-nothing gate blocked users from chat/social features they didn't need location for.
 **Commit**: `7d95cd9`, docs `70d2ee6`.
+**Superseded**: see the 2026-07-25 "Location required app-lifetime again" entry above — location is hard-required app-lifetime now, not just on Map.
 
 ### 2026-07-12 — OAuth-only authentication (no password auth)
 **Decision**: Google Sign-In is the only auth method. No password login/registration. Accounts are created implicitly on first successful OAuth sign-in.
