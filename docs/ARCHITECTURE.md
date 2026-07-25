@@ -124,9 +124,9 @@ Cross-cutting plumbing used by every feature — nothing here is specific to a s
 | `location_upload_service` | Periodic 30-s background GPS upload service; started by `HomeScreen` on mount |
 | `location_status_service` | App-lifetime location awareness (`locationAvailableNotifier`, `attemptEnableLocation()`); started by `main.dart`, gates `SplashScreen` before handoff; re-prompts Android's native "Location Accuracy" dialog (`location` package's `requestService()`) whenever the service toggle goes off, guarded against overlapping calls |
 | `app_version_service` | Fetches frontend (`pubspec.yaml`) version + calls `/api/app/authenticate` — the app's cold-start auth decision, combined with the backend version string |
-| `update_checker` | Compares app vs. backend version (major.minor only); holds `updateSeverityNotifier` |
+| `update_checker` | Compares app vs. backend version (major.minor only); holds `updateSeverityNotifier` and `updateLatestVersionNotifier` (the version string the download URL is built from) |
 | `update_dialog` | `UpdateOverlay` widget — renders the update prompt, drives the in-app download/install progress UI |
-| `update_downloader` | Downloads the update APK in-app via `Dio` and hands off to `open_filex` for install |
+| `update_downloader` | Downloads the update APK in-app via `Dio` — URL built at runtime from `updateLatestVersionNotifier` via `ApiConstants.apkDownloadUrlForVersion()`, not a fixed constant — and hands off to `open_filex` for install |
 | `build_gradle` | Android/Gradle build config — signing, `applicationId`, arm64-v8a-only native library restriction |
 | `android_manifest` | App-level `AndroidManifest.xml` — permissions, main activity, FCM default-notification-channel meta-data |
 | `pubspec` | Project manifest — version, all dependencies |

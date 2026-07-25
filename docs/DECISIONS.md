@@ -4,6 +4,11 @@ Why things are the way they are — architecture/process choices that aren't obv
 
 ---
 
+### 2026-07-26 — APK download URL versioned; legacy fixed name kept as a compat mirror
+**Decision**: The in-app updater's download URL is no longer a fixed constant (`app-release.apk`); it's built at runtime from the backend-reported version (`ApiConstants.apkDownloadUrlForVersion()` → `trackmate-X.Y.Z.apk`). nginx keeps the last 3 versioned archives (pruned by mtime in the `build-release-apk` skill's upload step) instead of one file always overwritten. The old fixed `app-release.apk` name is still uploaded every release, always mirroring latest.
+**Why**: Already-installed clients built before this change have the fixed URL hardcoded and can never construct a versioned filename — dropping the fixed file would 404 their update check permanently, with no way to recover short of manual sideload. Keeping both avoids a breaking migration: new clients get precise per-version files (useful for rollback), old clients keep auto-updating through the fixed name indefinitely.
+**Commit**: `375d2e1`.
+
 ### 2026-07-25 — Location required app-lifetime again; splash gates on it
 **Decision**: Location must be on for the app's entire session, not just on the Map tab. `LocationStatusMonitor` re-triggers Android's native "Location Accuracy" prompt any time the OS service toggle is switched off, and `SplashScreen` blocks handoff to home/login until location is available. Home's dismissable reminder banner and the Map tab's hard-gate overlay were both removed — redundant once splash enforces it up front.
 **Why**: Sharing where you are is TrackMate's core feature, not a per-tab convenience — degrading gracefully elsewhere (per the 2026-07-12 non-blocking decision below) left too many sessions running with stale/no location. Using the OS's own resolution dialog (via the `location` package's `requestService()`) instead of a custom in-app dialog/deep link to Settings keeps the ask familiar (same dialog as Google Maps) and one tap instead of a full Settings detour.

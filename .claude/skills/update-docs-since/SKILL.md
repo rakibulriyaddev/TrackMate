@@ -1,7 +1,7 @@
 ---
 name: update-docs-since
 description: Analyze all commits since the last saved watermark date, update the repo's narrative docs (docs/*.md, CLAUDE.md files) for anything architectural/decision/workflow-worthy, then advance the watermark to today. Use when the user asks to "sync docs since last time", "catch up docs", or run this skill by name — it self-tracks what's already been covered so nothing is re-analyzed twice.
-last_analyzed: 2026-07-25 23:59:11
+last_analyzed: 2026-07-26 00:33:31
 ---
 
 State lives in this file's frontmatter: `last_analyzed` (format `YYYY-MM-DD HH:MM:SS`, local time). Every run analyzes commits strictly after that timestamp, then — only after successful doc updates (or a confirmed no-op) — rewrites `last_analyzed` to the current local date+time. Never edit `last_analyzed` for any other reason.
