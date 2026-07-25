@@ -23,8 +23,13 @@ class ApiConstants {
   static const String appVersionPath = '/api/app/version';
   static const String authenticatePath = '/api/app/authenticate';
   /// Direct APK download, served statically by nginx (not through Play Store).
-  static const String apkDownloadUrl =
-      'https://trackmate.ttzs.live/downloads/app-release.apk';
+  /// Filenames are per-version (`app-release-X.Y.Z.apk`) — nginx keeps the
+  /// last 3 releases, so the URL must be built from the version the backend
+  /// just reported rather than a fixed name.
+  static const String apkDownloadBaseUrl =
+      'https://trackmate.ttzs.live/downloads';
+  static String apkDownloadUrlForVersion(String version) =>
+      '$apkDownloadBaseUrl/trackmate-$version.apk';
 
   // ─── Social ──────────────────────────────────────────────────────────────
   static const String mePath = '/api/social/me';

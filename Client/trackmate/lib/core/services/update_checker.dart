@@ -11,6 +11,10 @@ enum UpdateSeverity { none, minor, major }
 /// auth redirect fires, before the user ever sees it).
 final updateSeverityNotifier = ValueNotifier<UpdateSeverity?>(null);
 
+/// The backend-reported version that triggered [updateSeverityNotifier] —
+/// needed by the downloader to build the per-version download URL.
+final updateLatestVersionNotifier = ValueNotifier<String?>(null);
+
 UpdateSeverity compareVersions({
   required String currentVersion,
   required String latestVersion,

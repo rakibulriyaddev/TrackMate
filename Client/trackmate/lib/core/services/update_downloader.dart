@@ -4,6 +4,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../constants/api_constants.dart';
+import 'update_checker.dart';
 
 enum DownloadStatus { idle, downloading, done, error }
 
@@ -35,6 +36,14 @@ Future<void> downloadAndInstallUpdate() async {
   if (updateDownloadNotifier.value.status == DownloadStatus.downloading) {
     return;
   }
+  final latestVersion = updateLatestVersionNotifier.value;
+  if (latestVersion == null) {
+    updateDownloadNotifier.value = UpdateDownloadState(
+      status: DownloadStatus.error,
+      attempts: priorAttempts + 1,
+    );
+    return;
+  }
   updateDownloadNotifier.value = UpdateDownloadState(
     status: DownloadStatus.downloading,
     attempts: priorAttempts,
@@ -43,7 +52,7 @@ Future<void> downloadAndInstallUpdate() async {
     final dir = await getTemporaryDirectory();
     final path = '${dir.path}/trackmate-update.apk';
     await _dio.download(
-      ApiConstants.apkDownloadUrl,
+      ApiConstants.apkDownloadUrlForVersion(latestVersion),
       path,
       onReceiveProgress: (received, total) {
         if (total <= 0) return;

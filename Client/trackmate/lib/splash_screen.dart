@@ -198,6 +198,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       currentVersion: current,
       latestVersion: info.version,
     );
+    updateLatestVersionNotifier.value = info.version;
     return info;
   }
 

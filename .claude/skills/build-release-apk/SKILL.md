@@ -52,13 +52,16 @@ This local rename is cosmetic only (readable filename for manual sideloading/sha
 Confirm with `git diff` that no source files changed (pubspec.yaml included — version is manual, not this skill's job).
 
 ## 5. Upload (APK only)
-If this was a raw APK build, this step **overwrites the live, publicly-downloadable file real users' in-app updater points at** (`https://trackmate.ttzs.live/downloads/app-release.apk`). Stop and ask the user to explicitly confirm before running the `scp` — state the exact file and URL that will be overwritten. Do not proceed on an implicit "build a release" request alone.
+If this was a raw APK build, this step **overwrites the live, publicly-downloadable files real users' in-app updater points at**. Stop and ask the user to explicitly confirm before running the `scp`/`ssh` — state the exact version and both filenames that will be written. Do not proceed on an implicit "build a release" request alone.
 
-Once confirmed, upload the **original** `app-release.apk` (not the renamed copy from step 4) to the nginx-served download path on the Oracle VM — this is what the in-app update dialog links to (`update_dialog` → `ApiConstants.apkDownloadUrl`, not Play Store):
+The client builds its download URL at runtime from the version the backend just reported (`ApiConstants.apkDownloadUrlForVersion`), so the server must hold a **versioned** copy per release — but older already-installed clients (built before this scheme) still hardcode the old fixed `app-release.apk` name, so that fixed file must keep existing too, always equal to the latest release, or those installs can never auto-update again.
+
+Once confirmed, upload the **original** `app-release.apk` (not the renamed copy from step 4) under the versioned server-side name (`trackmate-X.Y.Z.apk`, matching `ApiConstants.apkDownloadUrlForVersion`), then mirror it to the fixed legacy name and prune old versioned archives beyond the last 3:
 ```bash
-scp "C:/WorkStation/TrackMate/Client/trackmate/build/app/outputs/flutter-apk/app-release.apk" oracle:/var/www/trackmate-downloads/app-release.apk
+scp "C:/WorkStation/TrackMate/Client/trackmate/build/app/outputs/flutter-apk/app-release.apk" oracle:/var/www/trackmate-downloads/trackmate-2.5.0.apk
+ssh oracle "cp /var/www/trackmate-downloads/trackmate-2.5.0.apk /var/www/trackmate-downloads/app-release.apk && cd /var/www/trackmate-downloads && ls -t trackmate-*.apk | tail -n +4 | xargs -r rm --"
 ```
-Server-side path and filename stay generic (`app-release.apk`) every release, regardless of version — nginx just serves whatever's at that fixed path. So the public URL (`https://trackmate.ttzs.live/downloads/app-release.apk`) never changes and `ApiConstants.apkDownloadUrl` never needs a code update. The versioned `TrackMate Vx.x.x.apk` name from step 4 is local-only, for the person handling the build to tell releases apart — never upload it under that name. Skip this step for AAB builds — those go to Play Console manually, not this path.
+(Replace `2.5.0` with the actual `pubspec.yaml` version.) The prune keeps the 3 most-recently-uploaded versioned files by mtime and deletes the rest — `app-release.apk` itself is never pruned, it's just overwritten every release. `nginx`'s `location /downloads/` is a generic `alias` (no per-file rewrite), so no nginx config change is ever needed for new filenames. The versioned `TrackMate Vx.x.x.apk` name from step 4 is local-only, for the person handling the build to tell releases apart — never upload it under that name (space instead of dash, different from the server's `trackmate-X.Y.Z.apk`). Skip this step for AAB builds — those go to Play Console manually, not this path.
 
 ## 6. Report
 Tell the user: output file path(s) + size (both the original and the versioned local copy, if APK), current version (unchanged), whether it was AAB or APK, whether the APK was uploaded to the download path, and the manual next step (Play Console → Testing → Internal testing → upload) if AAB — see [docs/WORKFLOWS.md](../../../docs/WORKFLOWS.md) for the full checklist.
