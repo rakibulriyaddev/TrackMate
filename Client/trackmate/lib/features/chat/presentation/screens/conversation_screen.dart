@@ -19,21 +19,24 @@ import 'tabs/map_tab.dart';
 //  Design Tokens
 // ─────────────────────────────────────────────
 class _AppColors {
-  static const background = Color(0xFFF8F8F8);
+  static const background = Color(0xFFFBF7F2);
   static const surface = Color(0xFFFFFFFF);
-  static const border = Color(0xFFE4E4E4);
+  static const border = Color(0xFFF0E6DA);
 
-  static const textPrimary = Color(0xFF111111);
-  static const textTertiary = Color(0xFFBBBBBB);
+  static const textPrimary = Color(0xFF241C14);
+  static const textTertiary = Color(0xFFB98A52);
 
-  static const inactiveTab = Color(0xFFBBBBBB);
+  static const inactiveTab = Color(0xFFB98A52);
 
-  static const iconDefault = Color(0xFF555555);
-  static const iconSubtle = Color(0xFFAAAAAA);
+  static const iconDefault = Color(0xFF5B4636);
 
-  static const avatarBg = Color(0xFFEFEFEF);
+  /// Faint warm chip background — toggle-pill track, group-avatar fallback.
+  static const avatarBg = Color(0xFFF4EAD9);
 
-  static const shadow = Color(0x08000000);
+  static const avatarGradientStart = Color(0xFFFFB347);
+  static const avatarGradientEnd = Color(0xFFFF5E62);
+
+  static const shadow = Color(0x145A3C14);
   static const onlineGreen = Color(0xFF4CAF50);
   static const offlineGray = Color(0xFFBDBDBD);
 }
@@ -75,7 +78,11 @@ class _SingleAvatar extends StatelessWidget {
       height: 34,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: _AppColors.avatarBg,
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [_AppColors.avatarGradientStart, _AppColors.avatarGradientEnd],
+        ),
         border: Border.all(color: _AppColors.border, width: 1),
       ),
       child: photoUrl != null
@@ -123,7 +130,7 @@ class _PersonIcon extends StatelessWidget {
       child: Icon(
         Icons.person_outline_rounded,
         size: size * 0.44,
-        color: _AppColors.iconSubtle,
+        color: Colors.white,
       ),
     );
   }
@@ -139,14 +146,18 @@ class _GroupAvatar extends StatelessWidget {
       height: 34,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: _AppColors.avatarBg,
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [_AppColors.avatarGradientStart, _AppColors.avatarGradientEnd],
+        ),
         border: Border.all(color: _AppColors.border, width: 1),
       ),
       child: const Center(
         child: Icon(
           Icons.group_rounded,
           size: 18,
-          color: _AppColors.iconSubtle,
+          color: Colors.white,
         ),
       ),
     );

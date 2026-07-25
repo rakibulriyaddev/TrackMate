@@ -34,30 +34,34 @@ _MsgStatus _statusFor(
 //  Design Tokens  (mirrors conversation_screen.dart)
 // ─────────────────────────────────────────────
 class _C {
-  static const background   = Color(0xFFF8F8F8);
+  static const background   = Color(0xFFFBF7F2);
   static const surface      = Color(0xFFFFFFFF);
-  static const divider      = Color(0xFFEEEEEE);
-  static const border       = Color(0xFFE4E4E4);
+  static const divider      = Color(0xFFF0E6DA);
+  static const border       = Color(0xFFF0E6DA);
 
-  static const textPrimary  = Color(0xFF111111);
-  static const textSecondary= Color(0xFF666666);
-  static const textTertiary = Color(0xFFBBBBBB);
+  static const textPrimary  = Color(0xFF241C14);
+  static const textSecondary= Color(0xFF5B4636);
+  static const textTertiary = Color(0xFFB98A52);
 
-  static const avatarBg     = Color(0xFFEFEFEF);
-  static const iconSubtle   = Color(0xFFAAAAAA);
+  /// Faint warm chip background — disabled send-button fill only.
+  static const avatarBg     = Color(0xFFF4EAD9);
+  static const avatarGradientStart = Color(0xFFFFB347);
+  static const avatarGradientEnd   = Color(0xFFFF5E62);
+  static const iconSubtle   = Color(0xFFB98A52);
   static const seenTick     = Color(0xFF3897F0);
 
   // Bubbles
-  static const myBubble     = Color(0xFF111111);
+  static const bubbleGradientStart = Color(0xFFFF9A44);
+  static const bubbleGradientEnd   = Color(0xFFFF5E62);
   static const myBubbleText = Color(0xFFFFFFFF);
   static const theirBubble  = Color(0xFFFFFFFF);
-  static const theirBubbleText = Color(0xFF111111);
+  static const theirBubbleText = Color(0xFF241C14);
 
   // Input bar
-  static const inputBg      = Color(0xFFF2F2F2);
-  static const sendBtn      = Color(0xFF111111);
+  static const inputBg      = Color(0xFFFFFFFF);
+  static const sendBtn      = Color(0xFFFF7A45);
 
-  static const shadow       = Color(0x08000000);
+  static const shadow       = Color(0x145A3C14);
 }
 
 class _T {
@@ -661,7 +665,7 @@ class _InputBarState extends State<_InputBar> {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
       decoration: const BoxDecoration(
-        color: _C.surface,
+        color: _C.background,
         border: Border(
           top: BorderSide(color: _C.divider, width: 1),
         ),
@@ -675,19 +679,15 @@ class _InputBarState extends State<_InputBar> {
               cursor: SystemMouseCursors.click,
               child: GestureDetector(
                 onTap: widget.onToggleEmoji,
-                child: Container(
+                child: SizedBox(
                   width: 40,
                   height: 40,
-                  decoration: const BoxDecoration(
-                    color: _C.avatarBg,
-                    shape: BoxShape.circle,
-                  ),
                   child: Icon(
                     widget.showEmojiPicker
                         ? Icons.keyboard_alt_outlined
                         : Icons.emoji_emotions_outlined,
                     size: 20,
-                    color: _C.textSecondary,
+                    color: _C.sendBtn,
                   ),
                 ),
               ),
@@ -737,7 +737,14 @@ class _InputBarState extends State<_InputBar> {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: _hasText ? _C.sendBtn : _C.avatarBg,
+                      color: _hasText ? null : _C.avatarBg,
+                      gradient: _hasText
+                          ? const LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [_C.bubbleGradientStart, _C.bubbleGradientEnd],
+                            )
+                          : null,
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: widget.sending
@@ -967,8 +974,8 @@ class _Bubble extends StatelessWidget {
   final String? replyPreviewText;
 
   BorderRadius get _radius {
-    const r = Radius.circular(18);
-    const rSmall = Radius.circular(5);
+    const r = Radius.circular(20);
+    const rSmall = Radius.circular(6);
 
     if (isMe) {
       return BorderRadius.only(
@@ -995,18 +1002,22 @@ class _Bubble extends StatelessWidget {
       ),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
       decoration: BoxDecoration(
-        color: isMe ? _C.myBubble : _C.theirBubble,
+        color: isMe ? null : _C.theirBubble,
+        gradient: isMe
+            ? const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [_C.bubbleGradientStart, _C.bubbleGradientEnd],
+              )
+            : null,
         borderRadius: _radius,
-        border: isMe
-            ? null
-            : Border.all(color: _C.border, width: 1),
         boxShadow: isMe
             ? null
             : [
                 BoxShadow(
                   color: _C.shadow,
-                  blurRadius: 4,
-                  offset: const Offset(0, 1),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
                 ),
               ],
       ),
@@ -1020,8 +1031,8 @@ class _Bubble extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               decoration: BoxDecoration(
                 color: isMe
-                    ? Colors.white.withValues(alpha: 0.12)
-                    : _C.background,
+                    ? Colors.white.withValues(alpha: 0.18)
+                    : Colors.black.withValues(alpha: 0.05),
                 borderRadius: BorderRadius.circular(8),
                 border: Border(
                   left: BorderSide(
@@ -1164,7 +1175,14 @@ class _ReplyPreviewBar extends StatelessWidget {
           Container(
             width: 3,
             height: 32,
-            color: _C.textTertiary,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(2),
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [_C.bubbleGradientStart, _C.bubbleGradientEnd],
+              ),
+            ),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -1225,10 +1243,13 @@ class _Avatar extends StatelessWidget {
     return Container(
       width: 28,
       height: 28,
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         shape: BoxShape.circle,
-        color: _C.avatarBg,
-        border: Border.all(color: _C.border, width: 1),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [_C.avatarGradientStart, _C.avatarGradientEnd],
+        ),
       ),
       child: photoUrl != null && photoUrl!.isNotEmpty
           ? ClipOval(
@@ -1255,7 +1276,7 @@ class _InitialFallback extends StatelessWidget {
         style: const TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w600,
-          color: _C.textSecondary,
+          color: Colors.white,
           letterSpacing: -0.2,
         ),
       ),
