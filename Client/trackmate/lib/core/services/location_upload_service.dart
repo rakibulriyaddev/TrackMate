@@ -12,16 +12,33 @@ class LocationUploadService {
 
   final SocialApiClient _client;
   Timer? _timer;
+  bool _wasAvailable = locationAvailableNotifier.value;
 
   void start() {
     if (_timer != null) return;
+    locationAvailableNotifier.addListener(_onAvailabilityChanged);
+    _restart();
+  }
+
+  void stop() {
+    locationAvailableNotifier.removeListener(_onAvailabilityChanged);
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  // Re-anchors the 0/30/60s schedule to *now* instead of leaving it on the
+  // old cadence — otherwise a re-enable at Xs still waits for the next tick
+  // from the original schedule (up to 29s stale) instead of firing at X.
+  void _restart() {
+    _timer?.cancel();
     _upload();
     _timer = Timer.periodic(const Duration(seconds: 30), (_) => _upload());
   }
 
-  void stop() {
-    _timer?.cancel();
-    _timer = null;
+  void _onAvailabilityChanged() {
+    final available = locationAvailableNotifier.value;
+    if (available && !_wasAvailable) _restart();
+    _wasAvailable = available;
   }
 
   Future<void> _upload() async {
