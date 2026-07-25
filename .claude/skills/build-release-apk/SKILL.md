@@ -6,8 +6,7 @@ description: Build a signed release build (AAB for Play Store, or raw APK) of th
 Follow these steps in order. Don't skip the baseUrl or signing checks — both cause silent, hard-to-debug failures if missed.
 
 ## 1. Confirm scope
-Ask the user (if not already clear from their message):
-- AAB (Play Store upload, default) or raw APK (sideload/manual testing)?
+Default: raw APK (sideload/manual testing). Only build AAB if user explicitly asks for Play Store upload — no need to ask each time.
 
 Never touch `pubspec.yaml`'s `version:` — user bumps that manually. Don't edit it, don't ask about bump level.
 
@@ -30,17 +29,17 @@ flutter test
 ```
 Don't proceed if `analyze` or `test` fail — this is the same bar `Client/trackmate/CLAUDE.md` sets for "frontend work done," and a release build is exactly the point that bar matters most. `--no-fatal-infos` because the repo currently has ~75 pre-existing info-level lints (mostly `withOpacity` deprecation notices); only warnings/errors should block a release.
 
-Then, AAB (default, for Play Console):
-```bash
-flutter build appbundle --target-platform android-arm64 --dart-define=API_BASE_URL=https://trackmate.ttzs.live
-```
-Output: `build/app/outputs/bundle/release/app-release.aab`
-
-Or raw APK:
+Default, raw APK:
 ```bash
 flutter build apk --target-platform android-arm64 --dart-define=API_BASE_URL=https://trackmate.ttzs.live
 ```
 Output: `build/app/outputs/flutter-apk/app-release.apk` (~15-18MB, not ~50MB)
+
+Or, if AAB explicitly requested (Play Console):
+```bash
+flutter build appbundle --target-platform android-arm64 --dart-define=API_BASE_URL=https://trackmate.ttzs.live
+```
+Output: `build/app/outputs/bundle/release/app-release.aab`
 
 Rename the raw APK locally to a human-readable, versioned name — read the version from `pubspec.yaml`'s `version:` line (part before the `+build`), e.g. `2.1.0`:
 ```bash
