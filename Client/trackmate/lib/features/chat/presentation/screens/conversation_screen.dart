@@ -427,9 +427,23 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
-  bool get _isGroup => widget.item?.isGroup ?? false;
-  String get _groupId => widget.item?.groupId ?? '';
-  String get _title => widget.item?.title ?? 'Conversation';
+  /// [widget.item] is only populated when navigation came from the
+  /// conversation list (`context.push(..., extra: conversation)`).
+  /// Notification-tap navigation only has the conversation ID, so it
+  /// falls back to the already-fetched list here.
+  Conversation? get _resolvedItem {
+    if (widget.item != null) return widget.item;
+    final list = ref.watch(conversationListProvider).valueOrNull;
+    if (list == null) return null;
+    for (final c in list) {
+      if (c.conversationId == widget.conversationId) return c;
+    }
+    return null;
+  }
+
+  bool get _isGroup => _resolvedItem?.isGroup ?? false;
+  String get _groupId => _resolvedItem?.groupId ?? '';
+  String get _title => _resolvedItem?.title ?? 'Conversation';
 
   // ── DM location — single poll shared by the app-bar distance subtitle
   // and MapTab (MapTab no longer polls GetDmLocation itself, so this is
@@ -508,6 +522,7 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen>
 
   @override
   Widget build(BuildContext context) {
+    final item = _resolvedItem;
     final title = _title;
 
     // Only fetch group data when this is a group conversation.
@@ -545,7 +560,7 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen>
             title: title,
             isGroup: _isGroup,
             memberCount: memberCount,
-            photoUrl: _isGroup ? null : widget.item?.photoUrl,
+            photoUrl: _isGroup ? null : item?.photoUrl,
             dmDistanceLabel: _isGroup ? null : _dmDistanceLabel,
             dmIsActive: _isGroup ? null : _dmPeer?.isActive,
           ),
@@ -577,11 +592,11 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen>
                 for (final m in group?.members ?? const <GroupMember>[])
                   m.userId: m.photoUrl,
               },
-              dmPhotoUrl: _isGroup ? null : widget.item?.photoUrl,
+              dmPhotoUrl: _isGroup ? null : item?.photoUrl,
               myPhotoUrl: myPhotoUrl,
-              initialUnreadCount: widget.item?.unreadCount ?? 0,
-              lastReadMessageOrder: widget.item?.lastReadMessageOrder ?? 0,
-              peerLastReadMessageOrder: widget.item?.peerLastReadMessageOrder,
+              initialUnreadCount: item?.unreadCount ?? 0,
+              lastReadMessageOrder: item?.lastReadMessageOrder ?? 0,
+              peerLastReadMessageOrder: item?.peerLastReadMessageOrder,
               isGroup: _isGroup,
             ),
             MapTab(

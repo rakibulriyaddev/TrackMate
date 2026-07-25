@@ -66,10 +66,7 @@ class PushNotificationService {
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
       ),
       onDidReceiveNotificationResponse: (response) {
-        final conversationId = response.payload;
-        if (conversationId != null && conversationId.isNotEmpty) {
-          _openConversationAndClearAll(conversationId);
-        }
+        _openHomeAndClearAll();
       },
     );
 
@@ -196,18 +193,22 @@ class PushNotificationService {
   void _handleNotificationOpened(RemoteMessage message) {
     final conversationId = message.data['conversationId'] as String?;
     if (conversationId != null && conversationId.isNotEmpty) {
-      _openConversationAndClearAll(conversationId);
+      _openHomeAndClearAll();
     }
   }
 
   /// Tapping any TrackMate notification clears every pending one from the
-  /// system tray — matches common chat-app tray behavior.
-  void _openConversationAndClearAll(String conversationId) {
+  /// system tray — matches common chat-app tray behavior. Lands on Home
+  /// rather than the specific conversation, same as a plain app-icon
+  /// launch — avoids the missing-title/avatar and broken-back-nav issues
+  /// that came from deep-linking straight into `ConversationScreen` with
+  /// only a conversation ID and no `Conversation` object.
+  void _openHomeAndClearAll() {
     unawaited(_localNotifications.cancelAll());
 
     final context = rootNavigatorKey.currentContext;
     if (context != null) {
-      GoRouter.of(context).go(HomeRoutes.conversationPath(conversationId));
+      GoRouter.of(context).go(HomeRoutes.home);
     }
   }
 
