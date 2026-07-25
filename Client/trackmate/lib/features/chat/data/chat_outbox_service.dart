@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../../../core/providers/signal_r_provider.dart';
 import 'chat_messages_provider.dart';
@@ -18,6 +21,20 @@ class _PendingSend {
   final String conversationId;
   final String text;
   final String? replyToMessageId;
+
+  Map<String, dynamic> toJson() => {
+        'localId': localId,
+        'conversationId': conversationId,
+        'text': text,
+        if (replyToMessageId != null) 'replyToMessageId': replyToMessageId,
+      };
+
+  static _PendingSend fromJson(Map<String, dynamic> json) => _PendingSend(
+        localId: json['localId'] as String,
+        conversationId: json['conversationId'] as String,
+        text: json['text'] as String,
+        replyToMessageId: json['replyToMessageId'] as String?,
+      );
 }
 
 /// Queues a chat message when it fails to send because the device has no
@@ -26,9 +43,9 @@ class _PendingSend {
 /// once connectivity or the SignalR hub comes back, swapping the placeholder
 /// for the real server message on success.
 ///
-/// In-memory only — a message still queued when the app process is killed is
-/// lost, same as before this existed. Covers "connectivity blips and
-/// returns while the app stays running," not a durable offline queue.
+/// Persisted to disk (see [_persist]/[_restore]) so a message queued when the
+/// app process is killed before it flushes is still sent on next launch,
+/// instead of silently disappearing.
 class ChatOutboxService {
   ChatOutboxService(this._ref);
 
@@ -38,8 +55,40 @@ class ChatOutboxService {
   StreamSubscription<void>? _reconnectedSub;
   bool _flushing = false;
 
+  Future<File> _queueFile() async {
+    final dir = await getApplicationSupportDirectory();
+    return File('${dir.path}/chat_outbox.json');
+  }
+
+  Future<void> _persist() async {
+    try {
+      final file = await _queueFile();
+      await file
+          .writeAsString(jsonEncode(_queue.map((s) => s.toJson()).toList()));
+    } catch (_) {
+      // Best-effort — a failed write just means this queue entry behaves
+      // like before persistence existed (lost if the app is killed).
+    }
+  }
+
+  Future<void> _restore() async {
+    try {
+      final file = await _queueFile();
+      if (!await file.exists()) return;
+      final raw = jsonDecode(await file.readAsString()) as List<dynamic>;
+      _queue.addAll(
+          raw.map((e) => _PendingSend.fromJson(e as Map<String, dynamic>)));
+    } catch (_) {
+      // Corrupt or unreadable file — start with an empty queue.
+    }
+  }
+
   void start() {
     if (_connectivitySub != null) return;
+    // Restore before the first flush attempt so a message queued in a
+    // previous app run isn't lost if this launch never sees a connectivity
+    // change or reconnect event (e.g. the network was already up).
+    _restore().then((_) => flush());
     _connectivitySub = Connectivity().onConnectivityChanged.listen((results) {
       if (!results.contains(ConnectivityResult.none)) flush();
     });
@@ -66,6 +115,7 @@ class ChatOutboxService {
       text: text,
       replyToMessageId: replyToMessageId,
     ));
+    _persist();
     // Connectivity/reconnect may already be up by the time this is queued
     // (e.g. a one-off timeout rather than a real outage) — try right away
     // instead of waiting for the next transition event.
@@ -88,6 +138,7 @@ class ChatOutboxService {
             replyToMessageId: send.replyToMessageId,
           );
           _queue.remove(send);
+          await _persist();
           _ref
               .read(messagesProvider(send.conversationId).notifier)
               .replacePending(send.localId, realMessage);

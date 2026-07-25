@@ -44,6 +44,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
   StreamSubscription<dynamic>? _signalRSub;
+  StreamSubscription<dynamic>? _messagesReadSub;
 
   @override
   void initState() {
@@ -71,6 +72,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 .ackDelivered(m.conversationId, m.id, m.senderId);
           }
         });
+    // Keep the conversation list's peerLastReadMessageOrder snapshot fresh
+    // even while no specific conversation screen is open — otherwise a
+    // peer's read event that fires between screens is silently missed
+    // (nothing was subscribed to catch it) and "seen" ticks stay stuck
+    // until some unrelated event nudges this same invalidation.
+    _messagesReadSub =
+        ref.read(signalRServiceProvider).onMessagesRead.listen((_) {
+      ref.invalidate(conversationListProvider);
+    });
     // Set up push-notification permission/listeners once, then keep the
     // FCM device token registered for as long as the user stays signed in.
     ref.read(pushNotificationServiceProvider).initialize();
@@ -80,6 +90,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   @override
   void dispose() {
     _signalRSub?.cancel();
+    _messagesReadSub?.cancel();
     _tabController.dispose();
     super.dispose();
   }

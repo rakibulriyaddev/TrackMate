@@ -32,7 +32,12 @@ _MsgStatus _statusFor(
       message.order <= peerLastReadMessageOrder) {
     return _MsgStatus.seen;
   }
-  if (deliveredMessageIds.contains(message.id)) return _MsgStatus.delivered;
+  // Live ack (this session) or a server-persisted ack picked up by a
+  // fetch/reconnect refetch — either is enough to show "delivered".
+  if (deliveredMessageIds.contains(message.id) ||
+      message.deliveredTo.isNotEmpty) {
+    return _MsgStatus.delivered;
+  }
   return _MsgStatus.sent;
 }
 
@@ -180,6 +185,7 @@ class _ChatTabState extends ConsumerState<ChatTab> with WidgetsBindingObserver {
   StreamSubscription<ChatMessage>? _signalRSub;
   StreamSubscription<MessagesReadEvent>? _messagesReadSub;
   StreamSubscription<MessageDeliveredEvent>? _messageDeliveredSub;
+  StreamSubscription<void>? _reconnectedSub;
 
   int? _peerLastReadMessageOrder;
   final Set<String> _deliveredMessageIds = {};
@@ -233,6 +239,27 @@ class _ChatTabState extends ConsumerState<ChatTab> with WidgetsBindingObserver {
             setState(() => _deliveredMessageIds.add(e.messageId));
           });
     }
+    // A dropped connection can lose delivered/read events broadcast while
+    // we were offline (they're not queued server-side for replay) — refetch
+    // on reconnect so stuck ticks catch back up from persisted state.
+    _reconnectedSub = signalR.onReconnected.listen((_) {
+      ref.invalidate(messagesProvider(widget.conversationId));
+      ref.invalidate(conversationListProvider);
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant ChatTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Parent re-passes a fresher peerLastReadMessageOrder snapshot whenever
+    // conversationListProvider refreshes (e.g. after the reconnect refetch
+    // above) — only move it forward, never regress behind a live event.
+    final newOrder = widget.peerLastReadMessageOrder;
+    if (newOrder != null &&
+        (_peerLastReadMessageOrder == null ||
+            newOrder > _peerLastReadMessageOrder!)) {
+      setState(() => _peerLastReadMessageOrder = newOrder);
+    }
   }
 
   @override
@@ -241,6 +268,7 @@ class _ChatTabState extends ConsumerState<ChatTab> with WidgetsBindingObserver {
     _signalRSub?.cancel();
     _messagesReadSub?.cancel();
     _messageDeliveredSub?.cancel();
+    _reconnectedSub?.cancel();
     _messageKeys.clear();
     _messageController.dispose();
     _scrollController.dispose();

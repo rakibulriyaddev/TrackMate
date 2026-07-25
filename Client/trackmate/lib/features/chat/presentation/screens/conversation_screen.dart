@@ -438,18 +438,22 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
-  /// [widget.item] is only populated when navigation came from the
-  /// conversation list (`context.push(..., extra: conversation)`).
-  /// Notification-tap navigation only has the conversation ID, so it
-  /// falls back to the already-fetched list here.
+  /// Prefers the live `conversationListProvider` entry (kept fresh by every
+  /// NewMessage/MessagesRead/MessageDelivered event) over the `widget.item`
+  /// snapshot passed at navigation time — otherwise fields like
+  /// `peerLastReadMessageOrder` would stay frozen at their nav-time value
+  /// for the rest of this screen's lifetime, since `widget.item` never
+  /// updates on its own. Falls back to `widget.item` only when the list
+  /// isn't loaded yet or doesn't have this conversation (e.g. brand new,
+  /// or notification-tap navigation with only the conversation ID).
   Conversation? get _resolvedItem {
-    if (widget.item != null) return widget.item;
     final list = ref.watch(conversationListProvider).valueOrNull;
-    if (list == null) return null;
-    for (final c in list) {
-      if (c.conversationId == widget.conversationId) return c;
+    if (list != null) {
+      for (final c in list) {
+        if (c.conversationId == widget.conversationId) return c;
+      }
     }
-    return null;
+    return widget.item;
   }
 
   bool get _isGroup => _resolvedItem?.isGroup ?? false;

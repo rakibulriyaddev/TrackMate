@@ -12,6 +12,7 @@ class ChatMessage {
     this.replyToMessageId,
     this.replyToMessageContent,
     this.isPending = false,
+    this.deliveredTo = const [],
   });
 
   final String id;
@@ -29,4 +30,9 @@ class ChatMessage {
   /// (sent while offline) — [id] is a locally generated placeholder, not a
   /// real server ID, until [ChatOutboxService] swaps it for the real message.
   final bool isPending;
+
+  /// UserIds who have live-acked receipt (server-persisted) — a non-empty
+  /// list means at least one recipient has it, independent of whether the
+  /// live "delivered" SignalR event was actually received by this client.
+  final List<String> deliveredTo;
 }

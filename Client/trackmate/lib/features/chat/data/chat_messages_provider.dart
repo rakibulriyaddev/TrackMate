@@ -64,13 +64,26 @@ class MessagesNotifier
   /// the send. A no-op if the placeholder isn't in the current list (e.g.
   /// the conversation screen was disposed and rebuilt from scratch, which
   /// already re-fetches from the server and thus includes the real message).
+  ///
+  /// The real message can already be in the list under its real ID by the
+  /// time this runs — the backend echoes `NewMessage` back to the sender
+  /// too, so a fast self-echo can beat this method's caller (the HTTP
+  /// response). In that case drop the placeholder instead of overwriting,
+  /// to avoid two entries sharing the same ID/key. Re-sorts by `order`
+  /// afterwards since the placeholder was appended out of chronological
+  /// order (see `1 << 30` sort-last hack in ChatTab).
   void replacePending(String localId, ChatMessage realMessage) {
     final current = state.valueOrNull;
     if (current == null) return;
     final index = current.indexWhere((m) => m.id == localId);
     if (index == -1) return;
     final updated = [...current];
-    updated[index] = realMessage;
+    if (updated.any((m) => m.id == realMessage.id)) {
+      updated.removeAt(index);
+    } else {
+      updated[index] = realMessage;
+    }
+    updated.sort((a, b) => a.order.compareTo(b.order));
     state = AsyncData(updated);
   }
 }

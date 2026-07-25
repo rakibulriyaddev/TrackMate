@@ -68,7 +68,8 @@ public class ChatController : ControllerBase
             Text = m.TextContent,
             ReplyToMessageId = m.ReplyToMessageId,
             ReplyToMessageContent = m.ReplyToMessageContent,
-            SentAt = m.SentAt
+            SentAt = m.SentAt,
+            DeliveredTo = m.DeliveredTo
         }).ToList();
 
         return Ok(new MessagesPageDto

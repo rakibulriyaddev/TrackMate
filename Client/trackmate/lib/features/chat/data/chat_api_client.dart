@@ -71,6 +71,10 @@ class ChatApiClient {
       isSystem: senderId == 'system',
       replyToMessageId: d['replyToMessageId'] as String?,
       replyToMessageContent: d['replyToMessageContent'] as String?,
+      deliveredTo: (d['deliveredTo'] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          const [],
     );
   }
 
