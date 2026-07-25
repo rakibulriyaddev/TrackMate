@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:location/location.dart' as loc;
 
 /// True when the device's location service is on AND the app holds
 /// while-in-use/always permission. This is the *runtime* (post-splash)
@@ -15,19 +16,45 @@ final locationAvailableNotifier = ValueNotifier<bool>(true);
 
 class LocationStatusMonitor {
   StreamSubscription<ServiceStatus>? _sub;
+  bool _promptInFlight = false;
 
   void start() {
     if (_sub != null) return;
-    _sub = Geolocator.getServiceStatusStream().listen((_) => recheck());
+    _sub = Geolocator.getServiceStatusStream().listen((status) {
+      recheck();
+      if (status == ServiceStatus.disabled) _promptEnableServiceNatively();
+    });
     recheck();
   }
 
+  // Status only, no side effect — the initial call from start() must not
+  // itself trigger a native prompt (that's what caused splash to show two:
+  // one here at cold-start recheck, one from its own explicit gate). Prompts
+  // are triggered only by the disabled-status stream event and by explicit
+  // callers (splash's gate, RootApp's resume handler).
   Future<void> recheck() async {
     final serviceEnabled = await Geolocator.isLocationServiceEnabled();
     final permission = await Geolocator.checkPermission();
     final permissionGranted = permission == LocationPermission.whileInUse ||
         permission == LocationPermission.always;
     locationAvailableNotifier.value = serviceEnabled && permissionGranted;
+  }
+
+  /// Surfaces Android's native "Location Accuracy" system dialog (Google
+  /// Play services' resolution prompt — the same one the OS shows apps like
+  /// Maps), instead of a custom in-app dialog. Called from the service
+  /// status stream's disabled event, so it reappears every time the toggle
+  /// is actually switched off during the app's lifetime. Guarded against
+  /// overlapping calls so a rapid run of stream events can't stack multiple
+  /// system dialogs at once.
+  Future<void> _promptEnableServiceNatively() async {
+    if (_promptInFlight) return;
+    _promptInFlight = true;
+    try {
+      await loc.Location().requestService();
+    } finally {
+      _promptInFlight = false;
+    }
   }
 
   void dispose() {
@@ -54,10 +81,12 @@ Future<void> attemptEnableLocation() async {
     await Geolocator.openAppSettings();
   } else if (permission == LocationPermission.whileInUse ||
       permission == LocationPermission.always) {
-    // Permission is granted — only now does the GPS toggle matter.
+    // Permission is granted — only now does the GPS toggle matter. Native
+    // Play services prompt (same dialog as _promptEnableServiceNatively),
+    // not the full Settings app.
     final serviceEnabled = await Geolocator.isLocationServiceEnabled();
     if (!serviceEnabled) {
-      await Geolocator.openLocationSettings();
+      await loc.Location().requestService();
     }
   }
   await locationStatusMonitor.recheck();

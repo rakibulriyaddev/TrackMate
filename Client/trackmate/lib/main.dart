@@ -63,7 +63,19 @@ class _RootAppState extends State<RootApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
     if (state == AppLifecycleState.resumed) {
-      locationStatusMonitor.recheck();
+      _recheckLocation();
+    }
+  }
+
+  // recheck() itself only re-prompts the native service-off dialog (see
+  // LocationStatusMonitor) — permission-denied has no status stream to key
+  // off, so cover it here: still unavailable after a recheck means either
+  // permission or service is off, and attemptEnableLocation surfaces
+  // whichever native prompt actually applies.
+  Future<void> _recheckLocation() async {
+    await locationStatusMonitor.recheck();
+    if (!locationAvailableNotifier.value) {
+      await attemptEnableLocation();
     }
   }
 

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/router/app_router.dart';
 import 'core/services/app_version_service.dart';
+import 'core/services/location_status_service.dart';
 import 'core/services/update_checker.dart';
 import 'features/auth/auth_routes.dart';
 
@@ -49,6 +50,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   _FetchState _fetchState = _FetchState.waiting;
   bool _showErrorBanner = false;
   Timer? _errorBannerTimer;
+  bool _waitingForLocation = false;
 
   String get _versionLabel => _frontendVersion == null ? '' : 'v$_frontendVersion';
 
@@ -175,10 +177,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     await Future.delayed(const Duration(milliseconds: 300));
     _textController.forward();
     // Hold long enough for the text entrance to read, then start the real
-    // startup fetch (version + auth). Location is intentionally NOT gated
-    // here — the app must never block entry on location; it's a
-    // non-blocking reminder on home and a hard requirement only on the map
-    // (see LocationStatusMonitor, home_screen's banner, and MapTab's gate).
+    // startup fetch (version + auth). Gate order: update -> location ->
+    // login/home (see _awaitStartupInfo).
     await Future.delayed(const Duration(milliseconds: 800));
     if (!mounted) return;
     _awaitStartupInfo(_fetchStartupInfo());
@@ -224,6 +224,11 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       // parked here until an actual update is installed.
       await _waitForUpdateDialogResolved();
       if (!mounted) return;
+      // Update gate passed — location gate next. Must not hand off to
+      // login/home while location is off; the app's core feature (sharing
+      // where you are) needs it the whole time it runs.
+      await _waitForLocationReady();
+      if (!mounted) return;
       await _fadeOutController.forward();
       widget.onComplete();
     } catch (_) {
@@ -237,6 +242,33 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         if (mounted) setState(() => _showErrorBanner = false);
       });
     }
+  }
+
+  /// Blocks splash until [locationAvailableNotifier] is true. Surfaces
+  /// Android's own native permission/"Location Accuracy" prompts (via
+  /// [attemptEnableLocation]) — no custom in-app dialog. If the user
+  /// dismisses them, [LocationStatusMonitor] (running app-wide since
+  /// RootApp.initState) keeps re-triggering the native prompt on every
+  /// service-status change and app resume, and flips the notifier the
+  /// moment location is actually back on — the listener below then unblocks
+  /// this gate.
+  Future<void> _waitForLocationReady() async {
+    if (locationAvailableNotifier.value) return;
+    setState(() => _waitingForLocation = true);
+    await attemptEnableLocation();
+    if (!locationAvailableNotifier.value) {
+      final completer = Completer<void>();
+      void listener() {
+        if (locationAvailableNotifier.value) {
+          locationAvailableNotifier.removeListener(listener);
+          completer.complete();
+        }
+      }
+
+      locationAvailableNotifier.addListener(listener);
+      await completer.future;
+    }
+    if (mounted) setState(() => _waitingForLocation = false);
   }
 
   Future<void> _waitForUpdateDialogResolved() {
@@ -503,9 +535,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                 ),
               ),
 
-              // Bottom status area: startup fetch status only — spinner,
-              // error banner + retry, or nothing once succeeded. Location
-              // is deliberately not gated here; see MapTab/home_screen.
+              // Bottom status area: startup fetch status (spinner / error +
+              // retry) then, once that succeeds, the location gate status.
               Positioned(
                 bottom: 90,
                 left: 0,
@@ -566,6 +597,30 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   /// Startup fetch status only — a persistent (non-dismissing) compact
   /// banner + retry button on failure, in place on splash.
   Widget _buildStatusArea() {
+    if (_fetchState == _FetchState.success && _waitingForLocation) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: const [
+          SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(
+              color: Color(0xFF00C2FF),
+              strokeWidth: 2,
+            ),
+          ),
+          SizedBox(height: 10),
+          Text(
+            'Turn on location to continue',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: Colors.white70,
+            ),
+          ),
+        ],
+      );
+    }
     return switch (_fetchState) {
       _FetchState.waiting => const SizedBox(
         width: 22,
