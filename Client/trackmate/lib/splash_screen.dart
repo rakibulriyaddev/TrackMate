@@ -612,7 +612,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
           ),
           SizedBox(height: 10),
           Text(
-            'Turn on location to continue',
+            'Allow location "all the time" to continue',
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w500,

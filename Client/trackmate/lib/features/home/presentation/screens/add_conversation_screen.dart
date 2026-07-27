@@ -297,7 +297,7 @@ class _AddConversationScreenState
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                'Turn on location to see who\'s nearby',
+                'Allow location "all the time" to see who\'s nearby',
                 style: const TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,

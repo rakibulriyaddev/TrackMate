@@ -35,8 +35,10 @@ class LocationStatusMonitor {
   Future<void> recheck() async {
     final serviceEnabled = await Geolocator.isLocationServiceEnabled();
     final permission = await Geolocator.checkPermission();
-    final permissionGranted = permission == LocationPermission.whileInUse ||
-        permission == LocationPermission.always;
+    // Hard requirement: whileInUse does not satisfy the gate. The location
+    // foreground service must keep uploading while the app is minimized or
+    // swiped closed, which only "Allow all the time" permits.
+    final permissionGranted = permission == LocationPermission.always;
     locationAvailableNotifier.value = serviceEnabled && permissionGranted;
   }
 
@@ -87,8 +89,13 @@ Future<void> attemptEnableLocation() async {
   }
   if (permission == LocationPermission.deniedForever) {
     await Geolocator.openAppSettings();
-  } else if (permission == LocationPermission.whileInUse ||
-      permission == LocationPermission.always) {
+  } else if (permission == LocationPermission.whileInUse) {
+    // Android only shows the inline "Allow all the time" dialog once —
+    // repeat calls silently return whileInUse with no UI. Since the gate
+    // hard-requires `always`, send the user to Settings instead of stalling
+    // forever with no visible prompt.
+    await Geolocator.openAppSettings();
+  } else if (permission == LocationPermission.always) {
     // Permission is granted — only now does the GPS toggle matter. Native
     // Play services prompt (same dialog as _promptEnableServiceNatively),
     // not the full Settings app.
