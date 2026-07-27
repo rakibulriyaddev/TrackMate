@@ -6,7 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import '../constants/api_constants.dart';
 import 'update_checker.dart';
 
-enum DownloadStatus { idle, downloading, done, error }
+enum DownloadStatus { idle, downloading, installing, done, error }
 
 /// After this many failed attempts, the update dialog stops offering Retry.
 const int maxDownloadRetries = 3;
@@ -61,6 +61,10 @@ Future<void> downloadAndInstallUpdate() async {
           progress: received / total,
         );
       },
+    );
+    updateDownloadNotifier.value = const UpdateDownloadState(
+      status: DownloadStatus.installing,
+      progress: 1,
     );
     // Hands off to the system package installer — this is the one point
     // where Android requires leaving the app (no in-app APK install API).

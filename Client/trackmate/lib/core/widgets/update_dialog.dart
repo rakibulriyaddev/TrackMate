@@ -12,8 +12,12 @@ import '../services/update_downloader.dart';
 class UpdateOverlay extends StatelessWidget {
   /// Both severities are forced: the overlay stays up — blocking the screen
   /// underneath, whatever phase is currently showing — until an update is
-  /// actually installed. No "Later" for either severity, no dismiss on tap —
-  /// there is no way past this screen without installing.
+  /// actually installed. Tapping Update swaps the prompt screen for a
+  /// progress screen (Updating -> Installing); there is still no way past
+  /// the overlay without installing. If the download fails
+  /// [maxDownloadRetries] times, the overlay shows the exhausted error with
+  /// no Retry — severity stays forced, so splash (the only listener that
+  /// gates on it) stays parked there too.
   const UpdateOverlay({super.key});
 
   @override
@@ -35,8 +39,6 @@ class UpdateOverlay extends StatelessWidget {
                   child: ValueListenableBuilder<UpdateDownloadState>(
                     valueListenable: updateDownloadNotifier,
                     builder: (context, download, _) {
-                      final downloading =
-                          download.status == DownloadStatus.downloading;
                       final exhausted =
                           download.status == DownloadStatus.error &&
                           download.attempts >= maxDownloadRetries;
@@ -44,71 +46,7 @@ class UpdateOverlay extends StatelessWidget {
                       return Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const Text(
-                            'Update available',
-                            style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          const Text(
-                            'A required update is available. Please update TrackMate to continue.',
-                          ),
-                          if (downloading) ...[
-                            const SizedBox(height: 20),
-                            LinearProgressIndicator(
-                              value:
-                                  download.progress > 0
-                                      ? download.progress
-                                      : null,
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              '${(download.progress * 100).toStringAsFixed(0)}%',
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                          ],
-                          if (download.status == DownloadStatus.error) ...[
-                            const SizedBox(height: 12),
-                            Text(
-                              exhausted
-                                  ? 'Download failed after $maxDownloadRetries attempts. Please check your connection and restart the app.'
-                                  : 'Download failed. Please try again.',
-                              style: const TextStyle(
-                                color: Colors.red,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 24),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              if (!exhausted)
-                                TextButton(
-                                  onPressed:
-                                      downloading
-                                          ? null
-                                          : () async {
-                                            await downloadAndInstallUpdate();
-                                            // Never dismiss — no way past
-                                            // this screen without actually
-                                            // installing.
-                                          },
-                                  child: Text(
-                                    downloading
-                                        ? 'Downloading…'
-                                        : download.status ==
-                                            DownloadStatus.error
-                                        ? 'Retry'
-                                        : 'Update',
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ],
+                        children: _screenFor(download, exhausted),
                       );
                     },
                   ),
@@ -119,5 +57,80 @@ class UpdateOverlay extends StatelessWidget {
         );
       },
     );
+  }
+
+  List<Widget> _screenFor(UpdateDownloadState download, bool exhausted) {
+    switch (download.status) {
+      case DownloadStatus.downloading:
+        return [
+          const Text(
+            'Updating',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 20),
+          LinearProgressIndicator(
+            value: download.progress > 0 ? download.progress : null,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '${(download.progress * 100).toStringAsFixed(0)}%',
+            style: const TextStyle(fontSize: 12),
+          ),
+        ];
+      case DownloadStatus.installing:
+        return const [
+          Text(
+            'Installing',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          ),
+          SizedBox(height: 20),
+          LinearProgressIndicator(),
+        ];
+      case DownloadStatus.done:
+        return const [
+          Text(
+            'Installing',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          ),
+          SizedBox(height: 20),
+          LinearProgressIndicator(value: 1),
+        ];
+      case DownloadStatus.idle:
+      case DownloadStatus.error:
+        return [
+          const Text(
+            'Update available',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'A required update is available. Please update TrackMate to continue.',
+          ),
+          if (download.status == DownloadStatus.error) ...[
+            const SizedBox(height: 12),
+            Text(
+              exhausted
+                  ? 'Download failed after $maxDownloadRetries attempts. Please check your connection and restart the app.'
+                  : 'Download failed. Please try again.',
+              style: const TextStyle(color: Colors.red, fontSize: 13),
+            ),
+          ],
+          const SizedBox(height: 24),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              if (!exhausted)
+                TextButton(
+                  onPressed: () => downloadAndInstallUpdate(),
+                  child: Text(
+                    download.status == DownloadStatus.error
+                        ? 'Retry'
+                        : 'Update',
+                  ),
+                ),
+            ],
+          ),
+        ];
+    }
   }
 }
