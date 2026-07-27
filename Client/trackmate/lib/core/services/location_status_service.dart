@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:location/location.dart' as loc;
 
@@ -74,7 +74,7 @@ final locationStatusMonitor = LocationStatusMonitor();
 /// the permission grant is independent of the GPS toggle on Android, so
 /// requesting it can show the native chooser regardless of whether location
 /// services happen to be off; checking service first would skip that.
-Future<void> attemptEnableLocation() async {
+Future<void> attemptEnableLocation([BuildContext? context]) async {
   var permission = await Geolocator.checkPermission();
   if (permission == LocationPermission.denied) {
     permission = await Geolocator.requestPermission();
@@ -87,14 +87,19 @@ Future<void> attemptEnableLocation() async {
   if (permission == LocationPermission.whileInUse) {
     permission = await Geolocator.requestPermission();
   }
-  if (permission == LocationPermission.deniedForever) {
-    await Geolocator.openAppSettings();
-  } else if (permission == LocationPermission.whileInUse) {
+  if (permission == LocationPermission.deniedForever ||
+      permission == LocationPermission.whileInUse) {
     // Android only shows the inline "Allow all the time" dialog once —
     // repeat calls silently return whileInUse with no UI. Since the gate
     // hard-requires `always`, send the user to Settings instead of stalling
-    // forever with no visible prompt.
-    await Geolocator.openAppSettings();
+    // forever with no visible prompt. Explain what to tap first — the
+    // Settings permission screen itself doesn't say why "While using the
+    // app" isn't enough here.
+    if (context != null && context.mounted) {
+      await _explainAllowAllTheTimeThenOpenSettings(context);
+    } else {
+      await Geolocator.openAppSettings();
+    }
   } else if (permission == LocationPermission.always) {
     // Permission is granted — only now does the GPS toggle matter. Native
     // Play services prompt (same dialog as _promptEnableServiceNatively),
@@ -105,4 +110,34 @@ Future<void> attemptEnableLocation() async {
     }
   }
   await locationStatusMonitor.recheck();
+}
+
+/// One-time explainer before handing off to the OS Settings screen — Android
+/// gives no in-context reason there for why "While using the app" isn't
+/// enough, so this fills that gap. Blocks on the user tapping through
+/// (barrier not dismissible) since Settings is the only way to complete the
+/// grant at this point; there's no "Later" to fall back to.
+Future<void> _explainAllowAllTheTimeThenOpenSettings(
+  BuildContext context,
+) async {
+  await showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder:
+        (ctx) => AlertDialog(
+          title: const Text('Allow location all the time'),
+          content: const Text(
+            'TrackMate shares your location with the group even when the '
+            'app is closed. On the next screen, set Location permission to '
+            '"Allow all the time".',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Open Settings'),
+            ),
+          ],
+        ),
+  );
+  await Geolocator.openAppSettings();
 }

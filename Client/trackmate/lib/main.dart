@@ -75,7 +75,7 @@ class _RootAppState extends State<RootApp> with WidgetsBindingObserver {
   Future<void> _recheckLocation() async {
     await locationStatusMonitor.recheck();
     if (!locationAvailableNotifier.value) {
-      await attemptEnableLocation();
+      await attemptEnableLocation(mounted ? context : null);
     }
   }
 

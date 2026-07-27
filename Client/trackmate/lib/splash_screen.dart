@@ -256,7 +256,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   Future<void> _waitForLocationReady() async {
     if (locationAvailableNotifier.value) return;
     setState(() => _waitingForLocation = true);
-    await attemptEnableLocation();
+    await attemptEnableLocation(context);
     if (!locationAvailableNotifier.value) {
       final completer = Completer<void>();
       void listener() {

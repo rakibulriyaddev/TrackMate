@@ -307,7 +307,7 @@ class _AddConversationScreenState
             ),
             const SizedBox(width: 8),
             TextButton(
-              onPressed: attemptEnableLocation,
+              onPressed: () => attemptEnableLocation(context),
               style: TextButton.styleFrom(
                 foregroundColor: _C.accent,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
