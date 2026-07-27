@@ -4,6 +4,12 @@ Why things are the way they are — architecture/process choices that aren't obv
 
 ---
 
+### 2026-07-27 — Location gate hard-requires `always`, not `whileInUse`
+**Decision**: `LocationStatusMonitor.recheck()` only treats `LocationPermission.always` as satisfying the app-lifetime location gate; `whileInUse` no longer counts. `attemptEnableLocation()` sends a `whileInUse` grant to `openAppSettings()` instead of accepting it.
+**Why**: The background foreground service (see 2026-07-26 entry below) must keep uploading location while the app is minimized or swiped closed, which `whileInUse` doesn't permit. Android also only shows the inline "Allow all the time" upgrade dialog once — repeat permission requests silently return `whileInUse` with no UI — so once the one-shot inline prompt is used up, Settings is the only remaining path to `always`.
+**Commit**: `69b87ee`.
+**Supersedes (partially)**: the 2026-07-25 "Location required app-lifetime again" entry below — that entry gated on "location available" broadly; this narrows the accepted permission level.
+
 ### 2026-07-26 — Chat delivered/seen state made durable
 **Decision**: `ChatHub.AckDelivered` now persists onto `MessageModel.DeliveredTo` instead of just relaying a fire-and-forget SignalR event; the client also refetches messages/conversation-list on SignalR reconnect.
 **Why**: A dropped connection previously left a sender's message tick stuck at "sent" forever — the delivered/seen ack only ever reached currently-connected clients live, with no way to recover missed state after a reconnect.

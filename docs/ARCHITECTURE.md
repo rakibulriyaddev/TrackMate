@@ -24,7 +24,7 @@ Client is feature-first: `lib/features/<feature>/{data,domain,presentation}`, pl
 | Feature | User Journey |
 |---------|-------------|
 | Startup | Native splash → Flutter init → DI wiring |
-| Location Permission | Blocking again, app-lifetime: splash gates on it (after the update/auth check, before home/login), and `LocationStatusMonitor` re-prompts Android's native "Location Accuracy" dialog any time the OS service toggle goes off during the session (see "Location awareness" diagram under Shared Infrastructure). Supersedes the prior "never blocks app entry" non-blocking design. |
+| Location Permission | Blocking again, app-lifetime: splash gates on it (after the update/auth check, before home/login), and `LocationStatusMonitor` re-prompts Android's native "Location Accuracy" dialog any time the OS service toggle goes off during the session (see "Location awareness" diagram under Shared Infrastructure). Gate hard-requires `LocationPermission.always` — `whileInUse` does not satisfy it, since the background foreground service must keep uploading while the app is minimized/closed; Android only shows the inline "Allow all the time" upgrade dialog once, so a `whileInUse` grant routes to `openAppSettings()` instead of re-prompting. Supersedes the prior "never blocks app entry" non-blocking design. |
 | Entry (Google Sign-In) | OAuth-only auth; account auto-created on first sign-in; JWT + refresh token issued |
 | Home | Conversation list, friend management, groups |
 | Conversation (Chat) | Direct & group messaging; real-time delivery via SignalR |
