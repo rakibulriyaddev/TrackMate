@@ -1,0 +1,55 @@
+{
+  "project_info": {
+    "project_number": "955760223719",
+    "project_id": "oauth-496219",
+    "storage_bucket": "oauth-496219.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:955760223719:android:81d203b39782511e978942",
+        "android_client_info": {
+          "package_name": "com.trackmate.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "955760223719-m1mjrmjtaqi6jc0efd0n079tb02b142i.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.trackmate.app",
+            "certificate_hash": "1cee2cda6e6475bcfc0fec6033bb61217cfc2649"
+          }
+        },
+        {
+          "client_id": "955760223719-l0qpj8bs7d1auqlljvjdgbsva3frvuck.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.trackmate.app",
+            "certificate_hash": "d7e47a7a808c19595b102caedfc6c43367f08953"
+          }
+        },
+        {
+          "client_id": "955760223719-0puf3cdo0kcnei94c1h85novvr863fll.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCxDhAp3l1Ws8giHXEhxpQMzNXdxMpNbg8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "955760223719-0puf3cdo0kcnei94c1h85novvr863fll.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

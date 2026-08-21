@@ -1,0 +1,590 @@
+package com.trackmate.app.ui.conversation
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Reply
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.trackmate.app.domain.model.ChatMessage
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlin.math.roundToInt
+
+// ─────────────────────────────────────────────
+//  Design tokens — mirrors chat_tab.dart's `_C`/`_T` as closely as Compose allows
+// ─────────────────────────────────────────────
+private object ChatColors {
+    val background = Color(0xFFF3F8EC)
+    val surface = Color(0xFFFFFFFF)
+    val divider = Color(0xFFE3EFD3)
+    val border = Color(0xFFE3EFD3)
+    val textPrimary = Color(0xFF173404)
+    val textSecondary = Color(0xFF3B6D11)
+    val textTertiary = Color(0xFF639922)
+    val avatarBg = Color(0xFFEAF3DE)
+    val bubbleGradientStart = Color(0xFF97C459)
+    val bubbleGradientEnd = Color(0xFF639922)
+    val myBubbleText = Color(0xFFFFFFFF)
+    val theirBubble = Color(0xFFFFFFFF)
+    val theirBubbleText = Color(0xFF173404)
+    val sendBtn = Color(0xFF3B6D11)
+    val seenTick = Color(0xFF3897F0)
+}
+
+private val bubbleGradient = Brush.linearGradient(
+    listOf(ChatColors.bubbleGradientStart, ChatColors.bubbleGradientEnd),
+)
+
+/** Outgoing-message delivery state — derived client-side, never persisted per-message. */
+private enum class MsgStatus { PENDING, SENT, DELIVERED, SEEN }
+
+private fun statusFor(
+    message: ChatMessage,
+    peerLastReadMessageOrder: Int?,
+): MsgStatus {
+    if (message.isPending) return MsgStatus.PENDING
+    if (peerLastReadMessageOrder != null && message.order <= peerLastReadMessageOrder) {
+        return MsgStatus.SEEN
+    }
+    if (message.deliveredTo.isNotEmpty()) return MsgStatus.DELIVERED
+    return MsgStatus.SENT
+}
+
+/**
+ * Chat tab — message list + input bar. Ports `chat_tab.dart`: pagination via scroll-to-top,
+ * swipe-to-reply, reply preview bar, and sent/delivered/seen ticks fed by live SignalR events
+ * (`ConversationViewModel.observeLiveEvents` — [ChatUiState.peerLastReadMessageOrder] for the
+ * seen tick, `deliveredTo` for the delivered tick). No emoji picker (out of scope for this port
+ * so far).
+ */
+@Composable
+fun ChatTab(
+    conversationId: String,
+    isGroup: Boolean,
+    viewModel: ConversationViewModel = hiltViewModel(),
+) {
+    val uiState by viewModel.uiState.collectAsState()
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var messageText by remember { mutableStateOf("") }
+    var didInitialScroll by remember { mutableStateOf(false) }
+
+    // Fire the older-page fetch a bit before the user actually hits the top — reversed list,
+    // so "near the top" means near the end of the backing list (oldest loaded message).
+    val shouldLoadOlder by remember {
+        derivedStateOf {
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val total = listState.layoutInfo.totalItemsCount
+            total > 0 && lastVisible >= total - 5
+        }
+    }
+    LaunchedEffect(shouldLoadOlder) {
+        if (shouldLoadOlder) viewModel.loadOlder()
+    }
+
+    // Mark-as-read once, after the first page has loaded — mirrors chat_tab.dart's
+    // `_markAsRead()` call inside its post-frame callback after initial scroll settles.
+    // No debounce/repeat-on-scroll in the Dart source; this is a single fire-once call.
+    LaunchedEffect(uiState.isLoading, uiState.messages.isEmpty()) {
+        if (!didInitialScroll && !uiState.isLoading && uiState.messages.isNotEmpty()) {
+            didInitialScroll = true
+            viewModel.markAsRead()
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize().background(ChatColors.background)) {
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                uiState.isLoading && uiState.messages.isEmpty() -> CenteredProgress()
+                uiState.error != null && uiState.messages.isEmpty() -> ChatErrorState(onRetry = viewModel::loadInitial)
+                uiState.messages.isEmpty() -> EmptyState()
+                else -> MessageList(
+                    messages = uiState.messages,
+                    currentUserId = uiState.currentUserId,
+                    isGroup = isGroup,
+                    peerLastReadMessageOrder = uiState.peerLastReadMessageOrder,
+                    listState = listState,
+                    loadingOlder = uiState.loadingOlder,
+                    onSwipeReply = viewModel::setReplyTarget,
+                )
+            }
+        }
+
+        uiState.replyingTo?.let { target ->
+            ReplyPreviewBar(
+                senderName = if (target.senderId == uiState.currentUserId) "You" else target.senderName,
+                text = target.text.orEmpty(),
+                onCancel = viewModel::cancelReply,
+            )
+        }
+
+        InputBar(
+            text = messageText,
+            onTextChange = { messageText = it },
+            sending = uiState.sending,
+            onSend = {
+                if (messageText.isNotBlank()) {
+                    viewModel.sendMessage(messageText)
+                    messageText = ""
+                    scope.launch { if (listState.layoutInfo.totalItemsCount > 0) listState.animateScrollToItem(0) }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun CenteredProgress() {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(color = ChatColors.textTertiary, strokeWidth = 1.5.dp)
+    }
+}
+
+@Composable
+private fun ChatErrorState(onRetry: () -> Unit) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Filled.WifiOff, contentDescription = null, tint = ChatColors.textTertiary)
+            Spacer(Modifier.height(10.dp))
+            Text("Could not load messages", color = Color(0xFF888888))
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Try again",
+                color = ChatColors.textPrimary,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(4.dp),
+                style = MaterialTheme.typography.labelMedium,
+            )
+            Spacer(Modifier.height(4.dp))
+            Button(onClick = onRetry) { Text("Retry") }
+        }
+    }
+}
+
+@Composable
+private fun EmptyState() {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Surface(shape = CircleShape, color = ChatColors.avatarBg, modifier = Modifier.size(52.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Send, contentDescription = null, tint = ChatColors.textTertiary)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Text("No messages yet", color = ChatColors.textSecondary, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(4.dp))
+            Text("Say hello 👋", color = ChatColors.textTertiary, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+private val dayFormatter = DateTimeFormatter.ofPattern("d/M/yyyy")
+
+private fun dayLabel(instant: Instant): String {
+    val zoned = instant.atZone(ZoneId.systemDefault())
+    val now = java.time.ZonedDateTime.now()
+    val today = now.toLocalDate()
+    val yesterday = today.minusDays(1)
+    return when (zoned.toLocalDate()) {
+        today -> "Today"
+        yesterday -> "Yesterday"
+        else -> zoned.format(dayFormatter)
+    }
+}
+
+private fun sameDay(a: Instant, b: Instant): Boolean =
+    a.atZone(ZoneId.systemDefault()).toLocalDate() == b.atZone(ZoneId.systemDefault()).toLocalDate()
+
+/**
+ * Reversed-layout message list — newest at the bottom (`reverseLayout = true`), oldest at the
+ * top, matching `chat_tab.dart`'s `ListView.builder(reverse: true)`. `messages` passed in is
+ * chronological ascending; rendered in reverse order here to satisfy `reverseLayout`.
+ */
+@Composable
+private fun MessageList(
+    messages: List<ChatMessage>,
+    currentUserId: String?,
+    isGroup: Boolean,
+    peerLastReadMessageOrder: Int?,
+    listState: LazyListState,
+    loadingOlder: Boolean,
+    onSwipeReply: (ChatMessage) -> Unit,
+) {
+    val chronological = messages
+    val displayOrder = chronological.asReversed()
+
+    LazyColumn(
+        state = listState,
+        reverseLayout = true,
+        contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 20.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        itemsIndexed(displayOrder, key = { _, item -> item.id }) { displayIndex, message ->
+            val chronoIndex = chronological.size - 1 - displayIndex
+            val showTimestamp = chronoIndex == 0 ||
+                !sameDay(chronological[chronoIndex - 1].sentAt, message.sentAt)
+            val isMe = message.senderId == currentUserId
+            val isFirstInRun = chronoIndex == 0 || chronological[chronoIndex - 1].senderId != message.senderId
+            val isLastInRun = chronoIndex == chronological.size - 1 ||
+                chronological[chronoIndex + 1].senderId != message.senderId
+
+            Column {
+                if (showTimestamp) TimestampDivider(dayLabel(message.sentAt))
+
+                if (message.isSystem) {
+                    SystemMessageRow(text = message.text.orEmpty())
+                } else {
+                    SwipeToReplyRow(onReply = { onSwipeReply(message) }) {
+                        MessageRow(
+                            message = message,
+                            isMe = isMe,
+                            senderLabel = if (isMe) "You" else message.senderName,
+                            showSenderLabel = isFirstInRun,
+                            isFirstInRun = isFirstInRun,
+                            isLastInRun = isLastInRun,
+                            status = if (isMe && !isGroup) statusFor(message, peerLastReadMessageOrder) else null,
+                        )
+                    }
+                }
+            }
+        }
+        if (loadingOlder) {
+            item {
+                Box(modifier = Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 1.5.dp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimestampDivider(label: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.Divider(modifier = Modifier.weight(1f), color = ChatColors.divider)
+        Text(
+            label,
+            modifier = Modifier.padding(horizontal = 10.dp),
+            color = ChatColors.textTertiary,
+            style = MaterialTheme.typography.labelSmall,
+        )
+        androidx.compose.material3.Divider(modifier = Modifier.weight(1f), color = ChatColors.divider)
+    }
+}
+
+@Composable
+private fun SystemMessageRow(text: String) {
+    Box(modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 24.dp), contentAlignment = Alignment.Center) {
+        Text(
+            text,
+            color = ChatColors.textTertiary,
+            fontStyle = FontStyle.Italic,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+@Composable
+private fun MessageRow(
+    message: ChatMessage,
+    isMe: Boolean,
+    senderLabel: String,
+    showSenderLabel: Boolean,
+    isFirstInRun: Boolean,
+    isLastInRun: Boolean,
+    status: MsgStatus?,
+) {
+    val topPad = if (isFirstInRun) 10.dp else 2.dp
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = topPad),
+        horizontalAlignment = if (isMe) Alignment.End else Alignment.Start,
+    ) {
+        if (showSenderLabel) {
+            Text(
+                senderLabel,
+                color = ChatColors.textTertiary,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(bottom = 3.dp, start = if (isMe) 0.dp else 40.dp, end = if (isMe) 36.dp else 0.dp),
+            )
+        }
+        Bubble(
+            text = message.text.orEmpty(),
+            isMe = isMe,
+            isLastInRun = isLastInRun,
+            replyPreviewText = message.replyToMessageContent,
+        )
+        if (isMe && status != null) {
+            Box(modifier = Modifier.padding(top = 3.dp, end = 36.dp)) {
+                StatusTicks(status)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Bubble(text: String, isMe: Boolean, isLastInRun: Boolean, replyPreviewText: String?) {
+    val shape = if (isMe) {
+        RoundedCornerShape(
+            topStart = 20.dp,
+            topEnd = 20.dp,
+            bottomStart = 20.dp,
+            bottomEnd = if (isLastInRun) 6.dp else 20.dp,
+        )
+    } else {
+        RoundedCornerShape(
+            topStart = 20.dp,
+            topEnd = 20.dp,
+            bottomStart = if (isLastInRun) 6.dp else 20.dp,
+            bottomEnd = 20.dp,
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .widthIn(max = 280.dp)
+            .let { if (isMe) it.background(bubbleGradient, shape) else it.background(ChatColors.theirBubble, shape) }
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+    ) {
+        Column {
+            if (!replyPreviewText.isNullOrEmpty()) {
+                Surface(
+                    color = if (isMe) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.05f),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.padding(bottom = 6.dp),
+                ) {
+                    Text(
+                        replyPreviewText,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        color = if (isMe) Color.White.copy(alpha = 0.8f) else ChatColors.textSecondary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+            Text(
+                text,
+                color = if (isMe) ChatColors.myBubbleText else ChatColors.theirBubbleText,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatusTicks(status: MsgStatus) {
+    when (status) {
+        MsgStatus.PENDING -> Icon(
+            Icons.Filled.Schedule,
+            contentDescription = "Sending",
+            tint = ChatColors.textTertiary,
+            modifier = Modifier.size(13.dp),
+        )
+        MsgStatus.SENT -> Icon(
+            Icons.Filled.Check,
+            contentDescription = "Sent",
+            tint = ChatColors.textTertiary,
+            modifier = Modifier.size(14.dp),
+        )
+        MsgStatus.DELIVERED -> Icon(
+            Icons.Filled.DoneAll,
+            contentDescription = "Delivered",
+            tint = ChatColors.textTertiary,
+            modifier = Modifier.size(14.dp),
+        )
+        MsgStatus.SEEN -> Icon(
+            Icons.Filled.DoneAll,
+            contentDescription = "Seen",
+            tint = ChatColors.seenTick,
+            modifier = Modifier.size(14.dp),
+        )
+    }
+}
+
+/**
+ * Messenger-style rightward swipe-to-reply. Ports `_SwipeToReplyRow` from chat_tab.dart:
+ * same 64px max drag / 48px trigger threshold (converted to dp), rightward-only, animates
+ * back to rest after release.
+ */
+@Composable
+private fun SwipeToReplyRow(onReply: () -> Unit, content: @Composable () -> Unit) {
+    val maxDragDp = 64.dp
+    val triggerDragDp = 48.dp
+    val offsetX = remember { Animatable(0f) }
+    var triggeredThisDrag by remember { mutableStateOf(false) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val maxDragPx = with(density) { maxDragDp.toPx() }
+    val triggerDragPx = with(density) { triggerDragDp.toPx() }
+    val scope = rememberCoroutineScope()
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { triggeredThisDrag = false },
+                    onDragEnd = {
+                        if (triggeredThisDrag) onReply()
+                        scope.launch { offsetX.animateTo(0f, tween(180)) }
+                    },
+                    onDragCancel = { scope.launch { offsetX.animateTo(0f, tween(180)) } },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        val next = (offsetX.value + dragAmount).coerceIn(0f, maxDragPx)
+                        scope.launch { offsetX.snapTo(next) }
+                        if (!triggeredThisDrag && next >= triggerDragPx) triggeredThisDrag = true
+                    },
+                )
+            },
+    ) {
+        Icon(
+            Icons.Filled.Reply,
+            contentDescription = null,
+            tint = ChatColors.textTertiary,
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = 6.dp)
+                .size(20.dp),
+        )
+        Box(
+            modifier = Modifier.offset { androidx.compose.ui.unit.IntOffset(offsetX.value.roundToInt(), 0) },
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun ReplyPreviewBar(senderName: String, text: String, onCancel: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(ChatColors.surface)
+            .padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .height(32.dp)
+                .background(bubbleGradient, RoundedCornerShape(2.dp)),
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text("Replying to $senderName", color = ChatColors.textPrimary, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.height(2.dp))
+            Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis, color = ChatColors.textTertiary, style = MaterialTheme.typography.bodySmall)
+        }
+        IconButton(onClick = onCancel) {
+            Icon(Icons.Filled.Close, contentDescription = "Cancel reply", tint = ChatColors.textTertiary)
+        }
+    }
+}
+
+@Composable
+private fun InputBar(
+    text: String,
+    onTextChange: (String) -> Unit,
+    sending: Boolean,
+    onSend: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(ChatColors.background)
+            .padding(16.dp, 10.dp, 16.dp, 16.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = onTextChange,
+            modifier = Modifier.weight(1f),
+            placeholder = { Text("Message…", color = ChatColors.textTertiary) },
+            shape = RoundedCornerShape(22.dp),
+            maxLines = 5,
+            keyboardOptions = KeyboardOptions.Default,
+            keyboardActions = KeyboardActions(onSend = { onSend() }),
+        )
+        Spacer(Modifier.width(10.dp))
+        val hasText = text.isNotBlank()
+        Surface(
+            shape = CircleShape,
+            color = if (hasText) Color.Unspecified else ChatColors.avatarBg,
+            modifier = Modifier
+                .size(40.dp)
+                .let { if (hasText) it.background(bubbleGradient, CircleShape) else it },
+        ) {
+            IconButton(onClick = onSend, enabled = hasText && !sending) {
+                if (sending) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 1.5.dp, color = Color.White)
+                } else {
+                    Icon(
+                        Icons.Filled.Send,
+                        contentDescription = "Send",
+                        tint = if (hasText) Color.White else ChatColors.sendBtn,
+                    )
+                }
+            }
+        }
+    }
+}

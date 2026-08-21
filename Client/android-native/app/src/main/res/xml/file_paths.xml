@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Declares the app's cache dir (where AppUpdateDownloadRepository.download saves the APK) as
+     shareable via FileProvider content:// URIs to the system package installer. -->
+<paths>
+    <cache-path name="updates" path="." />
+</paths>
