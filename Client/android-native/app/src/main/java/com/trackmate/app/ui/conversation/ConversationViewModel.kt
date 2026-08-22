@@ -3,15 +3,18 @@ package com.trackmate.app.ui.conversation
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.trackmate.app.core.util.GeoUtils
 import com.trackmate.app.data.realtime.ChatHubClient
 import com.trackmate.app.data.repository.ChatOutboxRepository
 import com.trackmate.app.data.repository.ChatRepository
+import com.trackmate.app.data.repository.SocialRepository
 import com.trackmate.app.data.repository.pendingMessageId
 import com.trackmate.app.data.repository.toDomainMessage
 import com.trackmate.app.domain.model.ChatMessage
 import com.trackmate.app.ui.ActiveConversationTracker
 import com.trackmate.app.ui.auth.AuthStateHolder
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,6 +22,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.time.Instant
@@ -55,6 +59,19 @@ data class ChatUiState(
 )
 
 /**
+ * App-bar header state — mirrors `conversation_screen.dart`'s `_AppBarTitle` inputs:
+ * DM peer photo + "active now"/distance status (from a 30s-polled `getDmLocation`), or a
+ * group's member count (from a single `getGroup` fetch, no polling needed for a count).
+ */
+data class ConversationHeaderState(
+    val isGroup: Boolean = false,
+    val memberCount: Int = 0,
+    val peerPhotoUrl: String? = null,
+    val peerIsActive: Boolean? = null,
+    val distanceLabel: String? = null,
+)
+
+/**
  * Ports `chat_tab.dart`'s data/state logic for a single conversation, including Phase 5's live
  * SignalR wiring: appends `NewMessage` events, ACKs them back to the sender, tracks
  * `MessagesRead`/`MessageDelivered` for tick state, and falls back to [chatOutboxRepository] on
@@ -68,14 +85,20 @@ class ConversationViewModel @Inject constructor(
     private val chatRepository: ChatRepository,
     private val chatHubClient: ChatHubClient,
     private val chatOutboxRepository: ChatOutboxRepository,
+    private val socialRepository: SocialRepository,
     private val activeConversationTracker: ActiveConversationTracker,
     private val authStateHolder: AuthStateHolder,
 ) : ViewModel() {
 
     val conversationId: String = savedStateHandle.get<String>("conversationId").orEmpty()
+    private val isGroup: Boolean = savedStateHandle.get<Boolean>("isGroup") ?: false
+    private val groupId: String = savedStateHandle.get<String>("groupId").orEmpty()
 
     private val _uiState = MutableStateFlow(ChatUiState(currentUserId = authStateHolder.user.value?.userId))
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
+
+    private val _headerState = MutableStateFlow(ConversationHeaderState(isGroup = isGroup))
+    val headerState: StateFlow<ConversationHeaderState> = _headerState.asStateFlow()
 
     private var nextCursor: Int? = null
     private var loadingOlderGuard = false
@@ -84,6 +107,52 @@ class ConversationViewModel @Inject constructor(
         loadInitial()
         activeConversationTracker.set(conversationId)
         observeLiveEvents()
+        observeHeader()
+    }
+
+    /**
+     * Mirrors `conversation_screen.dart`'s `initState`/`_fetchDmLocation`: for a DM, polls
+     * `getDmLocation` every 30s (first fetch immediate) to derive the peer's photo/active-dot/
+     * distance shown next to the title. For a group, member count only needs a single fetch —
+     * the Dart source re-derives it from a live `_groupProvider`, but the count itself doesn't
+     * need live polling the way a DM's distance/active status does.
+     */
+    private fun observeHeader() {
+        viewModelScope.launch {
+            if (isGroup) {
+                if (groupId.isEmpty()) return@launch
+                runCatching { socialRepository.getGroup(groupId) }
+                    .onSuccess { group ->
+                        _headerState.update { it.copy(memberCount = group.members.size) }
+                    }
+                return@launch
+            }
+            val myUserId = authStateHolder.user.value?.userId
+            while (isActive) {
+                runCatching { socialRepository.getDmLocation(conversationId) }
+                    .onSuccess { members ->
+                        val me = members.firstOrNull { it.userId == myUserId }
+                        val peer = members.firstOrNull { it.userId != myUserId }
+                        val distanceLabel = if (me?.hasLocation == true && peer?.hasLocation == true) {
+                            val meters = GeoUtils.haversineMeters(
+                                me.location!!.latitude, me.location!!.longitude,
+                                peer.location!!.latitude, peer.location!!.longitude,
+                            )
+                            GeoUtils.formatDistanceStatus(meters, isActive = peer.isActive, updatedAt = peer.location?.updatedAt)
+                        } else {
+                            null
+                        }
+                        _headerState.update {
+                            it.copy(
+                                peerPhotoUrl = peer?.photoUrl,
+                                peerIsActive = peer?.isActive,
+                                distanceLabel = distanceLabel,
+                            )
+                        }
+                    }
+                delay(DM_LOCATION_POLL_MS)
+            }
+        }
     }
 
     /**
@@ -288,5 +357,8 @@ class ConversationViewModel @Inject constructor(
          * id, so there's no real userId to record; only non-emptiness is ever read (see
          * `ChatTab.kt`'s `statusFor`), so any non-empty placeholder value is sufficient. */
         private const val LIVE_DELIVERED_MARKER = "_live_"
+
+        /** Matches `conversation_screen.dart`'s `Timer.periodic(const Duration(seconds: 30))`. */
+        private const val DM_LOCATION_POLL_MS = 30_000L
     }
 }
