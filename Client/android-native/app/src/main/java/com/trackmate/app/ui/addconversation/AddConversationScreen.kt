@@ -27,6 +27,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -37,11 +38,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
+import com.trackmate.app.domain.model.Conversation
 import com.trackmate.app.domain.model.NearbyUser
+
+// ─────────────────────────────────────────────
+//  Design tokens — mirrors add_conversation_screen.dart's `_C`
+// ─────────────────────────────────────────────
+private object AddConversationColors {
+    val bg = Color(0xFFF0F2F5)
+    val surface = Color(0xFFFFFFFF)
+    val accent = Color(0xFF2C4A8F)
+    val textPrimary = Color(0xFF0F1F3D)
+    val textSub = Color(0xFF5A6A85)
+    val textMuted = Color(0xFFAAB4C8)
+}
 
 /**
  * Ports `add_conversation_screen.dart` — a search field for starting a DM by username, plus a
@@ -52,21 +67,30 @@ import com.trackmate.app.domain.model.NearbyUser
 @Composable
 fun AddConversationScreen(
     onBack: () -> Unit,
-    onDmStarted: (String) -> Unit,
+    onDmStarted: (Conversation) -> Unit,
     viewModel: AddConversationViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var showNearbySheet by remember { mutableStateOf(false) }
 
     Scaffold(
+        containerColor = AddConversationColors.bg,
         topBar = {
             TopAppBar(
-                title = { Text("New Message") },
+                title = { Text("New Message", color = AddConversationColors.textPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = AddConversationColors.textPrimary,
+                        )
                     }
                 },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = AddConversationColors.bg,
+                    titleContentColor = AddConversationColors.textPrimary,
+                ),
             )
         },
     ) { padding ->
@@ -153,10 +177,21 @@ private fun NearbyBanner(nearby: List<NearbyUser>, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(nearbyCountLabel(nearby.size), fontWeight = FontWeight.Bold)
-            Text("Closest: ${closest.displayName} · ${closest.distanceLabel}")
+            Text(
+                nearbyCountLabel(nearby.size),
+                fontWeight = FontWeight.Bold,
+                color = AddConversationColors.textPrimary,
+            )
+            Text(
+                "Closest: ${closest.displayName} · ${closest.distanceLabel}",
+                color = AddConversationColors.textSub,
+            )
         }
-        Icon(Icons.AutoMirrored.Filled.NavigateNext, contentDescription = null)
+        Icon(
+            Icons.AutoMirrored.Filled.NavigateNext,
+            contentDescription = null,
+            tint = AddConversationColors.textMuted,
+        )
     }
 }
 
@@ -209,9 +244,9 @@ fun PersonRow(
             modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.Center,
         ) {
-            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(title, fontWeight = FontWeight.SemiBold, color = AddConversationColors.textPrimary)
             if (!subtitle.isNullOrEmpty()) {
-                Text(subtitle)
+                Text(subtitle, color = AddConversationColors.textSub)
             }
         }
 

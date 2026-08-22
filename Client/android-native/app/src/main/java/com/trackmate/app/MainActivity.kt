@@ -168,12 +168,10 @@ private fun TrackMateNavHost(openHomeSignal: Int) {
         composable(Routes.ADD_CONVERSATION) {
             AddConversationScreen(
                 onBack = { navController.popBackStack() },
-                onDmStarted = { conversationId ->
+                onDmStarted = { conversation ->
                     // Mirrors the Dart client's `context.pushReplacement` — the Add Conversation
                     // screen is removed from the back stack so back-from-conversation lands on Home.
-                    navController.navigate(
-                        "conversation/$conversationId?title=Conversation&isGroup=false&groupId=",
-                    ) {
+                    navController.navigate(Routes.conversationPath(conversation)) {
                         popUpTo(Routes.ADD_CONVERSATION) { inclusive = true }
                     }
                 },

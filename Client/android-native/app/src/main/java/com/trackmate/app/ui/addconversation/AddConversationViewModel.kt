@@ -3,6 +3,7 @@ package com.trackmate.app.ui.addconversation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.trackmate.app.data.repository.SocialRepository
+import com.trackmate.app.domain.model.Conversation
 import com.trackmate.app.domain.model.Friend
 import com.trackmate.app.domain.model.NearbyUser
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -89,12 +90,12 @@ class AddConversationViewModel @Inject constructor(
         }
     }
 
-    /** Starts (or opens the existing) DM with [userId]; reports the conversation id via [onResult]. */
-    fun startDm(userId: String, onResult: (Result<String>) -> Unit) {
+    /** Starts (or opens the existing) DM with [userId]; reports the created conversation via [onResult]. */
+    fun startDm(userId: String, onResult: (Result<Conversation>) -> Unit) {
         if (_uiState.value.startingDmForUserId != null) return
         _uiState.update { it.copy(startingDmForUserId = userId) }
         viewModelScope.launch {
-            val result = runCatching { socialRepository.startDm(userId).conversationId }
+            val result = runCatching { socialRepository.startDm(userId) }
             _uiState.update { it.copy(startingDmForUserId = null) }
             onResult(result)
         }
