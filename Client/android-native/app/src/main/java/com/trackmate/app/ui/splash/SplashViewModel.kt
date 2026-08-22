@@ -24,6 +24,9 @@ sealed interface SplashRoute {
     data object Home : SplashRoute
 }
 
+/** Mirrors the Dart client's `_FetchState` enum (splash_screen.dart). */
+enum class FetchState { WAITING, ERROR, SUCCESS }
+
 @HiltViewModel
 class SplashViewModel @Inject constructor(
     private val appRepository: AppRepository,
@@ -37,12 +40,18 @@ class SplashViewModel @Inject constructor(
     private val _route = MutableStateFlow<SplashRoute>(SplashRoute.Loading)
     val route: StateFlow<SplashRoute> = _route.asStateFlow()
 
+    /** Mirrors Dart's `_fetchState` — drives the spinner/error-banner/retry UI. */
+    private val _fetchState = MutableStateFlow(FetchState.WAITING)
+    val fetchState: StateFlow<FetchState> = _fetchState.asStateFlow()
+
     // True while splash is parked on the location gate, waiting for the native
     // permission/service prompt to be resolved — mirrors the Dart client's
     // `_waitingForLocation` flag (splash_screen.dart), which drives the
     // "Allow location all the time" status line under the spinner.
     private val _waitingForLocation = MutableStateFlow(false)
     val waitingForLocation: StateFlow<Boolean> = _waitingForLocation.asStateFlow()
+
+    val versionLabel: String get() = "v${BuildConfig.VERSION_NAME}"
 
     init {
         resolve()
@@ -57,16 +66,27 @@ class SplashViewModel @Inject constructor(
         locationAvailabilityMonitor.recheck()
     }
 
+    /** Mirrors Dart's `_retryFetch` — re-runs the same startup fetch after a failure. */
+    fun retry() {
+        resolve()
+    }
+
     /**
      * Always hits `/api/app/authenticate` — even with no stored refresh token — so the
      * version-check-and-gate runs on every cold start, logged in or not. Mirrors the Dart
      * client's `SplashScreen._fetchStartupInfo`, which likewise always calls
      * `fetchStartupInfo()` (sending a possibly-null refresh token) rather than special-casing
-     * the logged-out case. Previously this short-circuited straight to [SplashRoute.Login]
-     * when no refresh token was stored, silently skipping the update check for logged-out users.
+     * the logged-out case.
+     *
+     * On failure this mirrors Dart's `_awaitStartupInfo` catch block exactly: splash is the
+     * single gate, so a failed fetch surfaces the error/retry UI and parks here — it does NOT
+     * fall back to a cached auth state and navigate away, since that would let a user with a
+     * stale session skip the version/update gate entirely on a flaky network.
      */
     private fun resolve() {
         viewModelScope.launch {
+            _fetchState.value = FetchState.WAITING
+
             val destination = try {
                 val result = appRepository.authenticateOnStartup()
                 val severity = appUpdateRepository.checkForUpdate(BuildConfig.VERSION_NAME, result.version)
@@ -80,12 +100,11 @@ class SplashViewModel @Inject constructor(
                     SplashRoute.Login
                 }
             } catch (_: Exception) {
-                // Network/server failure on startup — fall back to whatever's
-                // already in storage rather than stranding the user on Login
-                // just because the connectivity check itself failed. No version
-                // was fetched, so there's nothing to gate the update overlay on.
-                if (authStateHolder.user.value != null) SplashRoute.Home else SplashRoute.Login
+                _fetchState.value = FetchState.ERROR
+                return@launch
             }
+
+            _fetchState.value = FetchState.SUCCESS
 
             // Gate order: update -> location -> route, mirrors the Dart client's
             // `_waitForUpdateDialogResolved` then `_waitForLocationReady` (splash_screen.dart) —

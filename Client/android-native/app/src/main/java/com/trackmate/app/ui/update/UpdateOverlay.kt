@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LinearProgressIndicator
@@ -28,6 +27,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.trackmate.app.core.util.UpdateSeverity
 import com.trackmate.app.data.repository.AppUpdateDownloadRepository
 import com.trackmate.app.data.repository.DownloadStatus
+import kotlin.math.roundToInt
 
 /**
  * Root-level overlay — rendered as a Compose sibling of the NavHost in [com.trackmate.app
@@ -61,9 +61,6 @@ fun UpdateOverlay(viewModel: UpdateViewModel = hiltViewModel()) {
     ) {
         Surface(
             shape = RoundedCornerShape(16.dp),
-            modifier = Modifier
-                .padding(24.dp)
-                .widthIn(max = 400.dp),
             tonalElevation = 6.dp,
         ) {
             Column(modifier = Modifier.padding(24.dp).fillMaxWidth()) {
@@ -77,7 +74,7 @@ fun UpdateOverlay(viewModel: UpdateViewModel = hiltViewModel()) {
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "${(download.progress * 100).toInt()}%",
+                            "${(download.progress * 100).roundToInt()}%",
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -108,7 +105,7 @@ fun UpdateOverlay(viewModel: UpdateViewModel = hiltViewModel()) {
                                 } else {
                                     "Download failed. Please try again."
                                 },
-                                color = MaterialTheme.colorScheme.error,
+                                color = Color(0xFFF44336),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
