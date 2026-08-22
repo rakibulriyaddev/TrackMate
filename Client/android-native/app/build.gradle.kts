@@ -16,8 +16,8 @@ android {
         applicationId = "com.trackmate.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 13
+        versionName = "2.9.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -26,8 +26,11 @@ android {
         debug {
             // Mirrors Dart's ApiConstants.baseUrl dev default: local nginx
             // reverse-proxying Kestrel on :80 (see env-setup-local skill).
-            // Use "http://10.0.2.2" instead when testing on the emulator.
-            buildConfigField("String", "API_BASE_URL", "\"http://localhost\"")
+            // Physical device over USB: port 80 is privileged on-device, so
+            // `adb reverse` can't bind it directly — forward device:8080 ->
+            // host:80 instead (`adb reverse tcp:8080 tcp:80`) and hit that
+            // port here. Use "http://10.0.2.2" (no port) on the emulator.
+            buildConfigField("String", "API_BASE_URL", "\"http://localhost:8080\"")
         }
         release {
             isMinifyEnabled = false
