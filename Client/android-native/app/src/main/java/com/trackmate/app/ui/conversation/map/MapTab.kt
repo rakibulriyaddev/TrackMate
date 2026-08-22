@@ -25,7 +25,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -61,6 +64,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
+import coil.compose.SubcomposeAsyncImage
+import coil.compose.SubcomposeAsyncImageContent
 import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
@@ -157,7 +163,20 @@ fun MapTab(viewModel: MapViewModel = hiltViewModel()) {
                 }
                 is MapCameraEvent.FitPoints -> {
                     val box = org.osmdroid.util.BoundingBox.fromGeoPoints(event.points)
-                    view.zoomToBoundingBox(box, true, 96)
+                    // Mirrors map_tab.dart's asymmetric CameraFit padding (48/120/48/240) —
+                    // clears the nav banner (top) and bottom sheet, not just a uniform margin.
+                    // osmdroid's zoomToBoundingBox only takes one uniform border, so fit with the
+                    // smaller left/right value first, then shift the resulting center by the
+                    // top/bottom difference converted to pixels at the now-settled zoom.
+                    view.zoomToBoundingBox(box, false, 48)
+                    view.post {
+                        val density = view.context.resources.displayMetrics.density
+                        val shiftPx = ((240 - 120) / 2f) * density
+                        val proj = view.projection
+                        val centerPx = proj.toPixels(view.mapCenter, null)
+                        val shiftedCenter = proj.fromPixels(centerPx.x, (centerPx.y + shiftPx).toInt())
+                        view.controller.setCenter(shiftedCenter)
+                    }
                 }
             }
         }
@@ -225,7 +244,7 @@ fun MapTab(viewModel: MapViewModel = hiltViewModel()) {
                         val isSelected = uiState.selected?.userId == member.userId
                         val marker = Marker(view)
                         marker.position = point
-                        marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                        marker.setAnchor(Marker.ANCHOR_CENTER, MapMarkerRenderer.ANCHOR_Y_FRACTION)
                         val photoBitmap = member.photoUrl?.let { avatarBitmaps[it] }
                         marker.icon = BitmapDrawable(
                             view.context.resources,
@@ -319,6 +338,11 @@ private class MeMarkerOverlay(
         val p = mapView.projection.toPixels(point, null)
         val pulsePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.argb(0x1F, 0x11, 0x11, 0x11) }
         canvas.drawCircle(p.x.toFloat(), p.y.toFloat(), 22f * density * pulseScale, pulsePaint)
+        // Mirrors _MeMarker's BoxShadow(color: 0x33000000, blurRadius: 6, offset: (0, 2)) — a
+        // soft offset shadow behind the dot, approximated without a blur mask filter (which
+        // needs a software-rendered layer) as a slightly larger, low-alpha, offset circle.
+        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.argb(0x33, 0, 0, 0) }
+        canvas.drawCircle(p.x.toFloat(), p.y.toFloat() + 2f * density, 10f * density + 2f * density, shadowPaint)
         val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.parseColor("#111111") }
         canvas.drawCircle(p.x.toFloat(), p.y.toFloat(), 10f * density, fillPaint)
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -464,6 +488,15 @@ private fun Toast(message: String, visible: Boolean, modifier: Modifier = Modifi
     androidx.compose.animation.AnimatedVisibility(
         visible = visible,
         modifier = modifier,
+        // Mirrors map_tab.dart's explicit AnimatedOpacity(200ms) + AnimatedSlide from
+        // Offset(0, 0.3) with Curves.easeOut — a rise-and-fade-in, not Compose's default
+        // fade+expand.
+        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)) +
+            androidx.compose.animation.slideInVertically(
+                animationSpec = androidx.compose.animation.core.tween(200, easing = androidx.compose.animation.core.LinearOutSlowInEasing),
+                initialOffsetY = { (it * 0.3f).toInt() },
+            ),
+        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)),
     ) {
         Surface(shape = RoundedCornerShape(10.dp), color = Color(0xFF111111), shadowElevation = 6.dp) {
             Row(
@@ -537,7 +570,11 @@ private fun MapBottomSheet(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(
+                Modifier
+                    .height(8.dp)
+                    .windowInsetsPadding(WindowInsets.navigationBars),
+            )
         }
     }
 }
@@ -556,11 +593,20 @@ private fun AvatarInitial(initials: String, isSelected: Boolean, fontSize: andro
 private fun MemberAvatar(member: GroupMember, size: androidx.compose.ui.unit.Dp, isSelected: Boolean) {
     Box(contentAlignment = Alignment.Center) {
         if (!member.photoUrl.isNullOrEmpty()) {
-            AsyncImage(
+            // SubcomposeAsyncImage (not AsyncImage) so a failed load can fall back to the
+            // initials composable — mirrors _SelectedMemberRow/_AvatarChip's `errorBuilder`.
+            SubcomposeAsyncImage(
                 model = member.photoUrl,
                 contentDescription = null,
                 modifier = Modifier.size(size).clip(CircleShape),
-            )
+            ) {
+                val state = painter.state
+                if (state is AsyncImagePainter.State.Error) {
+                    AvatarInitial(member.initials, isSelected)
+                } else {
+                    SubcomposeAsyncImageContent()
+                }
+            }
         } else {
             AvatarInitial(member.initials, isSelected)
         }
