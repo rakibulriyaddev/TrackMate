@@ -3,6 +3,8 @@ package com.trackmate.app.ui.conversation
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,16 +32,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DoneAll
-import androidx.compose.material.icons.filled.Reply
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Send
-import androidx.compose.material.icons.filled.WifiOff
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Reply
+import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,14 +57,27 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import coil.compose.AsyncImagePainter
+import coil.compose.SubcomposeAsyncImage
+import coil.compose.SubcomposeAsyncImageContent
 import com.trackmate.app.domain.model.ChatMessage
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -80,17 +97,25 @@ private object ChatColors {
     val textSecondary = Color(0xFF3B6D11)
     val textTertiary = Color(0xFF639922)
     val avatarBg = Color(0xFFEAF3DE)
+    val avatarGradientStart = Color(0xFF97C459)
+    val avatarGradientEnd = Color(0xFF639922)
     val bubbleGradientStart = Color(0xFF97C459)
     val bubbleGradientEnd = Color(0xFF639922)
     val myBubbleText = Color(0xFFFFFFFF)
     val theirBubble = Color(0xFFFFFFFF)
     val theirBubbleText = Color(0xFF173404)
+    val inputBg = Color(0xFFFFFFFF)
     val sendBtn = Color(0xFF3B6D11)
+    val iconSubtle = Color(0xFF639922)
     val seenTick = Color(0xFF3897F0)
+    val shadow = Color(0x14173404)
 }
 
 private val bubbleGradient = Brush.linearGradient(
     listOf(ChatColors.bubbleGradientStart, ChatColors.bubbleGradientEnd),
+)
+private val avatarGradient = Brush.linearGradient(
+    listOf(ChatColors.avatarGradientStart, ChatColors.avatarGradientEnd),
 )
 
 /** Outgoing-message delivery state — derived client-side, never persisted per-message. */
@@ -110,10 +135,11 @@ private fun statusFor(
 
 /**
  * Chat tab — message list + input bar. Ports `chat_tab.dart`: pagination via scroll-to-top,
- * swipe-to-reply, reply preview bar, and sent/delivered/seen ticks fed by live SignalR events
- * (`ConversationViewModel.observeLiveEvents` — [ChatUiState.peerLastReadMessageOrder] for the
- * seen tick, `deliveredTo` for the delivered tick). No emoji picker (out of scope for this port
- * so far).
+ * swipe-to-reply, reply preview bar, avatars, tap-to-reveal ticks, and sent/delivered/seen ticks
+ * fed by live SignalR events (`ConversationViewModel.observeLiveEvents` —
+ * [ChatUiState.peerLastReadMessageOrder] for the seen tick, `deliveredTo` for the delivered
+ * tick). No emoji picker (out of scope for this port so far — flagged separately, not a silent
+ * omission).
  */
 @Composable
 fun ChatTab(
@@ -122,10 +148,12 @@ fun ChatTab(
     viewModel: ConversationViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val header by viewModel.headerState.collectAsState()
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var messageText by remember { mutableStateOf("") }
     var didInitialScroll by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
 
     // Fire the older-page fetch a bit before the user actually hits the top — reversed list,
     // so "near the top" means near the end of the backing list (oldest loaded message).
@@ -150,51 +178,70 @@ fun ChatTab(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(ChatColors.background).imePadding()) {
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            when {
-                uiState.isLoading && uiState.messages.isEmpty() -> CenteredProgress()
-                uiState.error != null && uiState.messages.isEmpty() -> ChatErrorState(onRetry = viewModel::loadInitial)
-                uiState.messages.isEmpty() -> EmptyState()
-                else -> MessageList(
-                    messages = uiState.messages,
-                    currentUserId = uiState.currentUserId,
-                    isGroup = isGroup,
-                    peerLastReadMessageOrder = uiState.peerLastReadMessageOrder,
-                    listState = listState,
-                    loadingOlder = uiState.loadingOlder,
-                    onSwipeReply = viewModel::setReplyTarget,
+    // Non-network send failures have no outbox story — surface them via a snackbar, the
+    // native equivalent of Dart's global Dio error-interceptor SnackBar for this same case.
+    LaunchedEffect(uiState.sendError) {
+        uiState.sendError?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.clearSendError()
+        }
+    }
+
+    var revealedMessageId by remember { mutableStateOf<String?>(null) }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().background(ChatColors.background).imePadding()) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                when {
+                    uiState.isLoading && uiState.messages.isEmpty() -> CenteredProgress()
+                    uiState.error != null && uiState.messages.isEmpty() -> ChatErrorState(onRetry = viewModel::loadInitial)
+                    uiState.messages.isEmpty() -> EmptyState()
+                    else -> MessageList(
+                        messages = uiState.messages,
+                        currentUserId = uiState.currentUserId,
+                        peerLastReadMessageOrder = uiState.peerLastReadMessageOrder,
+                        listState = listState,
+                        loadingOlder = uiState.loadingOlder,
+                        myPhotoUrl = header.myPhotoUrl,
+                        senderAvatars = header.senderAvatars,
+                        dmPhotoUrl = header.peerPhotoUrl,
+                        revealedMessageId = revealedMessageId,
+                        onToggleTicks = { id -> revealedMessageId = if (revealedMessageId == id) null else id },
+                        onSwipeReply = viewModel::setReplyTarget,
+                    )
+                }
+            }
+
+            uiState.replyingTo?.let { target ->
+                ReplyPreviewBar(
+                    senderName = if (target.senderId == uiState.currentUserId) "You" else target.senderName,
+                    text = target.text.orEmpty(),
+                    onCancel = viewModel::cancelReply,
                 )
             }
-        }
 
-        uiState.replyingTo?.let { target ->
-            ReplyPreviewBar(
-                senderName = if (target.senderId == uiState.currentUserId) "You" else target.senderName,
-                text = target.text.orEmpty(),
-                onCancel = viewModel::cancelReply,
+            InputBar(
+                text = messageText,
+                onTextChange = { messageText = it },
+                sending = uiState.sending,
+                onSend = {
+                    if (messageText.isNotBlank()) {
+                        viewModel.sendMessage(messageText)
+                        messageText = ""
+                        scope.launch { if (listState.layoutInfo.totalItemsCount > 0) listState.animateScrollToItem(0) }
+                    }
+                },
             )
         }
 
-        InputBar(
-            text = messageText,
-            onTextChange = { messageText = it },
-            sending = uiState.sending,
-            onSend = {
-                if (messageText.isNotBlank()) {
-                    viewModel.sendMessage(messageText)
-                    messageText = ""
-                    scope.launch { if (listState.layoutInfo.totalItemsCount > 0) listState.animateScrollToItem(0) }
-                }
-            },
-        )
+        SnackbarHost(snackbarHostState, modifier = Modifier.align(Alignment.BottomCenter))
     }
 }
 
 @Composable
 private fun CenteredProgress() {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(color = ChatColors.textTertiary, strokeWidth = 1.5.dp)
+        CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color(0xFFAAAAAA), strokeWidth = 1.5.dp)
     }
 }
 
@@ -202,19 +249,18 @@ private fun CenteredProgress() {
 private fun ChatErrorState(onRetry: () -> Unit) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Filled.WifiOff, contentDescription = null, tint = ChatColors.textTertiary)
+            Icon(Icons.Rounded.WifiOff, contentDescription = null, tint = ChatColors.textTertiary, modifier = Modifier.size(32.dp))
+            Spacer(Modifier.height(12.dp))
+            Text("Could not load messages", color = Color(0xFF888888), fontSize = 13.sp)
             Spacer(Modifier.height(10.dp))
-            Text("Could not load messages", color = Color(0xFF888888))
-            Spacer(Modifier.height(8.dp))
             Text(
                 "Try again",
                 color = ChatColors.textPrimary,
                 fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(4.dp),
-                style = MaterialTheme.typography.labelMedium,
+                fontSize = 12.sp,
+                textDecoration = TextDecoration.Underline,
+                modifier = Modifier.clickable(onClick = onRetry),
             )
-            Spacer(Modifier.height(4.dp))
-            Button(onClick = onRetry) { Text("Retry") }
         }
     }
 }
@@ -223,15 +269,16 @@ private fun ChatErrorState(onRetry: () -> Unit) {
 private fun EmptyState() {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Surface(shape = CircleShape, color = ChatColors.avatarBg, modifier = Modifier.size(52.dp)) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Send, contentDescription = null, tint = ChatColors.textTertiary)
-                }
+            Box(
+                modifier = Modifier.size(52.dp).clip(CircleShape).background(ChatColors.avatarBg),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = null, tint = ChatColors.iconSubtle, modifier = Modifier.size(24.dp))
             }
             Spacer(Modifier.height(14.dp))
-            Text("No messages yet", color = ChatColors.textSecondary, fontWeight = FontWeight.Medium)
+            Text("No messages yet", color = ChatColors.textSecondary, fontWeight = FontWeight.Medium, fontSize = 14.sp)
             Spacer(Modifier.height(4.dp))
-            Text("Say hello 👋", color = ChatColors.textTertiary, style = MaterialTheme.typography.bodySmall)
+            Text("Say hello 👋", color = ChatColors.textTertiary, fontSize = 12.sp)
         }
     }
 }
@@ -262,10 +309,14 @@ private fun sameDay(a: Instant, b: Instant): Boolean =
 private fun MessageList(
     messages: List<ChatMessage>,
     currentUserId: String?,
-    isGroup: Boolean,
     peerLastReadMessageOrder: Int?,
     listState: LazyListState,
     loadingOlder: Boolean,
+    myPhotoUrl: String?,
+    senderAvatars: Map<String, String?>,
+    dmPhotoUrl: String?,
+    revealedMessageId: String?,
+    onToggleTicks: (String) -> Unit,
     onSwipeReply: (ChatMessage) -> Unit,
 ) {
     val chronological = messages
@@ -274,6 +325,9 @@ private fun MessageList(
     LazyColumn(
         state = listState,
         reverseLayout = true,
+        // Matches chat_tab.dart's ListView padding (16, 20, 16, 12) — top/bottom order here is
+        // (start, top, end, bottom); the *visual* top of a reverse:true list is the bottom of
+        // this list's content, so "top" padding below is what shows near the oldest message.
         contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 20.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
@@ -285,6 +339,9 @@ private fun MessageList(
             val isFirstInRun = chronoIndex == 0 || chronological[chronoIndex - 1].senderId != message.senderId
             val isLastInRun = chronoIndex == chronological.size - 1 ||
                 chronological[chronoIndex + 1].senderId != message.senderId
+            val isLastMessageOverall = chronoIndex == chronological.size - 1
+            val showTicks = isMe && (message.id == revealedMessageId || (revealedMessageId == null && isLastMessageOverall))
+            val photoUrl = if (isMe) myPhotoUrl else senderAvatars[message.senderId] ?: dmPhotoUrl
 
             Column {
                 if (showTimestamp) TimestampDivider(dayLabel(message.sentAt))
@@ -298,9 +355,12 @@ private fun MessageList(
                             isMe = isMe,
                             senderLabel = if (isMe) "You" else message.senderName,
                             showSenderLabel = isFirstInRun,
-                            isFirstInRun = isFirstInRun,
-                            isLastInRun = isLastInRun,
-                            status = if (isMe && !isGroup) statusFor(message, peerLastReadMessageOrder) else null,
+                            showAvatar = isLastInRun,
+                            photoUrl = photoUrl,
+                            senderId = message.senderId,
+                            status = if (isMe) statusFor(message, peerLastReadMessageOrder) else null,
+                            showTicks = showTicks,
+                            onTapBubble = if (isMe) ({ onToggleTicks(message.id) }) else null,
                         )
                     }
                 }
@@ -322,14 +382,14 @@ private fun TimestampDivider(label: String) {
         modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        androidx.compose.material3.Divider(modifier = Modifier.weight(1f), color = ChatColors.divider)
+        androidx.compose.material3.HorizontalDivider(modifier = Modifier.weight(1f), color = ChatColors.divider)
         Text(
             label,
             modifier = Modifier.padding(horizontal = 10.dp),
             color = ChatColors.textTertiary,
-            style = MaterialTheme.typography.labelSmall,
+            fontSize = 10.sp,
         )
-        androidx.compose.material3.Divider(modifier = Modifier.weight(1f), color = ChatColors.divider)
+        androidx.compose.material3.HorizontalDivider(modifier = Modifier.weight(1f), color = ChatColors.divider)
     }
 }
 
@@ -340,7 +400,8 @@ private fun SystemMessageRow(text: String) {
             text,
             color = ChatColors.textTertiary,
             fontStyle = FontStyle.Italic,
-            style = MaterialTheme.typography.bodySmall,
+            fontSize = 12.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
     }
 }
@@ -351,35 +412,99 @@ private fun MessageRow(
     isMe: Boolean,
     senderLabel: String,
     showSenderLabel: Boolean,
-    isFirstInRun: Boolean,
-    isLastInRun: Boolean,
+    showAvatar: Boolean,
+    photoUrl: String?,
+    senderId: String,
     status: MsgStatus?,
+    showTicks: Boolean,
+    onTapBubble: (() -> Unit)?,
 ) {
-    val topPad = if (isFirstInRun) 10.dp else 2.dp
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(top = topPad),
-        horizontalAlignment = if (isMe) Alignment.End else Alignment.Start,
-    ) {
+    val topPad = if (showSenderLabel) 10.dp else 2.dp
+    Column(modifier = Modifier.fillMaxWidth().padding(top = topPad)) {
         if (showSenderLabel) {
             Text(
                 senderLabel,
                 color = ChatColors.textTertiary,
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(bottom = 3.dp, start = if (isMe) 0.dp else 40.dp, end = if (isMe) 36.dp else 0.dp),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .padding(bottom = 3.dp)
+                    .let { if (isMe) it.padding(end = 36.dp).align(Alignment.End) else it.padding(start = 40.dp) },
             )
         }
-        Bubble(
-            text = message.text.orEmpty(),
-            isMe = isMe,
-            isLastInRun = isLastInRun,
-            replyPreviewText = message.replyToMessageContent,
-        )
-        if (isMe && status != null) {
-            Box(modifier = Modifier.padding(top = 3.dp, end = 36.dp)) {
-                StatusTicks(status)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = if (isMe) Arrangement.End else Arrangement.Start,
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            if (!isMe) {
+                AvatarSlot(username = senderId, photoUrl = photoUrl, show = showAvatar)
+                Spacer(Modifier.width(8.dp))
+            }
+            Box(
+                modifier = if (onTapBubble != null) Modifier.clickable(onClick = onTapBubble) else Modifier,
+            ) {
+                Bubble(
+                    text = message.text.orEmpty(),
+                    isMe = isMe,
+                    isLastInRun = showAvatar,
+                    replyPreviewText = message.replyToMessageContent,
+                )
+            }
+            if (isMe) {
+                Spacer(Modifier.width(8.dp))
+                AvatarSlot(username = "me", photoUrl = photoUrl, show = showAvatar)
+            }
+        }
+        if (isMe && showTicks && status != null) {
+            Box(modifier = Modifier.fillMaxWidth().padding(top = 3.dp, end = 36.dp)) {
+                Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+                    StatusTicks(status)
+                }
             }
         }
     }
+}
+
+/** 28x28 gradient avatar with a photo (or initial fallback) — mirrors `_Avatar`/`_InitialFallback`.
+ * Reserves the 28dp slot even when [show] is false, matching Dart's `SizedBox(width: 28)` so
+ * mid-run messages still align under the avatar column above/below them. */
+@Composable
+private fun AvatarSlot(username: String, photoUrl: String?, show: Boolean) {
+    Box(modifier = Modifier.size(28.dp)) {
+        if (show) {
+            Box(
+                modifier = Modifier.size(28.dp).clip(CircleShape).background(avatarGradient),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (!photoUrl.isNullOrEmpty()) {
+                    SubcomposeAsyncImage(
+                        model = photoUrl,
+                        contentDescription = null,
+                        modifier = Modifier.size(28.dp).clip(CircleShape),
+                    ) {
+                        if (painter.state is AsyncImagePainter.State.Error) {
+                            AvatarInitial(username)
+                        } else {
+                            SubcomposeAsyncImageContent()
+                        }
+                    }
+                } else {
+                    AvatarInitial(username)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AvatarInitial(username: String) {
+    Text(
+        if (username.isNotEmpty()) username[0].uppercaseChar().toString() else "?",
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = Color.White,
+    )
 }
 
 @Composable
@@ -399,34 +524,54 @@ private fun Bubble(text: String, isMe: Boolean, isLastInRun: Boolean, replyPrevi
             bottomEnd = 20.dp,
         )
     }
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
 
     Box(
         modifier = Modifier
-            .widthIn(max = 280.dp)
-            .let { if (isMe) it.background(bubbleGradient, shape) else it.background(ChatColors.theirBubble, shape) }
+            .widthIn(max = screenWidth * 0.68f)
+            .let {
+                if (isMe) {
+                    it.background(bubbleGradient, shape)
+                } else {
+                    it.shadow(2.dp, shape, ambientColor = ChatColors.shadow, spotColor = ChatColors.shadow)
+                        .background(ChatColors.theirBubble, shape)
+                }
+            }
             .padding(horizontal = 14.dp, vertical = 9.dp),
     ) {
         Column {
             if (!replyPreviewText.isNullOrEmpty()) {
-                Surface(
-                    color = if (isMe) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.05f),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.padding(bottom = 6.dp),
+                val accentColor = if (isMe) Color.White.copy(alpha = 0.5f) else ChatColors.textTertiary
+                Box(
+                    modifier = Modifier
+                        .padding(bottom = 6.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isMe) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.05f))
+                        .drawBehind {
+                            drawLine(
+                                color = accentColor,
+                                start = Offset(1.dp.toPx(), 0f),
+                                end = Offset(1.dp.toPx(), size.height),
+                                strokeWidth = 2.dp.toPx(),
+                            )
+                        }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
                 ) {
                     Text(
                         replyPreviewText,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         color = if (isMe) Color.White.copy(alpha = 0.8f) else ChatColors.textSecondary,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = 12.sp,
                     )
                 }
             }
             Text(
                 text,
                 color = if (isMe) ChatColors.myBubbleText else ChatColors.theirBubbleText,
-                style = MaterialTheme.typography.bodyMedium,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                letterSpacing = 0.1.sp,
             )
         }
     }
@@ -465,7 +610,7 @@ private fun StatusTicks(status: MsgStatus) {
 /**
  * Messenger-style rightward swipe-to-reply. Ports `_SwipeToReplyRow` from chat_tab.dart:
  * same 64px max drag / 48px trigger threshold (converted to dp), rightward-only, animates
- * back to rest after release.
+ * back to rest after release, with a haptic tick the instant the trigger threshold is crossed.
  */
 @Composable
 private fun SwipeToReplyRow(onReply: () -> Unit, content: @Composable () -> Unit) {
@@ -477,6 +622,7 @@ private fun SwipeToReplyRow(onReply: () -> Unit, content: @Composable () -> Unit
     val maxDragPx = with(density) { maxDragDp.toPx() }
     val triggerDragPx = with(density) { triggerDragDp.toPx() }
     val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
 
     Box(
         modifier = Modifier
@@ -493,19 +639,26 @@ private fun SwipeToReplyRow(onReply: () -> Unit, content: @Composable () -> Unit
                         change.consume()
                         val next = (offsetX.value + dragAmount).coerceIn(0f, maxDragPx)
                         scope.launch { offsetX.snapTo(next) }
-                        if (!triggeredThisDrag && next >= triggerDragPx) triggeredThisDrag = true
+                        if (!triggeredThisDrag && next >= triggerDragPx) {
+                            triggeredThisDrag = true
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
                     },
                 )
             },
     ) {
         Icon(
-            Icons.Filled.Reply,
+            Icons.Rounded.Reply,
             contentDescription = null,
-            tint = ChatColors.textTertiary,
+            tint = ChatColors.iconSubtle,
+            // Mirrors Dart's Opacity(opacity: (_offsetPx / _triggerDragPx).clamp(0,1)) — the
+            // reply icon fades in as the drag approaches the trigger threshold, invisible at
+            // rest. Pre-existing bug fixed here: it was previously always fully opaque.
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .padding(start = 6.dp)
-                .size(20.dp),
+                .size(20.dp)
+                .alpha((offsetX.value / triggerDragPx).coerceIn(0f, 1f)),
         )
         Box(
             modifier = Modifier.offset { androidx.compose.ui.unit.IntOffset(offsetX.value.roundToInt(), 0) },
@@ -521,6 +674,9 @@ private fun ReplyPreviewBar(senderName: String, text: String, onCancel: () -> Un
         modifier = Modifier
             .fillMaxWidth()
             .background(ChatColors.surface)
+            .drawBehind {
+                drawLine(ChatColors.divider, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 1.dp.toPx())
+            }
             .padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -532,12 +688,12 @@ private fun ReplyPreviewBar(senderName: String, text: String, onCancel: () -> Un
         )
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text("Replying to $senderName", color = ChatColors.textPrimary, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium)
+            Text("Replying to $senderName", color = ChatColors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
             Spacer(Modifier.height(2.dp))
-            Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis, color = ChatColors.textTertiary, style = MaterialTheme.typography.bodySmall)
+            Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis, color = ChatColors.textTertiary, fontSize = 14.sp)
         }
         IconButton(onClick = onCancel) {
-            Icon(Icons.Filled.Close, contentDescription = "Cancel reply", tint = ChatColors.textTertiary)
+            Icon(Icons.Filled.Close, contentDescription = "Cancel reply", tint = ChatColors.iconSubtle)
         }
     }
 }
@@ -553,6 +709,9 @@ private fun InputBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(ChatColors.background)
+            .drawBehind {
+                drawLine(ChatColors.divider, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 1.dp.toPx())
+            }
             .padding(16.dp, 10.dp, 16.dp, 16.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
@@ -568,11 +727,17 @@ private fun InputBar(
         )
         Spacer(Modifier.width(10.dp))
         val hasText = text.isNotBlank()
+        val alpha by androidx.compose.animation.core.animateFloatAsState(
+            targetValue = if (hasText) 1f else 0.35f,
+            animationSpec = tween(180),
+            label = "sendBtnAlpha",
+        )
         Surface(
             shape = CircleShape,
             color = if (hasText) Color.Unspecified else ChatColors.avatarBg,
             modifier = Modifier
                 .size(40.dp)
+                .alpha(alpha)
                 .let { if (hasText) it.background(bubbleGradient, CircleShape) else it },
         ) {
             IconButton(onClick = onSend, enabled = hasText && !sending) {
@@ -580,9 +745,10 @@ private fun InputBar(
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 1.5.dp, color = Color.White)
                 } else {
                     Icon(
-                        Icons.Filled.Send,
+                        Icons.Rounded.ArrowForward,
                         contentDescription = "Send",
-                        tint = if (hasText) Color.White else ChatColors.sendBtn,
+                        tint = if (hasText) Color.White else ChatColors.iconSubtle,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }

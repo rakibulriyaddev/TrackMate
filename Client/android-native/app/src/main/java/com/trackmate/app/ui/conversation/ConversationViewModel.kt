@@ -69,6 +69,13 @@ data class ConversationHeaderState(
     val peerPhotoUrl: String? = null,
     val peerIsActive: Boolean? = null,
     val distanceLabel: String? = null,
+    /** The signed-in user's own avatar — shown next to their own messages in ChatTab, mirrors
+     * chat_tab.dart's `widget.myPhotoUrl`. */
+    val myPhotoUrl: String? = null,
+    /** Per-sender avatar URLs — for a group, every member's photo; for a DM, just the peer's
+     * (also available via [peerPhotoUrl], duplicated here so ChatTab has one lookup map for
+     * both cases, mirroring chat_tab.dart's `widget.senderAvatars` + `dmPhotoUrl` fallback). */
+    val senderAvatars: Map<String, String?> = emptyMap(),
 )
 
 /**
@@ -119,15 +126,21 @@ class ConversationViewModel @Inject constructor(
      */
     private fun observeHeader() {
         viewModelScope.launch {
+            val myUserId = authStateHolder.user.value?.userId
             if (isGroup) {
                 if (groupId.isEmpty()) return@launch
                 runCatching { socialRepository.getGroup(groupId) }
                     .onSuccess { group ->
-                        _headerState.update { it.copy(memberCount = group.members.size) }
+                        _headerState.update {
+                            it.copy(
+                                memberCount = group.members.size,
+                                myPhotoUrl = group.members.firstOrNull { m -> m.userId == myUserId }?.photoUrl,
+                                senderAvatars = group.members.associate { m -> m.userId to m.photoUrl },
+                            )
+                        }
                     }
                 return@launch
             }
-            val myUserId = authStateHolder.user.value?.userId
             while (isActive) {
                 runCatching { socialRepository.getDmLocation(conversationId) }
                     .onSuccess { members ->
@@ -147,6 +160,8 @@ class ConversationViewModel @Inject constructor(
                                 peerPhotoUrl = peer?.photoUrl,
                                 peerIsActive = peer?.isActive,
                                 distanceLabel = distanceLabel,
+                                myPhotoUrl = me?.photoUrl,
+                                senderAvatars = peer?.let { p -> mapOf(p.userId to p.photoUrl) }.orEmpty(),
                             )
                         }
                     }
