@@ -98,8 +98,22 @@ class MainActivity : ComponentActivity() {
         consumeOpenHomeExtra(intent)
     }
 
+    /**
+     * Two distinct tap sources land here, both meaning "open Home and clear the tray":
+     * 1. Foreground-shown notifications ([com.trackmate.app.service.TrackMateFcmService]'s own
+     *    `PendingIntent`) set [TrackMateFcmService.EXTRA_OPEN_HOME_AND_CLEAR] explicitly.
+     * 2. Backgrounded/killed-app notifications are auto-displayed by the FCM SDK itself (the
+     *    backend sends a hybrid `notification`+`data` payload, so `onMessageReceived` never runs
+     *    while backgrounded — same OS-level constraint the Dart client is under) using the
+     *    manifest's default tap intent, which launches this Activity with the FCM `data` payload
+     *    keys attached as plain extras instead — `conversationId` being one of them. Mirrors the
+     *    Dart client's `onMessageOpenedApp`/`getInitialMessage` handling, which reacts to that same
+     *    tap-on-an-OS-displayed-notification case.
+     */
     private fun consumeOpenHomeExtra(intent: Intent?) {
-        if (intent?.getBooleanExtra(TrackMateFcmService.EXTRA_OPEN_HOME_AND_CLEAR, false) == true) {
+        val explicitFlag = intent?.getBooleanExtra(TrackMateFcmService.EXTRA_OPEN_HOME_AND_CLEAR, false) == true
+        val fromFcmDataTap = !intent?.getStringExtra("conversationId").isNullOrEmpty()
+        if (explicitFlag || fromFcmDataTap) {
             openHomeSignal.value += 1
         }
     }

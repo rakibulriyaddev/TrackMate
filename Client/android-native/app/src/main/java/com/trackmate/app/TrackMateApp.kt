@@ -1,6 +1,8 @@
 package com.trackmate.app
 
 import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.preference.PreferenceManager
 import com.trackmate.app.data.realtime.ChatHubLifecycleManager
 import com.trackmate.app.data.realtime.LocationLifecycleManager
@@ -23,6 +25,15 @@ class TrackMateApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+
+        // Must exist before any FCM message arrives, foreground or backgrounded: the manifest's
+        // com.google.firebase.messaging.default_notification_channel_id meta-data names this
+        // channel for the OS's own auto-display path (background/killed app), and
+        // TrackMateFcmService.showLocalNotification names it for the foreground path — if it was
+        // never created, Android silently falls back to "fcm_fallback_notification_channel"
+        // instead, which is what was actually observed on-device.
+        createNotificationChannel()
+
         // App-wide: connects/disconnects the SignalR hub as sign-in state changes, independent
         // of which screen (if any) is currently visible. See ChatHubLifecycleManager's doc.
         chatHubLifecycleManager.start()
@@ -43,5 +54,17 @@ class TrackMateApp : Application() {
             PreferenceManager.getDefaultSharedPreferences(this),
         )
         Configuration.getInstance().userAgentValue = packageName
+    }
+
+    private fun createNotificationChannel() {
+        val channel = NotificationChannel(
+            "chat_messages",
+            "Chat messages",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "New messages in your conversations"
+        }
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(channel)
     }
 }

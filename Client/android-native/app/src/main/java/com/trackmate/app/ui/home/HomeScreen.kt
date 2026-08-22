@@ -26,6 +26,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
@@ -40,6 +41,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -67,6 +69,23 @@ import com.trackmate.app.domain.model.Conversation
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
+
+// ─────────────────────────────────────────────
+//  Design tokens — mirrors home_screen.dart's `_AppColors` as closely as Compose allows
+// ─────────────────────────────────────────────
+private object HomeColors {
+    val bg = Color(0xFFF0F2F5)
+    val surface = Color(0xFFFFFFFF)
+    val surface2 = Color(0xFFE8ECF2)
+    val border = Color(0xFFD4DAE6)
+    val accent = Color(0xFF2C4A8F)
+    val accentDeep = Color(0xFF1A306B)
+    val textPrimary = Color(0xFF0F1F3D)
+    val textSub = Color(0xFF5A6A85)
+    val textMuted = Color(0xFFAAB4C8)
+    val danger = Color(0xFFC0392B)
+    val onlineGreen = Color(0xFF4CAF50)
+}
 
 /**
  * Real Home screen — replaces the Phase 1 placeholder. Replicates the Dart client's
@@ -119,10 +138,22 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
 
     Scaffold(
+        containerColor = HomeColors.bg,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("TrackMate", fontWeight = FontWeight.Bold) },
+                title = {
+                    Text(
+                        "TrackMate",
+                        fontWeight = FontWeight.Bold,
+                        color = HomeColors.textPrimary,
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = HomeColors.bg,
+                    titleContentColor = HomeColors.textPrimary,
+                    actionIconContentColor = HomeColors.textSub,
+                ),
                 actions = {
                     Box {
                         IconButton(onClick = { showOverflowMenu = true }) {
@@ -133,8 +164,14 @@ fun HomeScreen(
                             onDismissRequest = { showOverflowMenu = false },
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Logout") },
-                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null) },
+                                text = { Text("Logout", color = HomeColors.danger) },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.Logout,
+                                        contentDescription = null,
+                                        tint = HomeColors.danger,
+                                    )
+                                },
                                 onClick = {
                                     showOverflowMenu = false
                                     viewModel.logout()
@@ -146,7 +183,12 @@ fun HomeScreen(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { showComposeSheet = true }) {
+            ExtendedFloatingActionButton(
+                onClick = { showComposeSheet = true },
+                containerColor = HomeColors.accent,
+                contentColor = Color.White,
+                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
+            ) {
                 Icon(Icons.Default.Add, contentDescription = null)
                 Text("New")
             }
@@ -163,6 +205,14 @@ fun HomeScreen(
                         selected = selectedTab == index,
                         onClick = { selectedTab = index },
                         shape = SegmentedButtonDefaults.itemShape(index = index, count = 2),
+                        colors = SegmentedButtonDefaults.colors(
+                            activeContainerColor = HomeColors.accent,
+                            activeContentColor = Color.White,
+                            inactiveContainerColor = HomeColors.surface2,
+                            inactiveContentColor = HomeColors.textSub,
+                            activeBorderColor = HomeColors.accent,
+                            inactiveBorderColor = HomeColors.border,
+                        ),
                     ) {
                         Text(label)
                     }
@@ -232,6 +282,9 @@ private fun CreateGroupSheet(onDismiss: () -> Unit, onConfirm: (String) -> Unit)
                 }
                 Button(
                     onClick = { if (name.isNotBlank()) onConfirm(name.trim()) },
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = HomeColors.accent,
+                    ),
                     modifier = Modifier.weight(1f).padding(start = 12.dp),
                 ) {
                     Text("Create Group")
@@ -320,18 +373,26 @@ private fun ConversationTile(conversation: Conversation, onTap: () -> Unit) {
             Text(
                 text = conversation.title,
                 fontWeight = if (conversation.hasUnread) FontWeight.Bold else FontWeight.SemiBold,
+                color = HomeColors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             conversation.lastMessagePreview?.let {
-                Text(text = it, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(text = it, color = HomeColors.textSub, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
 
         Column(horizontalAlignment = Alignment.End) {
-            Text(text = conversation.updatedAt.atZone(ZoneId.systemDefault()).format(timeFormatter))
+            Text(
+                text = conversation.updatedAt.atZone(ZoneId.systemDefault()).format(timeFormatter),
+                color = HomeColors.textMuted,
+            )
             if (conversation.hasUnread) {
-                Badge(modifier = Modifier.padding(top = 4.dp)) {
+                Badge(
+                    modifier = Modifier.padding(top = 4.dp),
+                    containerColor = HomeColors.accent,
+                    contentColor = Color.White,
+                ) {
                     Text("${conversation.unreadCount}")
                 }
             }

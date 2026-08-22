@@ -17,14 +17,28 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.trackmate.app.ui.conversation.map.MapTab
 import kotlinx.coroutines.launch
+
+// ─────────────────────────────────────────────
+//  Design tokens — mirrors conversation_screen.dart's `_C`
+// ─────────────────────────────────────────────
+private object ConversationScreenColors {
+    val background = Color(0xFFF3F8EC)
+    val surface = Color(0xFFFFFFFF)
+    val border = Color(0xFFE3EFD3)
+    val textPrimary = Color(0xFF173404)
+    val textTertiary = Color(0xFF639922)
+    val inactiveTab = Color(0xFF639922)
+}
 
 /**
  * Real Conversation screen — replaces the Phase 3 stub in `MainActivity`. Hosts the two-tab
@@ -52,29 +66,54 @@ fun ConversationScreen(
     val tabTitles = listOf("Chat", "Map")
 
     Scaffold(
+        containerColor = ConversationScreenColors.background,
         topBar = {
             Column {
                 TopAppBar(
-                    title = { Text(title, fontWeight = FontWeight.SemiBold) },
+                    title = {
+                        Text(
+                            title,
+                            fontWeight = FontWeight.SemiBold,
+                            color = ConversationScreenColors.textPrimary,
+                        )
+                    },
                     navigationIcon = {
                         IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                                tint = ConversationScreenColors.textPrimary,
+                            )
                         }
                     },
                     actions = {
                         if (isGroup) {
                             IconButton(onClick = onManageGroup) {
-                                Icon(Icons.Filled.Settings, contentDescription = "Manage group")
+                                Icon(
+                                    Icons.Filled.Settings,
+                                    contentDescription = "Manage group",
+                                    tint = ConversationScreenColors.textPrimary,
+                                )
                             }
                         }
                     },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = ConversationScreenColors.background,
+                        titleContentColor = ConversationScreenColors.textPrimary,
+                    ),
                 )
-                TabRow(selectedTabIndex = pagerState.currentPage) {
+                TabRow(
+                    selectedTabIndex = pagerState.currentPage,
+                    containerColor = ConversationScreenColors.background,
+                    contentColor = ConversationScreenColors.textTertiary,
+                ) {
                     tabTitles.forEachIndexed { index, label ->
                         Tab(
                             selected = pagerState.currentPage == index,
                             onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
                             text = { Text(label) },
+                            selectedContentColor = ConversationScreenColors.textPrimary,
+                            unselectedContentColor = ConversationScreenColors.inactiveTab,
                             icon = {
                                 if (index == 1) Icon(Icons.Filled.Map, contentDescription = null)
                             },

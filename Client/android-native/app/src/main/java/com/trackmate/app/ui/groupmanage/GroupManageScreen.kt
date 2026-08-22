@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -61,6 +63,19 @@ import com.trackmate.app.domain.model.Friend
 import com.trackmate.app.domain.model.GroupMember
 import com.trackmate.app.domain.model.GroupRole
 import kotlinx.coroutines.launch
+
+// ─────────────────────────────────────────────
+//  Design tokens — mirrors group_manage_screen.dart's palette (`bg`/`indigo`/`red`/`text*`)
+// ─────────────────────────────────────────────
+private object GroupManageColors {
+    val bg = Color(0xFFF0F2F5)
+    val surface = Color(0xFFFFFFFF)
+    val accent = Color(0xFF2C4A8F)
+    val danger = Color(0xFFC0392B)
+    val textPrimary = Color(0xFF0F1F3D)
+    val textSub = Color(0xFF5A6A85)
+    val textMuted = Color(0xFFAAB4C8)
+}
 
 /**
  * Ports `group_manage_screen.dart` — member list with role badges, an admin-only "more" menu
@@ -89,24 +104,41 @@ fun GroupManageScreen(
     }
 
     Scaffold(
+        containerColor = GroupManageColors.bg,
         topBar = {
             TopAppBar(
                 title = {
                     Column {
-                        Text(groupName, fontWeight = FontWeight.Bold)
-                        Text("Manage members", style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+                        Text(groupName, fontWeight = FontWeight.Bold, color = GroupManageColors.textPrimary)
+                        Text(
+                            "Manage members",
+                            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                            color = GroupManageColors.textSub,
+                        )
                     }
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = GroupManageColors.textPrimary,
+                        )
                     }
                 },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = GroupManageColors.bg,
+                    titleContentColor = GroupManageColors.textPrimary,
+                ),
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { showAddMembersSheet = true }) {
+            ExtendedFloatingActionButton(
+                onClick = { showAddMembersSheet = true },
+                containerColor = GroupManageColors.accent,
+                contentColor = Color.White,
+            ) {
                 Icon(Icons.Filled.PersonAdd, contentDescription = null)
                 Text("Add members", modifier = Modifier.padding(start = 8.dp))
             }
@@ -121,6 +153,7 @@ fun GroupManageScreen(
                         Text(
                             "MEMBERS (${uiState.members.size})",
                             style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                            color = GroupManageColors.textSub,
                             modifier = Modifier.padding(bottom = 8.dp),
                         )
                     }
@@ -226,12 +259,20 @@ private fun MemberCard(
 
             Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(member.name, fontWeight = FontWeight.SemiBold)
+                    Text(member.name, fontWeight = FontWeight.SemiBold, color = GroupManageColors.textPrimary)
                     if (isSelf) {
-                        Text(" (You)", modifier = Modifier.padding(start = 4.dp))
+                        Text(
+                            " (You)",
+                            modifier = Modifier.padding(start = 4.dp),
+                            color = GroupManageColors.textMuted,
+                        )
                     }
                 }
-                Text(member.roleLabel, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+                Text(
+                    member.roleLabel,
+                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                    color = GroupManageColors.textSub,
+                )
             }
 
             if (isPending) {
@@ -254,7 +295,7 @@ private fun MemberCard(
                             )
                         }
                         DropdownMenuItem(
-                            text = { Text("Remove") },
+                            text = { Text("Remove", color = GroupManageColors.danger) },
                             onClick = { showMenu = false; onRemoveRequested() },
                         )
                     }
@@ -347,6 +388,9 @@ private fun AddMembersSheet(
             Button(
                 onClick = onConfirm,
                 enabled = !uiState.isAddingMembers && uiState.selectedNewMembers.isNotEmpty(),
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                    containerColor = GroupManageColors.accent,
+                ),
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
             ) {
                 if (uiState.isAddingMembers) {
