@@ -389,11 +389,14 @@ private fun ConversationTile(conversation: Conversation, onTap: () -> Unit) {
             )
             if (conversation.hasUnread) {
                 Badge(
-                    modifier = Modifier.padding(top = 4.dp),
-                    containerColor = HomeColors.accent,
+                    modifier = Modifier.padding(top = 6.dp),
+                    containerColor = HomeColors.danger,
                     contentColor = Color.White,
                 ) {
-                    Text("${conversation.unreadCount}")
+                    Text(
+                        text = "${conversation.unreadCount}",
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
             }
         }

@@ -2,6 +2,7 @@ package com.trackmate.app.ui.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.trackmate.app.data.realtime.ChatHubClient
 import com.trackmate.app.data.repository.SocialRepository
 import com.trackmate.app.domain.model.AuthUser
 import com.trackmate.app.domain.model.Conversation
@@ -38,6 +39,7 @@ data class HomeUiState(
 class HomeViewModel @Inject constructor(
     private val authStateHolder: AuthStateHolder,
     private val socialRepository: SocialRepository,
+    private val chatHubClient: ChatHubClient,
 ) : ViewModel() {
     val user: StateFlow<AuthUser?> = authStateHolder.user
 
@@ -46,6 +48,16 @@ class HomeViewModel @Inject constructor(
 
     init {
         refresh()
+
+        // Mirrors the Dart client's home_screen.dart signalR subscriptions: a live NewMessage
+        // or MessagesRead event reloads the conversation list so the unread badge updates while
+        // sitting on Home, instead of only on the next ON_RESUME refetch.
+        viewModelScope.launch {
+            chatHubClient.newMessages.collect { loadConversations() }
+        }
+        viewModelScope.launch {
+            chatHubClient.messagesRead.collect { loadConversations() }
+        }
     }
 
     /** Reloads all sections independently — matches the Dart screen's pull-to-refresh (`ref.invalidate`). */
