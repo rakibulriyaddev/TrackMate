@@ -2,6 +2,7 @@ package com.trackmate.app.ui.addconversation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.trackmate.app.core.util.LocationAvailabilityMonitor
 import com.trackmate.app.data.repository.SocialRepository
 import com.trackmate.app.domain.model.Conversation
 import com.trackmate.app.domain.model.Friend
@@ -12,6 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -37,16 +39,27 @@ data class AddConversationUiState(
 @HiltViewModel
 class AddConversationViewModel @Inject constructor(
     private val socialRepository: SocialRepository,
+    private val locationAvailabilityMonitor: LocationAvailabilityMonitor,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AddConversationUiState())
     val uiState: StateFlow<AddConversationUiState> = _uiState.asStateFlow()
+
+    /** Mirrors the Dart screen's `locationAvailableNotifier` — gates the nearby banner/polling
+     * and drives the "enable location" prompt. */
+    val locationAvailable: StateFlow<Boolean> = locationAvailabilityMonitor.available
 
     private var searchJob: Job? = null
     private var nearbyJob: Job? = null
 
     init {
         startNearbyPolling()
+    }
+
+    /** Re-derives location availability after returning from the system location-settings
+     * screen — mirrors Dart's `locationStatusMonitor.recheck()`. */
+    fun recheckLocation() {
+        locationAvailabilityMonitor.recheck()
     }
 
     /** Debounces 350ms before searching — matches the Dart screen's `Timer(350ms)`. */
@@ -71,21 +84,26 @@ class AddConversationViewModel @Inject constructor(
     }
 
     /**
-     * Polls nearby users every 30s, matching the Dart screen's cadence (same as the map tab /
-     * DM distance subtitle). Deviation: the Dart screen only polls while
-     * `locationAvailableNotifier` reports location is on, and shows an "enable location" prompt
-     * otherwise — there is no native equivalent of that status service yet (it lands in Phase 8
-     * of the rewrite plan), so this always polls and simply shows nothing when the list comes
-     * back empty. Failures are swallowed, same as the Dart client's "secondary feature, fail
-     * silently" comment.
+     * Polls nearby users every 30s while location is available — mirrors the Dart screen's
+     * `_onLocationChanged`: `collectLatest` on [LocationAvailabilityMonitor.available] cancels
+     * the previous poll loop (or lack thereof) the instant availability flips, same as Dart's
+     * `Timer?` cancel/restart, and clears the list immediately when location goes unavailable
+     * rather than leaving a stale nearby list showing. Failures are swallowed, same as the Dart
+     * client's "secondary feature, fail silently" comment.
      */
     private fun startNearbyPolling() {
         nearbyJob?.cancel()
         nearbyJob = viewModelScope.launch {
-            while (isActive) {
-                runCatching { socialRepository.getNearbyUsers() }
-                    .onSuccess { nearby -> _uiState.update { it.copy(nearbyUsers = nearby) } }
-                delay(30_000)
+            locationAvailabilityMonitor.available.collectLatest { available ->
+                if (!available) {
+                    _uiState.update { it.copy(nearbyUsers = emptyList()) }
+                    return@collectLatest
+                }
+                while (isActive) {
+                    runCatching { socialRepository.getNearbyUsers() }
+                        .onSuccess { nearby -> _uiState.update { it.copy(nearbyUsers = nearby) } }
+                    delay(30_000)
+                }
             }
         }
     }
