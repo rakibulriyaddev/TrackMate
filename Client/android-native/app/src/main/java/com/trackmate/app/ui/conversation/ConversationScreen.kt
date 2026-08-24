@@ -77,16 +77,14 @@ private object ConversationScreenColors {
  * `ChatTab`/`MapTab`. `MapTab` (Phase 6) is the real OSMdroid + marker/route overlay port;
  * `ChatTab` is the real REST-only chat from Phase 5.
  *
- * `title`/`isGroup`/`groupId` still travel as nav-arg query params (see `MainActivity.Routes`),
- * same as the Phase 3 stub — the live conversation-list-driven title/photo/distance subtitle
- * from the Dart source's `_resolvedItem` is Phase 5+ scope (needs the conversation list's
- * SignalR-kept-fresh data); this phase keeps the simpler nav-arg title, matching the stub it
- * replaces.
+ * `isGroup`/`groupId` still travel as nav-arg query params (see `MainActivity.Routes`). `title`
+ * used to as well, but now prefers [ConversationViewModel.resolvedTitle] — the live
+ * conversation-list-driven title, kept fresh the same way `conversation_screen.dart`'s
+ * `_resolvedItem` is, falling back to the nav-arg snapshot only until the list resolves.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConversationScreen(
-    title: String,
     isGroup: Boolean,
     onBack: () -> Unit,
     onManageGroup: () -> Unit,
@@ -96,6 +94,7 @@ fun ConversationScreen(
     val pagerState = rememberPagerState(pageCount = { 2 })
     val scope = rememberCoroutineScope()
     val header by viewModel.headerState.collectAsState()
+    val title by viewModel.resolvedTitle.collectAsState()
 
     // Mirrors the Dart router's redirect guard, which force-kicks the user off this route the
     // moment auth is lost mid-session (e.g. a refresh-token failure) — this screen had no

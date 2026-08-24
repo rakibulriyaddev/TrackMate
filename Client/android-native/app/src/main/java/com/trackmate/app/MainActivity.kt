@@ -241,7 +241,6 @@ private fun TrackMateNavHost(openHomeSignal: Int) {
             val isGroup = args?.getBoolean("isGroup") ?: false
             val groupId = args?.getString("groupId").orEmpty()
             ConversationScreen(
-                title = title,
                 isGroup = isGroup,
                 onBack = { navController.popBackStack() },
                 onLoggedOut = {

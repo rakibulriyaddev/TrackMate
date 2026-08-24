@@ -7,6 +7,7 @@ import com.trackmate.app.core.util.GeoUtils
 import com.trackmate.app.data.realtime.ChatHubClient
 import com.trackmate.app.data.repository.ChatOutboxRepository
 import com.trackmate.app.data.repository.ChatRepository
+import com.trackmate.app.data.repository.ConversationListCache
 import com.trackmate.app.data.repository.SocialRepository
 import com.trackmate.app.data.repository.pendingMessageId
 import com.trackmate.app.data.repository.toDomainMessage
@@ -17,11 +18,14 @@ import com.trackmate.app.ui.auth.AuthStateHolder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -96,16 +100,30 @@ class ConversationViewModel @Inject constructor(
     private val socialRepository: SocialRepository,
     private val activeConversationTracker: ActiveConversationTracker,
     private val authStateHolder: AuthStateHolder,
+    private val conversationListCache: ConversationListCache,
 ) : ViewModel() {
 
     val conversationId: String = savedStateHandle.get<String>("conversationId").orEmpty()
     private val isGroup: Boolean = savedStateHandle.get<Boolean>("isGroup") ?: false
     private val groupId: String = savedStateHandle.get<String>("groupId").orEmpty()
+    private val navTitle: String = savedStateHandle.get<String>("title") ?: "Conversation"
 
     /** Mirrors the Dart router's redirect guard forcing this screen closed when auth is lost
      * mid-session (e.g. a refresh-token failure) — see [com.trackmate.app.ui.conversation
      * .ConversationScreen]'s `onLoggedOut`. */
     val user: StateFlow<AuthUser?> = authStateHolder.user
+
+    /**
+     * Prefers the live [ConversationListCache] entry over the nav-time [navTitle] snapshot —
+     * mirrors `conversation_screen.dart`'s `_resolvedItem`/`_title` getters, which fixed a real
+     * prior bug (title staying frozen at its nav-time value, e.g. hardcoded to "Conversation"
+     * right after the Add Conversation flow, since the nav-arg snapshot never updates on its
+     * own). Falls back to [navTitle] only when the cache isn't loaded yet or doesn't have this
+     * conversation (brand new, or notification-tap navigation with only the conversation ID).
+     */
+    val resolvedTitle: StateFlow<String> = conversationListCache.state
+        .map { state -> state.data?.firstOrNull { it.conversationId == conversationId }?.title ?: navTitle }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, navTitle)
 
     private val _uiState = MutableStateFlow(ChatUiState(currentUserId = authStateHolder.user.value?.userId))
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
