@@ -119,15 +119,6 @@ private val TrackMateShapes = Shapes(
     extraLarge = RoundedCornerShape(16.dp),
 )
 
-/**
- * Compose's default `Button`/`OutlinedTextField` don't read [Shapes] for their container shape
- * (M3's filled-button shape token is fixed to "full"/stadium, independent of the app's shape
- * scale) — so unlike Flutter's `ElevatedButtonTheme`/`InputDecorationTheme`, there's no single
- * theme-level knob that makes every default button/field 12dp-rounded. Call sites pass this
- * explicitly instead.
- */
-val AppComponentShape = RoundedCornerShape(12.dp)
-
 @Composable
 fun TrackMateTheme(
     content: @Composable () -> Unit,
