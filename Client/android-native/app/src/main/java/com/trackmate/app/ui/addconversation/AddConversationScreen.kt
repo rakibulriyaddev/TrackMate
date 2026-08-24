@@ -113,7 +113,7 @@ fun AddConversationScreen(
 
     Scaffold(
         containerColor = AddConversationColors.bg,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { SnackbarHost(snackbarHostState, modifier = Modifier.padding(16.dp)) },
         topBar = {
             Column {
                 TopAppBar(
@@ -122,6 +122,7 @@ fun AddConversationScreen(
                             "New Message",
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.3).sp,
                             color = AddConversationColors.textPrimary,
                         )
                     },
@@ -158,6 +159,7 @@ fun AddConversationScreen(
                     unfocusedContainerColor = AddConversationColors.surface,
                     focusedBorderColor = AddConversationColors.accent.copy(alpha = 0.5f),
                     unfocusedBorderColor = AddConversationColors.border,
+                    cursorColor = AddConversationColors.accent,
                 ),
             )
 
@@ -201,10 +203,19 @@ fun AddConversationScreen(
             sheetState = rememberModalBottomSheetState(),
             containerColor = AddConversationColors.surface,
             shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
+            dragHandle = {
+                Box(
+                    modifier = Modifier
+                        .padding(vertical = 12.dp)
+                        .size(width = 36.dp, height = 4.dp)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
+                        .background(AddConversationColors.border),
+                )
+            },
         ) {
             Text(
                 text = nearbyCountLabel(uiState.nearbyUsers.size),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.padding(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 8.dp),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 color = AddConversationColors.textPrimary,
@@ -394,6 +405,6 @@ fun PersonRow(
                 Icon(Icons.AutoMirrored.Filled.NavigateNext, contentDescription = null, tint = AddConversationColors.textMuted, modifier = Modifier.size(18.dp))
             }
         }
-        HorizontalDivider(color = AddConversationColors.border, thickness = 1.dp, modifier = Modifier.padding(start = 16.dp))
+        HorizontalDivider(color = AddConversationColors.border, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
     }
 }
