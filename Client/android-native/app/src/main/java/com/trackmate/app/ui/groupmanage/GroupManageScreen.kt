@@ -14,22 +14,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.ArrowBackIosNew
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PersonAddAlt1
-import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.WifiOff
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PersonRemove
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -62,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -106,7 +109,7 @@ private fun avatarColorFor(userId: String): Color =
 
 private fun roleColor(role: GroupRole) = if (role == GroupRole.ADMIN) GroupManageColors.gold else GroupManageColors.indigo
 private fun roleSoft(role: GroupRole) = if (role == GroupRole.ADMIN) GroupManageColors.goldSft else GroupManageColors.indigoSft
-private val roleIcon = { role: GroupRole -> if (role == GroupRole.ADMIN) Icons.Filled.Shield else Icons.Filled.Person }
+private val roleIcon = { role: GroupRole -> if (role == GroupRole.ADMIN) Icons.Rounded.Shield else Icons.Rounded.Person }
 
 /**
  * Ports `group_manage_screen.dart` — member list with role badges, an admin-only "more" menu
@@ -157,10 +160,12 @@ fun GroupManageScreen(
                         }
                     },
                     navigationIcon = {
+                        // No explicit size here — mirrors Flutter's Container, which has no
+                        // width/height set either and shrink-wraps tightly around its 15dp icon
+                        // (plus a 1px border) rather than sitting in a fixed 34dp box.
                         Box(
                             modifier = Modifier
-                                .padding(start = 16.dp)
-                                .size(34.dp)
+                                .padding(start = 16.dp, top = 10.dp, bottom = 10.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(GroupManageColors.surface)
                                 .border(1.dp, GroupManageColors.border, RoundedCornerShape(10.dp))
@@ -301,7 +306,7 @@ private fun CenteredError(onRetry: () -> Unit) {
                     .border(1.dp, GroupManageColors.red.copy(alpha = 0.2f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Filled.WifiOff, contentDescription = null, tint = GroupManageColors.red, modifier = Modifier.size(30.dp))
+                Icon(Icons.Rounded.WifiOff, contentDescription = null, tint = GroupManageColors.red, modifier = Modifier.size(30.dp))
             }
             Text(
                 "Failed to load members",
@@ -425,20 +430,26 @@ private fun MemberCard(
             } else if (canManage && !isSelf) {
                 Box {
                     IconButton(onClick = { showMenu = true }) {
-                        Icon(Icons.Filled.MoreHoriz, contentDescription = "Member actions", tint = GroupManageColors.textSub)
+                        Icon(Icons.Rounded.MoreHoriz, contentDescription = "Member actions", tint = GroupManageColors.textSub)
                     }
-                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                    DropdownMenu(
+                        expanded = showMenu,
+                        onDismissRequest = { showMenu = false },
+                        shape = RoundedCornerShape(14.dp),
+                        containerColor = GroupManageColors.surface,
+                        border = BorderStroke(1.dp, GroupManageColors.border),
+                    ) {
                         if (member.role == GroupRole.MEMBER) {
-                            RoleMenuItem(Icons.Filled.Shield, "Make Admin", GroupManageColors.gold) {
+                            RoleMenuItem(Icons.Rounded.Shield, "Make Admin", GroupManageColors.gold) {
                                 showMenu = false; onChangeRole(GroupRole.ADMIN)
                             }
                         } else {
-                            RoleMenuItem(Icons.Filled.Person, "Make Member", GroupManageColors.indigo) {
+                            RoleMenuItem(Icons.Rounded.Person, "Make Member", GroupManageColors.indigo) {
                                 showMenu = false; onChangeRole(GroupRole.MEMBER)
                             }
                         }
                         HorizontalDivider(color = GroupManageColors.border, thickness = 1.dp)
-                        RoleMenuItem(Icons.Filled.PersonRemove, "Remove", GroupManageColors.red) {
+                        RoleMenuItem(Icons.Rounded.PersonRemove, "Remove", GroupManageColors.red) {
                             showMenu = false; onRemoveRequested()
                         }
                     }
@@ -500,7 +511,7 @@ private fun ConfirmRemoveDialog(name: String, onConfirm: () -> Unit, onDismiss: 
                     .border(1.dp, GroupManageColors.red.copy(alpha = 0.3f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Filled.PersonRemove, contentDescription = null, tint = GroupManageColors.red, modifier = Modifier.size(26.dp))
+                Icon(Icons.Rounded.PersonRemove, contentDescription = null, tint = GroupManageColors.red, modifier = Modifier.size(26.dp))
             }
         },
         title = {
@@ -516,31 +527,43 @@ private fun ConfirmRemoveDialog(name: String, onConfirm: () -> Unit, onDismiss: 
             Text(
                 "Remove $name from this group?",
                 fontSize = 13.sp,
+                lineHeight = 19.5.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 color = GroupManageColors.textSub,
+                modifier = Modifier.fillMaxWidth(),
             )
         },
+        // Both buttons live in this one slot as a single full-width 50/50 row — mirrors
+        // Flutter's `Row[Expanded(Cancel), gap, Expanded(Remove)]`. AlertDialog's stock
+        // confirmButton/dismissButton slots would instead lay out as trailing-aligned,
+        // content-hugging buttons, which is a different-looking dialog, not just a style tweak.
         confirmButton = {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(GroupManageColors.redSft)
-                    .border(1.dp, GroupManageColors.red.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                    .clickable(onClick = onConfirm)
-                    .padding(horizontal = 20.dp, vertical = 11.dp),
-            ) {
-                Text("Remove", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = GroupManageColors.red)
-            }
-        },
-        dismissButton = {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(GroupManageColors.surface2)
-                    .border(1.dp, GroupManageColors.border, RoundedCornerShape(12.dp))
-                    .clickable(onClick = onDismiss)
-                    .padding(horizontal = 20.dp, vertical = 11.dp),
-            ) {
-                Text("Cancel", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = GroupManageColors.textSub)
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(GroupManageColors.surface2)
+                        .border(1.dp, GroupManageColors.border, RoundedCornerShape(12.dp))
+                        .clickable(onClick = onDismiss)
+                        .padding(vertical = 11.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("Cancel", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = GroupManageColors.textSub)
+                }
+                Box(modifier = Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(GroupManageColors.redSft)
+                        .border(1.dp, GroupManageColors.red.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                        .clickable(onClick = onConfirm)
+                        .padding(vertical = 11.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("Remove", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = GroupManageColors.red)
+                }
             }
         },
     )
@@ -574,6 +597,7 @@ private fun AddMembersSheet(
                 "Everyone added joins as Member. Promote them from the list afterward.",
                 modifier = Modifier.padding(top = 4.dp),
                 fontSize = 11.5.sp,
+                lineHeight = 16.sp,
                 color = GroupManageColors.textSub,
             )
 
@@ -609,6 +633,7 @@ private fun AddMembersSheet(
                     unfocusedContainerColor = GroupManageColors.surface2,
                     focusedBorderColor = GroupManageColors.indigo.copy(alpha = 0.6f),
                     unfocusedBorderColor = GroupManageColors.border,
+                    cursorColor = GroupManageColors.indigo,
                 ),
             )
 
@@ -673,6 +698,18 @@ private fun AddMembersSheet(
                     .padding(top = 16.dp)
                     .fillMaxWidth()
                     .height(46.dp)
+                    .let {
+                        if (hasSelection) {
+                            it.shadow(
+                                elevation = 12.dp,
+                                shape = RoundedCornerShape(12.dp),
+                                ambientColor = GroupManageColors.indigo.copy(alpha = 0.35f),
+                                spotColor = GroupManageColors.indigo.copy(alpha = 0.35f),
+                            )
+                        } else {
+                            it
+                        }
+                    }
                     .clip(RoundedCornerShape(12.dp))
                     .background(
                         if (hasSelection) {
