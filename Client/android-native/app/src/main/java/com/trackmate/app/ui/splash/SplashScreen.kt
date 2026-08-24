@@ -7,6 +7,8 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Animatable
@@ -15,6 +17,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -71,6 +75,9 @@ private object SplashColors {
     val accent2 = Color(0xFF0077FF)
     val errorBanner = Color(0xFFB71C1C)
 }
+
+/** Single-overshoot approximation of Dart's `Curves.elasticOut` within a fixed 900ms tween. */
+private val LogoBounceEasing = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
 
 /**
  * Mirrors the Dart client's `SplashScreen` (splash_screen.dart): a full-screen branded, blocking
@@ -187,13 +194,42 @@ fun SplashScreen(
         textStarted = true
     }
 
-    val logoProgress = remember { Animatable(0f) }
+    // Scale and alpha are separate drivers (mirrors Dart's `_logoScaleAnimation` /
+    // `_logoOpacityAnimation`, two curves on one 900ms controller): scale overshoots past 100%
+    // like `Curves.elasticOut` before settling, while alpha reaches full well before the bounce
+    // finishes (Dart's `Interval(0.0, 0.5, curve: easeIn)`, i.e. ~450ms of the 900ms).
+    val logoScale = remember { Animatable(0f) }
+    val logoAlpha = remember { Animatable(0f) }
     LaunchedEffect(logoStarted) {
-        if (logoStarted) logoProgress.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
+        if (logoStarted) {
+            launch { logoScale.animateTo(1f, tween(900, easing = LogoBounceEasing)) }
+            launch { logoAlpha.animateTo(1f, tween(450, easing = FastOutSlowInEasing)) }
+        }
     }
     val textProgress = remember { Animatable(0f) }
     LaunchedEffect(textStarted) {
         if (textStarted) textProgress.animateTo(1f, tween(800, easing = FastOutSlowInEasing))
+    }
+
+    // Title/subtitle/tagline cascade in staggered, not simultaneously — mirrors Dart's three
+    // different `Interval`s on the shared 800ms `_textController` (title 0.0-0.7, subtitle
+    // 0.2-0.9, tagline 0.5-1.0): each starts later and subtitle/tagline are still animating in
+    // after title has settled.
+    val titleProgress = remember { Animatable(0f) }
+    val subtitleProgress = remember { Animatable(0f) }
+    val taglineProgress = remember { Animatable(0f) }
+    LaunchedEffect(textStarted) {
+        if (textStarted) {
+            launch { titleProgress.animateTo(1f, tween(560, easing = FastOutSlowInEasing)) }
+            launch {
+                delay(160)
+                subtitleProgress.animateTo(1f, tween(560, easing = FastOutSlowInEasing))
+            }
+            launch {
+                delay(400)
+                taglineProgress.animateTo(1f, tween(400, easing = FastOutSlowInEasing))
+            }
+        }
     }
 
     // Continuous pulse (pin icon breathing) — mirrors `_pulseController` (1500ms yoyo).
@@ -271,7 +307,7 @@ fun SplashScreen(
                 .size(260.dp)
                 .background(
                     Brush.radialGradient(
-                        listOf(SplashColors.accent.copy(alpha = 0.12f * logoProgress.value), Color.Transparent),
+                        listOf(SplashColors.accent.copy(alpha = 0.12f * logoScale.value), Color.Transparent),
                     ),
                     CircleShape,
                 ),
@@ -288,14 +324,27 @@ fun SplashScreen(
                     RippleRing(progress = intervalProgress(0.5f, 1f), maxRadius = 90.dp)
                 }
 
+                // Tight glow ring immediately around the icon — distinct from the larger, fainter
+                // 260dp ambient orb behind the whole logo; mirrors Dart's `BoxShadow(blurRadius:
+                // 28, spreadRadius: 4)` on the icon circle itself.
+                Box(
+                    modifier = Modifier
+                        .size(130.dp)
+                        .graphicsLayer { alpha = logoScale.value }
+                        .background(
+                            Brush.radialGradient(listOf(SplashColors.accent.copy(alpha = 0.5f), Color.Transparent)),
+                            CircleShape,
+                        ),
+                )
+
                 Box(
                     modifier = Modifier
                         .size(90.dp)
                         .graphicsLayer {
-                            val scale = logoProgress.value * pulse
+                            val scale = logoScale.value * pulse
                             scaleX = scale
                             scaleY = scale
-                            alpha = logoProgress.value
+                            alpha = logoAlpha.value
                         }
                         .background(Brush.linearGradient(listOf(SplashColors.accent, SplashColors.accent2)), CircleShape),
                     contentAlignment = Alignment.Center,
@@ -317,9 +366,9 @@ fun SplashScreen(
                     letterSpacing = (-0.5).sp,
                     color = Color.White,
                     modifier = Modifier
-                        .offset(y = 24.dp * (1f - textProgress.value))
+                        .offset(y = 24.dp * (1f - titleProgress.value))
                         .graphicsLayer {
-                            alpha = textProgress.value.coerceIn(0f, 1f)
+                            alpha = titleProgress.value.coerceIn(0f, 1f)
                             // SrcAtop below needs an isolated layer to blend against only this
                             // element's own drawn pixels — without forcing it, Compose skips
                             // creating one whenever alpha == 1f, and the blend paints a solid
@@ -327,7 +376,14 @@ fun SplashScreen(
                             compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
                         }
                         .drawWithCache {
-                            val brush = Brush.linearGradient(listOf(Color.White, SplashColors.accent))
+                            // Explicit horizontal start/end — mirrors Dart's `ShaderMask`
+                            // `LinearGradient` with default `centerLeft`->`centerRight` alignment;
+                            // an unspecified `Brush.linearGradient` defaults to a diagonal instead.
+                            val brush = Brush.linearGradient(
+                                colors = listOf(Color.White, SplashColors.accent),
+                                start = Offset(0f, size.height / 2f),
+                                end = Offset(size.width, size.height / 2f),
+                            )
                             onDrawWithContent {
                                 drawContent()
                                 drawRect(brush, blendMode = BlendMode.SrcAtop)
@@ -344,8 +400,8 @@ fun SplashScreen(
                     letterSpacing = 2.5.sp,
                     color = SplashColors.accent.copy(alpha = 0.85f),
                     modifier = Modifier
-                        .offset(y = 20.dp * (1f - textProgress.value))
-                        .graphicsLayer { alpha = textProgress.value.coerceIn(0f, 1f) },
+                        .offset(y = 20.dp * (1f - subtitleProgress.value))
+                        .graphicsLayer { alpha = subtitleProgress.value.coerceIn(0f, 1f) },
                 )
             }
 
@@ -355,7 +411,7 @@ fun SplashScreen(
                     fontSize = 13.sp,
                     letterSpacing = 0.3.sp,
                     color = Color.White.copy(alpha = 0.38f),
-                    modifier = Modifier.graphicsLayer { alpha = textProgress.value.coerceIn(0f, 1f) },
+                    modifier = Modifier.graphicsLayer { alpha = taglineProgress.value.coerceIn(0f, 1f) },
                 )
             }
         }
@@ -464,7 +520,11 @@ private fun SplashStatusArea(
 @Composable
 private fun ErrorStatusBanner(showBanner: Boolean, onRetry: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        if (showBanner) {
+        AnimatedVisibility(
+            visible = showBanner,
+            enter = fadeIn(tween(300)),
+            exit = fadeOut(tween(300)),
+        ) {
             Box(
                 modifier = Modifier
                     .padding(bottom = 12.dp)

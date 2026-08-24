@@ -11,6 +11,7 @@ import com.trackmate.app.data.repository.AppUpdateRepository
 import com.trackmate.app.ui.auth.AuthStateHolder
 import com.trackmate.app.ui.update.AppUpdateStateHolder
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,6 +24,14 @@ sealed interface SplashRoute {
     data object Login : SplashRoute
     data object Home : SplashRoute
 }
+
+/**
+ * Total staged-delay time Dart's `_startSequence` spends triggering logo (200ms) -> ripple
+ * (+500ms) -> text (+300ms) -> playing the text controller out (+800ms) before ever calling
+ * `_fetchStartupInfo()` — i.e. the branded entrance always plays in full before the network
+ * fetch can navigate away, regardless of connection speed.
+ */
+private const val SPLASH_MIN_ENTRANCE_MS = 1800L
 
 /** Mirrors the Dart client's `_FetchState` enum (splash_screen.dart). */
 enum class FetchState { WAITING, ERROR, SUCCESS }
@@ -54,7 +63,7 @@ class SplashViewModel @Inject constructor(
     val versionLabel: String get() = "v${BuildConfig.VERSION_NAME}"
 
     init {
-        resolve()
+        resolve(minEntranceDelayMs = SPLASH_MIN_ENTRANCE_MS)
     }
 
     /**
@@ -83,8 +92,10 @@ class SplashViewModel @Inject constructor(
      * fall back to a cached auth state and navigate away, since that would let a user with a
      * stale session skip the version/update gate entirely on a flaky network.
      */
-    private fun resolve() {
+    private fun resolve(minEntranceDelayMs: Long = 0) {
         viewModelScope.launch {
+            if (minEntranceDelayMs > 0) delay(minEntranceDelayMs)
+
             _fetchState.value = FetchState.WAITING
 
             val destination = try {
