@@ -6,8 +6,6 @@ import com.trackmate.app.data.realtime.ChatHubClient
 import com.trackmate.app.data.repository.SocialRepository
 import com.trackmate.app.domain.model.AuthUser
 import com.trackmate.app.domain.model.Conversation
-import com.trackmate.app.domain.model.Group
-import com.trackmate.app.domain.model.NearbyUser
 import com.trackmate.app.ui.auth.AuthStateHolder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,14 +24,13 @@ data class SectionState<T>(
 
 data class HomeUiState(
     val conversations: SectionState<List<Conversation>> = SectionState(),
-    val groups: SectionState<List<Group>> = SectionState(),
-    val nearbyUsers: SectionState<List<NearbyUser>> = SectionState(),
 )
 
 /**
- * Real Home screen ViewModel — aggregates conversations/groups/nearby users, each loaded
- * and refreshed independently so one slow section never blocks the others, mirroring the
- * Dart client's independent `FutureProvider`s in `social_data_provider.dart`.
+ * Real Home screen ViewModel — loads the unified conversation feed. Mirrors the Dart client's
+ * `home_screen.dart`, which only ever watches `conversationListProvider`; groups/nearby-users
+ * have their own providers in `social_data_provider.dart` but Home itself never reads them
+ * (they're consumed by Add Conversation/Group Manage instead), so this doesn't fetch them either.
  */
 @HiltViewModel
 class HomeViewModel @Inject constructor(
@@ -60,11 +57,9 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    /** Reloads all sections independently — matches the Dart screen's pull-to-refresh (`ref.invalidate`). */
+    /** Matches the Dart screen's pull-to-refresh (`ref.invalidate(conversationListProvider)`). */
     fun refresh() {
         loadConversations()
-        loadGroups()
-        loadNearbyUsers()
     }
 
     private fun loadConversations() {
@@ -76,32 +71,6 @@ class HomeViewModel @Inject constructor(
                 }
                 .onFailure { e ->
                     _uiState.update { it.copy(conversations = it.conversations.copy(isLoading = false, error = e)) }
-                }
-        }
-    }
-
-    private fun loadGroups() {
-        viewModelScope.launch {
-            _uiState.update { it.copy(groups = it.groups.copy(isLoading = true, error = null)) }
-            runCatching { socialRepository.getGroups() }
-                .onSuccess { list ->
-                    _uiState.update { it.copy(groups = SectionState(isLoading = false, data = list)) }
-                }
-                .onFailure { e ->
-                    _uiState.update { it.copy(groups = it.groups.copy(isLoading = false, error = e)) }
-                }
-        }
-    }
-
-    private fun loadNearbyUsers() {
-        viewModelScope.launch {
-            _uiState.update { it.copy(nearbyUsers = it.nearbyUsers.copy(isLoading = true, error = null)) }
-            runCatching { socialRepository.getNearbyUsers() }
-                .onSuccess { list ->
-                    _uiState.update { it.copy(nearbyUsers = SectionState(isLoading = false, data = list)) }
-                }
-                .onFailure { e ->
-                    _uiState.update { it.copy(nearbyUsers = it.nearbyUsers.copy(isLoading = false, error = e)) }
                 }
         }
     }

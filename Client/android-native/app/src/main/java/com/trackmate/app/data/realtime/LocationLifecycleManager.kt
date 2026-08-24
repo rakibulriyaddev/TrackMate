@@ -8,10 +8,10 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -21,16 +21,12 @@ import javax.inject.Singleton
  * `LocationUploadService._syncServiceState` (location_upload_service.dart): the service runs
  * only while `wantsRunning && locationAvailable`.
  *
- * Matches the Dart source's actual behavior exactly (re-checked closely — this is intentional
- * parity, not a guess): `wantsRunning` there is set the moment `HomeScreen.initState` calls
- * `.start()` on a non-autoDispose provider, and nothing in the Dart source ever calls `.stop()`
- * on logout — the service keeps running for the rest of the process even after sign-out, with
- * its periodic upload tick simply failing auth silently (no token) rather than stopping. `started`
- * below is that same one-way latch: it flips true the first time a user is observed signed in and
- * never flips back on logout, so once the upload service has started it keeps running (subject
- * only to location availability) for the rest of the process — intentionally reproducing the
- * Dart client's likely-unintentional-but-real "never stops" behavior rather than the more
- * "correct" stop-on-logout this previously did.
+ * Mirrors the Dart source's actual behavior: `AuthNotifier.logout()` (auth_provider.dart)
+ * explicitly calls `locationUploadServiceProvider.stop()` right after clearing the session, so
+ * the upload service stops polling GPS/uploading with a stale token on logout rather than
+ * silently failing auth forever. `wantsRunning` below tracks [authStateHolder]'s current
+ * sign-in state directly (not a one-way latch), so it starts on sign-in and stops again on
+ * sign-out, matching that `stop()` call.
  */
 @Singleton
 class LocationLifecycleManager @Inject constructor(
@@ -48,16 +44,10 @@ class LocationLifecycleManager @Inject constructor(
 
         locationAvailabilityMonitor.start()
 
-        // One-way latch: true forever once any sign-in is observed, mirroring the Dart
-        // provider's `_wantsRunning` which is likewise never reset back to false on logout.
-        val wantsRunning = MutableStateFlow(false)
-        authStateHolder.user
-            .onEach { if (it != null) wantsRunning.value = true }
-            .launchIn(scope)
-
-        combine(wantsRunning, locationAvailabilityMonitor.available) { wants, available ->
-            wants && available
-        }
+        combine(
+            authStateHolder.user.map { it != null },
+            locationAvailabilityMonitor.available,
+        ) { signedIn, available -> signedIn && available }
             .distinctUntilChanged()
             .onEach { shouldRun ->
                 if (shouldRun) {
