@@ -42,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -61,6 +62,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -68,8 +71,10 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -188,6 +193,7 @@ fun ChatTab(
     }
 
     var revealedMessageId by remember { mutableStateOf<String?>(null) }
+    val inputFocusRequester = remember { FocusRequester() }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().background(ChatColors.background).imePadding()) {
@@ -207,7 +213,12 @@ fun ChatTab(
                         dmPhotoUrl = header.peerPhotoUrl,
                         revealedMessageId = revealedMessageId,
                         onToggleTicks = { id -> revealedMessageId = if (revealedMessageId == id) null else id },
-                        onSwipeReply = viewModel::setReplyTarget,
+                        onSwipeReply = { message ->
+                            viewModel.setReplyTarget(message)
+                            // Mirrors chat_tab.dart's `_setReplyTarget`, which focuses + raises
+                            // the keyboard the instant a swipe-to-reply is triggered.
+                            inputFocusRequester.requestFocus()
+                        },
                     )
                 }
             }
@@ -224,6 +235,7 @@ fun ChatTab(
                 text = messageText,
                 onTextChange = { messageText = it },
                 sending = uiState.sending,
+                focusRequester = inputFocusRequester,
                 onSend = {
                     if (messageText.isNotBlank()) {
                         viewModel.sendMessage(messageText)
@@ -503,6 +515,7 @@ private fun AvatarInitial(username: String) {
         if (username.isNotEmpty()) username[0].uppercaseChar().toString() else "?",
         fontSize = 11.sp,
         fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.2).sp,
         color = Color.White,
     )
 }
@@ -703,6 +716,7 @@ private fun InputBar(
     text: String,
     onTextChange: (String) -> Unit,
     sending: Boolean,
+    focusRequester: FocusRequester,
     onSend: () -> Unit,
 ) {
     Row(
@@ -718,11 +732,22 @@ private fun InputBar(
         OutlinedTextField(
             value = text,
             onValueChange = onTextChange,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).focusRequester(focusRequester),
             placeholder = { Text("Message…", color = ChatColors.textTertiary) },
+            textStyle = TextStyle(color = ChatColors.textPrimary, fontSize = 14.sp),
             shape = RoundedCornerShape(22.dp),
             maxLines = 5,
-            keyboardOptions = KeyboardOptions.Default,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = ChatColors.inputBg,
+                unfocusedContainerColor = ChatColors.inputBg,
+                focusedBorderColor = ChatColors.border,
+                unfocusedBorderColor = ChatColors.border,
+                cursorColor = ChatColors.textPrimary,
+            ),
+            // imeAction = Send is required for KeyboardActions.onSend to actually fire from the
+            // keyboard's own action button — without it the IME shows its default action instead
+            // and the keyboard's send key silently does nothing.
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { onSend() }),
         )
         Spacer(Modifier.width(10.dp))

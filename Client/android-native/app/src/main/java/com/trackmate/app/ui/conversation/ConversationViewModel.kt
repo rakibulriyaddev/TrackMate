@@ -10,6 +10,7 @@ import com.trackmate.app.data.repository.ChatRepository
 import com.trackmate.app.data.repository.SocialRepository
 import com.trackmate.app.data.repository.pendingMessageId
 import com.trackmate.app.data.repository.toDomainMessage
+import com.trackmate.app.domain.model.AuthUser
 import com.trackmate.app.domain.model.ChatMessage
 import com.trackmate.app.ui.ActiveConversationTracker
 import com.trackmate.app.ui.auth.AuthStateHolder
@@ -100,6 +101,11 @@ class ConversationViewModel @Inject constructor(
     val conversationId: String = savedStateHandle.get<String>("conversationId").orEmpty()
     private val isGroup: Boolean = savedStateHandle.get<Boolean>("isGroup") ?: false
     private val groupId: String = savedStateHandle.get<String>("groupId").orEmpty()
+
+    /** Mirrors the Dart router's redirect guard forcing this screen closed when auth is lost
+     * mid-session (e.g. a refresh-token failure) — see [com.trackmate.app.ui.conversation
+     * .ConversationScreen]'s `onLoggedOut`. */
+    val user: StateFlow<AuthUser?> = authStateHolder.user
 
     private val _uiState = MutableStateFlow(ChatUiState(currentUserId = authStateHolder.user.value?.userId))
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
@@ -199,29 +205,34 @@ class ConversationViewModel @Inject constructor(
             }
             .launchIn(viewModelScope)
 
-        chatHubClient.messagesRead
-            .filter { it.conversationId == conversationId }
-            .onEach { event ->
-                _uiState.update { it.copy(peerLastReadMessageOrder = event.lastReadMessageOrder) }
-            }
-            .launchIn(viewModelScope)
-
-        chatHubClient.messageDelivered
-            .filter { it.conversationId == conversationId }
-            .onEach { event ->
-                _uiState.update { state ->
-                    state.copy(
-                        messages = state.messages.map { message ->
-                            if (message.id == event.messageId && message.deliveredTo.isEmpty()) {
-                                message.copy(deliveredTo = listOf(LIVE_DELIVERED_MARKER))
-                            } else {
-                                message
-                            }
-                        },
-                    )
+        // Groups stay sent-only — one member's read position isn't "seen by everyone", so live
+        // seen/delivered updates are only wired for DMs. Mirrors chat_tab.dart, which likewise
+        // only subscribes to these two streams `if (!widget.isGroup)`.
+        if (!isGroup) {
+            chatHubClient.messagesRead
+                .filter { it.conversationId == conversationId }
+                .onEach { event ->
+                    _uiState.update { it.copy(peerLastReadMessageOrder = event.lastReadMessageOrder) }
                 }
-            }
-            .launchIn(viewModelScope)
+                .launchIn(viewModelScope)
+
+            chatHubClient.messageDelivered
+                .filter { it.conversationId == conversationId }
+                .onEach { event ->
+                    _uiState.update { state ->
+                        state.copy(
+                            messages = state.messages.map { message ->
+                                if (message.id == event.messageId && message.deliveredTo.isEmpty()) {
+                                    message.copy(deliveredTo = listOf(LIVE_DELIVERED_MARKER))
+                                } else {
+                                    message
+                                }
+                            },
+                        )
+                    }
+                }
+                .launchIn(viewModelScope)
+        }
 
         // Swaps an outbox-queued placeholder for the real server message once it finally sends —
         // filtered by which of *our* pending placeholders (if any) this event's localId matches,
