@@ -34,10 +34,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.LocationOff
-import androidx.compose.material.icons.filled.Navigation
-import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.outlined.LocationOff
+import androidx.compose.material.icons.outlined.People
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.LocationOff
+import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -244,7 +245,7 @@ fun MapTab(viewModel: MapViewModel = hiltViewModel()) {
                         val isSelected = uiState.selected?.userId == member.userId
                         val marker = Marker(view)
                         marker.position = point
-                        marker.setAnchor(Marker.ANCHOR_CENTER, MapMarkerRenderer.ANCHOR_Y_FRACTION)
+                        marker.setAnchor(Marker.ANCHOR_CENTER, MapMarkerRenderer.anchorYFraction(isSelected))
                         val photoBitmap = member.photoUrl?.let { avatarBitmaps[it] }
                         marker.icon = BitmapDrawable(
                             view.context.resources,
@@ -383,7 +384,7 @@ private fun MemberCountChip(total: Int, withLocation: Int, modifier: Modifier = 
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Filled.People, contentDescription = null, tint = MapColors.iconDefault, modifier = Modifier.size(14.dp))
+            Icon(Icons.Outlined.People, contentDescription = null, tint = MapColors.iconDefault, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(6.dp))
             Text(
                 "$withLocation / $total on map",
@@ -436,7 +437,7 @@ private fun NavBanner(
                 modifier = Modifier.size(32.dp).clip(CircleShape).background(MapColors.navBtnBg),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Filled.Navigation, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                Icon(Icons.Rounded.Navigation, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
             }
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -451,7 +452,7 @@ private fun NavBanner(
                 Text(subtitle, fontSize = 11.5.sp, color = MapColors.textSecondary)
             }
             IconButton(onClick = onStop) {
-                Icon(Icons.Filled.Close, contentDescription = "Stop navigation", tint = MapColors.iconDefault, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Close, contentDescription = "Stop navigation", tint = MapColors.iconDefault, modifier = Modifier.size(18.dp))
             }
         }
     }
@@ -473,7 +474,7 @@ private fun NoLocationOverlay(modifier: Modifier = Modifier) {
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Filled.LocationOff, contentDescription = null, tint = MapColors.iconSubtle, modifier = Modifier.size(16.dp))
+            Icon(Icons.Outlined.LocationOff, contentDescription = null, tint = MapColors.iconSubtle, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
             Text("No locations shared yet", fontSize = 13.sp, color = MapColors.textSecondary)
         }
@@ -496,14 +497,18 @@ private fun Toast(message: String, visible: Boolean, modifier: Modifier = Modifi
                 animationSpec = androidx.compose.animation.core.tween(200, easing = androidx.compose.animation.core.LinearOutSlowInEasing),
                 initialOffsetY = { (it * 0.3f).toInt() },
             ),
-        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)),
+        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)) +
+            androidx.compose.animation.slideOutVertically(
+                animationSpec = androidx.compose.animation.core.tween(200, easing = androidx.compose.animation.core.LinearOutSlowInEasing),
+                targetOffsetY = { (it * 0.3f).toInt() },
+            ),
     ) {
         Surface(shape = RoundedCornerShape(10.dp), color = Color(0xFF111111), shadowElevation = 6.dp) {
             Row(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Filled.LocationOff, contentDescription = null, tint = Color(0xFFAAAAAA), modifier = Modifier.size(14.dp))
+                Icon(Icons.Rounded.LocationOff, contentDescription = null, tint = Color(0xFFAAAAAA), modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(message, fontSize = 13.sp, color = Color.White)
             }
@@ -570,10 +575,13 @@ private fun MapBottomSheet(
                 }
             }
 
+            // windowInsetsPadding must be OUTER (applied first) so it adds space around the
+            // fixed 8dp box rather than being squeezed to redistribute within an already-capped
+            // 8dp total — mirrors Dart's additive `MediaQuery.padding.bottom + 8`.
             Spacer(
                 Modifier
-                    .height(8.dp)
-                    .windowInsetsPadding(WindowInsets.navigationBars),
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .height(8.dp),
             )
         }
     }
@@ -652,7 +660,7 @@ private fun SelectedMemberRow(member: GroupMember, isNavigating: Boolean, onNavi
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    if (isNavigating) Icons.Filled.Close else Icons.Filled.Navigation,
+                    if (isNavigating) Icons.Rounded.Close else Icons.Rounded.Navigation,
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(13.dp),

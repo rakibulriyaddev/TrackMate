@@ -26,8 +26,21 @@ import kotlin.math.roundToInt
  */
 internal object MapMarkerRenderer {
 
-    /** Anchor fraction (of bitmap height) where the geo point sits — the base dot's center. */
-    const val ANCHOR_Y_FRACTION = 0.92f
+    /**
+     * Anchor fraction (of bitmap height) where the geo point sits — the base dot's center.
+     * Computed from the same geometry [createUserMarkerBitmap] draws with, rather than one
+     * shared constant, since the selected/unselected bitmaps are different absolute sizes and a
+     * single fixed fraction can't land exactly on the base dot's center for both at once.
+     */
+    fun anchorYFraction(isSelected: Boolean): Float {
+        val avatarSize = if (isSelected) 44f else 36f
+        val stemHeight = 6f
+        val baseDotSize = if (isSelected) 6f else 5f
+        val padding = 6f
+        val totalHeight = avatarSize + stemHeight + baseDotSize + padding * 2
+        val dotCenterY = padding + avatarSize + stemHeight + baseDotSize / 2f
+        return dotCenterY / totalHeight
+    }
 
     fun createUserMarkerBitmap(
         context: Context,
