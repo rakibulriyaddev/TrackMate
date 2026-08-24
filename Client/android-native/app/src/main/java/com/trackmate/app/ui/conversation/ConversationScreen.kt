@@ -1,46 +1,54 @@
 package com.trackmate.app.ui.conversation
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowBackIosNew
 import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import coil.compose.AsyncImage
+import coil.compose.SubcomposeAsyncImage
 import com.trackmate.app.ui.conversation.map.MapTab
 import kotlinx.coroutines.launch
 
@@ -54,10 +62,13 @@ private object ConversationScreenColors {
     val textPrimary = Color(0xFF173404)
     val textTertiary = Color(0xFF639922)
     val inactiveTab = Color(0xFF639922)
+    val iconDefault = Color(0xFF3B6D11)
+    val avatarBg = Color(0xFFEAF3DE)
     val avatarGradientStart = Color(0xFF97C459)
     val avatarGradientEnd = Color(0xFF639922)
     val onlineGreen = Color(0xFF4CAF50)
     val offlineGray = Color(0xFFBDBDBD)
+    val shadow = Color(0x14173404)
 }
 
 /**
@@ -79,12 +90,20 @@ fun ConversationScreen(
     isGroup: Boolean,
     onBack: () -> Unit,
     onManageGroup: () -> Unit,
+    onLoggedOut: () -> Unit,
     viewModel: ConversationViewModel = hiltViewModel(),
 ) {
     val pagerState = rememberPagerState(pageCount = { 2 })
     val scope = rememberCoroutineScope()
-    val tabTitles = listOf("Chat", "Map")
     val header by viewModel.headerState.collectAsState()
+
+    // Mirrors the Dart router's redirect guard, which force-kicks the user off this route the
+    // moment auth is lost mid-session (e.g. a refresh-token failure) — this screen had no
+    // equivalent before, unlike Home's own reactive `user == null -> onLoggedOut()` guard.
+    val user by viewModel.user.collectAsState()
+    LaunchedEffect(user) {
+        if (user == null) onLoggedOut()
+    }
 
     Scaffold(
         containerColor = ConversationScreenColors.background,
@@ -102,53 +121,54 @@ fun ConversationScreen(
                         )
                     },
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
+                        Box(
+                            modifier = Modifier
+                                .padding(start = 12.dp)
+                                .size(34.dp)
+                                .shadow(6.dp, RoundedCornerShape(10.dp), ambientColor = ConversationScreenColors.shadow, spotColor = ConversationScreenColors.shadow)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(ConversationScreenColors.surface)
+                                .border(1.dp, ConversationScreenColors.border, RoundedCornerShape(10.dp))
+                                .clickable(onClick = onBack),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
+                                Icons.Filled.ArrowBackIosNew,
                                 contentDescription = "Back",
-                                tint = ConversationScreenColors.textPrimary,
+                                tint = ConversationScreenColors.iconDefault,
+                                modifier = Modifier.size(14.dp),
                             )
                         }
                     },
                     actions = {
+                        InlineTabToggle(
+                            selectedIndex = pagerState.currentPage,
+                            onSelect = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
+                        )
                         if (isGroup) {
                             IconButton(onClick = onManageGroup) {
                                 Icon(
-                                    Icons.Filled.Settings,
+                                    Icons.Outlined.Info,
                                     contentDescription = "Manage group",
-                                    tint = ConversationScreenColors.textPrimary,
+                                    tint = ConversationScreenColors.iconDefault,
                                 )
                             }
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = ConversationScreenColors.background,
+                        containerColor = ConversationScreenColors.surface,
                         titleContentColor = ConversationScreenColors.textPrimary,
                     ),
                 )
-                TabRow(
-                    selectedTabIndex = pagerState.currentPage,
-                    containerColor = ConversationScreenColors.background,
-                    contentColor = ConversationScreenColors.textTertiary,
-                ) {
-                    tabTitles.forEachIndexed { index, label ->
-                        Tab(
-                            selected = pagerState.currentPage == index,
-                            onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
-                            text = { Text(label) },
-                            selectedContentColor = ConversationScreenColors.textPrimary,
-                            unselectedContentColor = ConversationScreenColors.inactiveTab,
-                            icon = {
-                                if (index == 1) Icon(Icons.Filled.Map, contentDescription = null)
-                            },
-                        )
-                    }
-                }
             }
         },
     ) { padding ->
+        // Swipe is deliberately disabled — mirrors conversation_screen.dart's `TabBarView`
+        // (`physics: const NeverScrollableScrollPhysics()`); the only way to switch tabs is
+        // tapping the toggle above.
         HorizontalPager(
             state = pagerState,
+            userScrollEnabled = false,
             modifier = Modifier.fillMaxSize().padding(padding),
         ) { page ->
             when (page) {
@@ -186,7 +206,11 @@ private fun ConversationAppBarTitle(
         Column(modifier = Modifier.padding(start = 10.dp)) {
             Text(
                 text = title,
+                fontFamily = FontFamily.Serif,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.3).sp,
+                lineHeight = 20.sp,
                 color = ConversationScreenColors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -200,6 +224,7 @@ private fun ConversationAppBarTitle(
                 Text(
                     text = subtitle,
                     fontSize = 11.sp,
+                    letterSpacing = 0.2.sp,
                     color = ConversationScreenColors.textTertiary,
                 )
             }
@@ -221,8 +246,14 @@ private fun GroupAvatar() {
             .border(1.dp, ConversationScreenColors.border, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(Icons.Filled.Group, contentDescription = null, tint = Color.White)
+        Icon(Icons.Filled.Group, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
     }
+}
+
+@Composable
+private fun PersonFallbackIcon() {
+    // 34dp avatar * 0.44 (mirrors `_PersonIcon`'s `size * 0.44`) ≈ 15dp.
+    Icon(Icons.Outlined.Person, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
 }
 
 @Composable
@@ -237,13 +268,15 @@ private fun SingleAvatar(photoUrl: String?, isActive: Boolean?) {
             contentAlignment = Alignment.Center,
         ) {
             if (!photoUrl.isNullOrEmpty()) {
-                AsyncImage(
+                SubcomposeAsyncImage(
                     model = photoUrl,
                     contentDescription = null,
                     modifier = Modifier.size(34.dp).clip(CircleShape),
+                    loading = {},
+                    error = { PersonFallbackIcon() },
                 )
             } else {
-                Icon(Icons.Filled.Person, contentDescription = null, tint = Color.White)
+                PersonFallbackIcon()
             }
         }
         if (isActive != null) {
@@ -253,8 +286,54 @@ private fun SingleAvatar(photoUrl: String?, isActive: Boolean?) {
                     .align(Alignment.BottomEnd)
                     .clip(CircleShape)
                     .background(if (isActive) ConversationScreenColors.onlineGreen else ConversationScreenColors.offlineGray)
-                    .border(1.5.dp, ConversationScreenColors.surface, CircleShape),
+                    .border(2.dp, ConversationScreenColors.surface, CircleShape),
             )
         }
+    }
+}
+
+/** Icon-only Chat/Map toggle — mirrors `conversation_screen.dart`'s `_InlineTabToggle`. Not a
+ * labeled Material `TabRow`; this is a compact pill living in the app bar's actions row. */
+@Composable
+private fun InlineTabToggle(selectedIndex: Int, onSelect: (Int) -> Unit) {
+    Row(
+        modifier = Modifier
+            .padding(3.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(ConversationScreenColors.avatarBg),
+    ) {
+        ToggleIcon(
+            icon = Icons.Outlined.ChatBubbleOutline,
+            isActive = selectedIndex == 0,
+            onTap = { onSelect(0) },
+        )
+        Spacer(Modifier.width(4.dp))
+        ToggleIcon(
+            icon = Icons.Outlined.Map,
+            isActive = selectedIndex == 1,
+            onTap = { onSelect(1) },
+        )
+    }
+}
+
+@Composable
+private fun ToggleIcon(icon: ImageVector, isActive: Boolean, onTap: () -> Unit) {
+    val bg by animateColorAsState(
+        if (isActive) ConversationScreenColors.textPrimary else Color.Transparent,
+        label = "toggleBg",
+    )
+    val fg by animateColorAsState(
+        if (isActive) Color.White else ConversationScreenColors.inactiveTab,
+        label = "toggleFg",
+    )
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .clip(CircleShape)
+            .background(bg)
+            .clickable(onClick = onTap),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
     }
 }

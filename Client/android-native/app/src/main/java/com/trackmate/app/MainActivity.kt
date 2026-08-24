@@ -244,6 +244,11 @@ private fun TrackMateNavHost(openHomeSignal: Int) {
                 title = title,
                 isGroup = isGroup,
                 onBack = { navController.popBackStack() },
+                onLoggedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
                 onManageGroup = {
                     // Uses `groupId` (falling back to the conversation id if absent), not the
                     // Dart source's literal `widget.conversationId` — the Dart call site at
