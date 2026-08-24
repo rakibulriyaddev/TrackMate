@@ -339,11 +339,25 @@ private class MeMarkerOverlay(
         val p = mapView.projection.toPixels(point, null)
         val pulsePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.argb(0x1F, 0x11, 0x11, 0x11) }
         canvas.drawCircle(p.x.toFloat(), p.y.toFloat(), 22f * density * pulseScale, pulsePaint)
-        // Mirrors _MeMarker's BoxShadow(color: 0x33000000, blurRadius: 6, offset: (0, 2)) — a
-        // soft offset shadow behind the dot, approximated without a blur mask filter (which
-        // needs a software-rendered layer) as a slightly larger, low-alpha, offset circle.
-        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.argb(0x33, 0, 0, 0) }
-        canvas.drawCircle(p.x.toFloat(), p.y.toFloat() + 2f * density, 10f * density + 2f * density, shadowPaint)
+        // Mirrors _MeMarker's BoxShadow(color: 0x33000000, blurRadius: 6, offset: (0, 2)). A real
+        // Paint.setShadowLayer/BlurMaskFilter blur silently no-ops on osmdroid's hardware-
+        // accelerated Canvas (a well-known Android limitation — it only works on a
+        // software-rendered layer), so this uses a RadialGradient shader instead: gradients (unlike
+        // mask filters) render correctly under hardware acceleration and produce a genuinely
+        // soft-edged falloff rather than a hard-edged low-alpha circle.
+        val shadowCenterY = p.y.toFloat() + 2f * density
+        val shadowRadius = 10f * density + 6f * density
+        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = android.graphics.RadialGradient(
+                p.x.toFloat(),
+                shadowCenterY,
+                shadowRadius,
+                intArrayOf(AndroidColor.argb(0x33, 0, 0, 0), AndroidColor.argb(0, 0, 0, 0)),
+                floatArrayOf(0f, 1f),
+                android.graphics.Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawCircle(p.x.toFloat(), shadowCenterY, shadowRadius, shadowPaint)
         val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.parseColor("#111111") }
         canvas.drawCircle(p.x.toFloat(), p.y.toFloat(), 10f * density, fillPaint)
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
