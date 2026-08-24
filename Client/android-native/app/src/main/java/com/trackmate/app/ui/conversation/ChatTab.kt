@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,6 +25,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -33,6 +37,8 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.outlined.EmojiEmotions
+import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Reply
@@ -52,6 +58,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,17 +71,21 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -143,8 +154,11 @@ private fun statusFor(
  * swipe-to-reply, reply preview bar, avatars, tap-to-reveal ticks, and sent/delivered/seen ticks
  * fed by live SignalR events (`ConversationViewModel.observeLiveEvents` —
  * [ChatUiState.peerLastReadMessageOrder] for the seen tick, `deliveredTo` for the delivered
- * tick). No emoji picker (out of scope for this port so far — flagged separately, not a silent
- * omission).
+ * tick). Includes an emoji picker (see [EmojiPickerPanel]) — a curated common-emoji set rather
+ * than a literal port of the Dart client's `emoji_picker_flutter` package (full skin-tone/search/
+ * exhaustive-Unicode-database parity would mean pulling in an equivalent third-party dependency
+ * for a side panel, not really a "fix the mismatch" change), but functionally equivalent: browse
+ * by category, tap to insert at the cursor.
  */
 @Composable
 fun ChatTab(
@@ -156,8 +170,10 @@ fun ChatTab(
     val header by viewModel.headerState.collectAsState()
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    var messageText by remember { mutableStateOf("") }
+    var messageText by remember { mutableStateOf(TextFieldValue("")) }
     var didInitialScroll by remember { mutableStateOf(false) }
+    var showEmojiPicker by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
     val snackbarHostState = remember { SnackbarHostState() }
 
     // Fire the older-page fetch a bit before the user actually hits the top — reversed list,
@@ -236,14 +252,39 @@ fun ChatTab(
                 onTextChange = { messageText = it },
                 sending = uiState.sending,
                 focusRequester = inputFocusRequester,
+                showEmojiPicker = showEmojiPicker,
+                onToggleEmojiPicker = {
+                    if (showEmojiPicker) {
+                        showEmojiPicker = false
+                    } else {
+                        // Mirrors Dart's FocusScope.unfocus() when opening the panel — the emoji
+                        // panel and the system keyboard are mutually exclusive, never both up.
+                        focusManager.clearFocus()
+                        showEmojiPicker = true
+                    }
+                },
+                onFieldFocused = { if (showEmojiPicker) showEmojiPicker = false },
                 onSend = {
-                    if (messageText.isNotBlank()) {
-                        viewModel.sendMessage(messageText)
-                        messageText = ""
+                    if (messageText.text.isNotBlank()) {
+                        viewModel.sendMessage(messageText.text)
+                        messageText = TextFieldValue("")
                         scope.launch { if (listState.layoutInfo.totalItemsCount > 0) listState.animateScrollToItem(0) }
                     }
                 },
             )
+            if (showEmojiPicker) {
+                EmojiPickerPanel(
+                    onEmojiSelected = { emoji ->
+                        val newText = messageText.text.replaceRange(
+                            messageText.selection.start,
+                            messageText.selection.end,
+                            emoji,
+                        )
+                        val cursor = messageText.selection.start + emoji.length
+                        messageText = TextFieldValue(newText, TextRange(cursor))
+                    },
+                )
+            }
         }
 
         SnackbarHost(snackbarHostState, modifier = Modifier.align(Alignment.BottomCenter))
@@ -713,10 +754,13 @@ private fun ReplyPreviewBar(senderName: String, text: String, onCancel: () -> Un
 
 @Composable
 private fun InputBar(
-    text: String,
-    onTextChange: (String) -> Unit,
+    text: TextFieldValue,
+    onTextChange: (TextFieldValue) -> Unit,
     sending: Boolean,
     focusRequester: FocusRequester,
+    showEmojiPicker: Boolean,
+    onToggleEmojiPicker: () -> Unit,
+    onFieldFocused: () -> Unit,
     onSend: () -> Unit,
 ) {
     Row(
@@ -729,10 +773,24 @@ private fun InputBar(
             .padding(16.dp, 10.dp, 16.dp, 16.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
+        IconButton(onClick = onToggleEmojiPicker, modifier = Modifier.size(40.dp)) {
+            Icon(
+                if (showEmojiPicker) Icons.Outlined.Keyboard else Icons.Outlined.EmojiEmotions,
+                contentDescription = "Toggle emoji picker",
+                tint = ChatColors.sendBtn,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Spacer(Modifier.width(10.dp))
         OutlinedTextField(
             value = text,
             onValueChange = onTextChange,
-            modifier = Modifier.weight(1f).focusRequester(focusRequester),
+            modifier = Modifier
+                .weight(1f)
+                .focusRequester(focusRequester)
+                // Tapping into the field while the emoji panel is open hands control back to the
+                // keyboard — mirrors Dart's TextField.onTap closing the panel on focus.
+                .onFocusChanged { if (it.isFocused) onFieldFocused() },
             placeholder = { Text("Message…", color = ChatColors.textTertiary) },
             textStyle = TextStyle(color = ChatColors.textPrimary, fontSize = 14.sp),
             shape = RoundedCornerShape(22.dp),
@@ -751,7 +809,7 @@ private fun InputBar(
             keyboardActions = KeyboardActions(onSend = { onSend() }),
         )
         Spacer(Modifier.width(10.dp))
-        val hasText = text.isNotBlank()
+        val hasText = text.text.isNotBlank()
         val alpha by androidx.compose.animation.core.animateFloatAsState(
             targetValue = if (hasText) 1f else 0.35f,
             animationSpec = tween(180),
@@ -775,6 +833,124 @@ private fun InputBar(
                         tint = if (hasText) Color.White else ChatColors.iconSubtle,
                         modifier = Modifier.size(18.dp),
                     )
+                }
+            }
+        }
+    }
+}
+
+// ─────────────────────────────────────────────
+//  Emoji Picker
+// ─────────────────────────────────────────────
+private data class EmojiCategory(val label: String, val emojis: List<String>)
+
+/** Curated common-emoji set, not a literal Unicode-database port — see [ChatTab]'s doc comment. */
+private val emojiCategories = listOf(
+    EmojiCategory(
+        "😀",
+        listOf(
+            "😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣", "😊", "😇", "🙂", "🙃", "😉", "😌", "😍",
+            "🥰", "😘", "😗", "😙", "😚", "😋", "😛", "😝", "😜", "🤪", "🤨", "🧐", "🤓", "😎", "🥳", "😏",
+            "😒",
+        ),
+    ),
+    EmojiCategory(
+        "👋",
+        listOf(
+            "👋", "🤚", "🖐️", "✋", "🖖", "👌", "🤌", "🤏", "✌️", "🤞", "🤟", "🤘", "🤙", "👈", "👉",
+            "👆", "👇", "☝️", "👍", "👎", "✊", "👊", "🤛", "🤜", "👏", "🙌", "👐", "🤲", "🙏", "✍️", "💪",
+            "🦵",
+        ),
+    ),
+    EmojiCategory(
+        "🐶",
+        listOf(
+            "🐶", "🐱", "🐭", "🐹", "🐰", "🦊", "🐻", "🐼", "🐨", "🐯", "🦁", "🐮", "🐷", "🐸", "🐵",
+            "🙈", "🙉", "🙊", "🐔", "🐧", "🐦", "🐤", "🦆", "🦅", "🦉", "🦇", "🐺", "🐗", "🐴", "🦄", "🐝",
+            "🐛",
+        ),
+    ),
+    EmojiCategory(
+        "🍏",
+        listOf(
+            "🍏", "🍎", "🍐", "🍊", "🍋", "🍌", "🍉", "🍇", "🍓", "🍈", "🍒", "🍑", "🥭", "🍍", "🥥",
+            "🍅", "🍆", "🥑", "🥦", "🥬", "🥒", "🌽", "🥕", "🧄", "🧅", "🥔", "🍠", "🥐", "🍞", "🥖", "🥨",
+        ),
+    ),
+    EmojiCategory(
+        "⚽",
+        listOf(
+            "⚽", "🏀", "🏈", "⚾", "🎾", "🏐", "🏉", "🎱", "🏓", "🏸", "🥊", "🥋", "⛳", "🏹", "🎣",
+            "🤿", "🎽", "🎿", "⛷️", "🏂", "🏋️", "🤼", "🤸", "⛹️", "🤺", "🤾", "🏇", "🏊", "🚴", "🚵", "🎯",
+        ),
+    ),
+    EmojiCategory(
+        "🚗",
+        listOf(
+            "🚗", "🚕", "🚙", "🚌", "🚎", "🏎️", "🚓", "🚑", "🚒", "🚐", "🚚", "🚛", "🚜", "🛵", "🏍️",
+            "🚲", "🛴", "🚨", "🚔", "🚍", "🚘", "🚖", "✈️", "🛩️", "🛫", "🛬", "💺", "🚀", "🛸", "🚁", "⛵",
+        ),
+    ),
+    EmojiCategory(
+        "⌚",
+        listOf(
+            "⌚", "📱", "💻", "⌨️", "🖥️", "🖨️", "🖱️", "🕹️", "💽", "💾", "💿", "📀", "📷", "📸", "📹",
+            "🎥", "📞", "☎️", "📟", "📠", "📺", "📻", "🎙️", "🎚️", "🎛️", "⏱️", "⏲️", "⏰", "🕰️", "⌛", "⏳",
+            "📡",
+        ),
+    ),
+    EmojiCategory(
+        "❤️",
+        listOf(
+            "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "🤎", "💔", "❣️", "💕", "💞", "💓", "💗",
+            "💖", "💘", "💝", "💟", "☮️", "✝️", "☪️", "🕉️", "☸️", "✡️", "🔯", "🕎", "☯️", "☦️", "🛐", "♈",
+        ),
+    ),
+)
+
+/**
+ * Mirrors chat_tab.dart's `EmojiPicker` slot: a fixed 280dp panel below the input bar, category
+ * tabs (here, the category's own first emoji doubles as its tab glyph — a common emoji-picker
+ * convention) over a scrollable grid that inserts at the text field's cursor on tap.
+ */
+@Composable
+private fun EmojiPickerPanel(onEmojiSelected: (String) -> Unit) {
+    var selectedCategory by remember { mutableIntStateOf(0) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(280.dp)
+            .background(ChatColors.surface),
+    ) {
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
+            emojiCategories.forEachIndexed { index, category ->
+                val selected = index == selectedCategory
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .aspectRatio(1f)
+                        .clip(CircleShape)
+                        .background(if (selected) ChatColors.avatarBg else Color.Transparent)
+                        .clickable(onClick = { selectedCategory = index }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(category.label, fontSize = 18.sp)
+                }
+            }
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(8),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+        ) {
+            items(emojiCategories[selectedCategory].emojis) { emoji ->
+                Box(
+                    modifier = Modifier
+                        .aspectRatio(1f)
+                        .clickable(onClick = { onEmojiSelected(emoji) }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(emoji, fontSize = 22.sp)
                 }
             }
         }
