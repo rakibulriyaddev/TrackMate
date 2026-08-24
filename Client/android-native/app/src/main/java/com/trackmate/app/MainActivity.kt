@@ -9,6 +9,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,6 +69,20 @@ private object Routes {
     fun groupManagePath(groupId: String, groupName: String): String =
         "group/$groupId/manage?groupName=${Uri.encode(groupName)}"
 }
+
+// Flutter gets a real screen transition for free from `ThemeData.pageTransitionsTheme`'s Android
+// default (`FadeForwardsPageTransitionsBuilder`, a ~450ms fade+scale with an "emphasized" ease) —
+// Navigation Compose has no such default, so every `composable()` cuts instantly unless a
+// transition is set explicitly. Applied once at the NavHost level below so every route gets it.
+private val NavEmphasizedEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+private const val NavTransitionMs = 450
+
+private fun navEnterTransition() =
+    fadeIn(tween(NavTransitionMs, easing = NavEmphasizedEasing)) +
+        scaleIn(tween(NavTransitionMs, easing = NavEmphasizedEasing), initialScale = 0.92f)
+
+private fun navExitTransition() =
+    fadeOut(tween(NavTransitionMs, easing = NavEmphasizedEasing))
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -151,7 +170,14 @@ private fun TrackMateNavHost(openHomeSignal: Int) {
         }
     }
 
-    NavHost(navController = navController, startDestination = Routes.SPLASH) {
+    NavHost(
+        navController = navController,
+        startDestination = Routes.SPLASH,
+        enterTransition = { navEnterTransition() },
+        exitTransition = { navExitTransition() },
+        popEnterTransition = { navEnterTransition() },
+        popExitTransition = { navExitTransition() },
+    ) {
         composable(Routes.SPLASH) {
             SplashScreenRoute(navController)
         }
