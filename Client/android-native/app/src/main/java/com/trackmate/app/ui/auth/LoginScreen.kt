@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -38,13 +39,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -94,6 +99,11 @@ fun LoginScreen(
     val entrance = remember { Animatable(0f) }
     LaunchedEffect(Unit) { entrance.animateTo(1f, tween(700)) }
 
+    // Mirrors Dart's `Offset(0, 0.06)` slide, a fraction of the sliding widget's own rendered
+    // height — captured via onGloballyPositioned rather than a fixed pixel offset, so it scales
+    // consistently across screen sizes/densities the way Flutter's fractional translate does.
+    var columnHeightPx by remember { mutableIntStateOf(0) }
+
     Scaffold(
         containerColor = Background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -102,9 +112,10 @@ fun LoginScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .onGloballyPositioned { columnHeightPx = it.size.height }
                 .graphicsLayer {
                     alpha = entrance.value
-                    translationY = 40f * (1f - entrance.value)
+                    translationY = columnHeightPx * 0.06f * (1f - entrance.value)
                 },
         ) {
             Box(
@@ -129,8 +140,18 @@ fun LoginScreen(
             Surface(
                 color = Color.White,
                 shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                shadowElevation = 8.dp,
-                modifier = Modifier.fillMaxWidth(),
+                shadowElevation = 0.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .shadow(
+                        elevation = 8.dp,
+                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                        // Navy-tinted shadow cast upward — mirrors Dart's
+                        // `BoxShadow(color: Color(0xFF0A1628).withValues(alpha: 0.08))` rather
+                        // than the platform-default black-based elevation shadow.
+                        ambientColor = Ink.copy(alpha = 0.08f),
+                        spotColor = Ink.copy(alpha = 0.08f),
+                    ),
             ) {
                 Column(
                     modifier = Modifier
@@ -173,7 +194,7 @@ private fun RadarPin() {
     Box(modifier = Modifier.size(120.dp), contentAlignment = Alignment.Center) {
         repeat(3) { index ->
             val t = (cycle + index / 3f) % 1f
-            val eased = 1f - (1f - t) * (1f - t) // Curves.easeOut approximation
+            val eased = LinearOutSlowInEasing.transform(t) // mirrors Dart's Curves.easeOut
             val scale = 0.55f + eased * (1.7f - 0.55f)
             val alpha = ((1f - eased) * 0.55f).coerceIn(0f, 1f)
             Box(

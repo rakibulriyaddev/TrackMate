@@ -2,7 +2,6 @@ package com.trackmate.app.ui.auth
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.trackmate.app.core.network.RateLimitedException
 import com.trackmate.app.data.repository.AuthRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,9 +33,9 @@ class LoginViewModel @Inject constructor(
                 val user = authRepository.signInWithGoogle(idToken)
                 authStateHolder.setSignedIn(user)
                 _uiState.value = LoginUiState(signedIn = true)
-            } catch (e: RateLimitedException) {
-                _uiState.value = LoginUiState(error = e.message)
             } catch (e: Exception) {
+                // Mirrors login_screen.dart: no 429-specific copy — every sign-in failure
+                // (rate-limited or otherwise) shows the same generic message.
                 _uiState.value = LoginUiState(error = "Sign-in failed. Please try again.")
             }
         }
