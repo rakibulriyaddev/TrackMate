@@ -22,7 +22,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.trackmate.app.core.util.UpdateSeverity
 import com.trackmate.app.data.repository.AppUpdateDownloadRepository
@@ -60,13 +62,16 @@ fun UpdateOverlay(viewModel: UpdateViewModel = hiltViewModel()) {
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            shape = RoundedCornerShape(16.dp),
-            tonalElevation = 6.dp,
+            modifier = Modifier.padding(horizontal = 40.dp, vertical = 24.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
         ) {
             Column(modifier = Modifier.padding(24.dp).fillMaxWidth()) {
                 when (download.status) {
                     DownloadStatus.DOWNLOADING -> {
-                        Text("Updating", style = MaterialTheme.typography.titleLarge)
+                        Text("Updating", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(20.dp))
                         LinearProgressIndicator(
                             progress = { if (download.progress > 0f) download.progress else 0f },
@@ -80,19 +85,19 @@ fun UpdateOverlay(viewModel: UpdateViewModel = hiltViewModel()) {
                     }
 
                     DownloadStatus.INSTALLING -> {
-                        Text("Installing", style = MaterialTheme.typography.titleLarge)
+                        Text("Installing", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(20.dp))
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
 
                     DownloadStatus.DONE -> {
-                        Text("Installing", style = MaterialTheme.typography.titleLarge)
+                        Text("Installing", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(20.dp))
                         LinearProgressIndicator(progress = { 1f }, modifier = Modifier.fillMaxWidth())
                     }
 
                     DownloadStatus.IDLE, DownloadStatus.ERROR -> {
-                        Text("Update available", style = MaterialTheme.typography.titleLarge)
+                        Text("Update available", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(16.dp))
                         Text("A required update is available. Please update TrackMate to continue.")
                         if (download.status == DownloadStatus.ERROR) {
@@ -106,7 +111,7 @@ fun UpdateOverlay(viewModel: UpdateViewModel = hiltViewModel()) {
                                     "Download failed. Please try again."
                                 },
                                 color = Color(0xFFF44336),
-                                style = MaterialTheme.typography.bodySmall,
+                                fontSize = 13.sp,
                             )
                         }
                         Spacer(Modifier.height(24.dp))
