@@ -4,6 +4,13 @@ Why things are the way they are — architecture/process choices that aren't obv
 
 ---
 
+### 2026-08-25 — Flutter client removed; native Kotlin/Compose rewrite is now the only frontend
+**Decision**: Deleted `Client/trackmate` (the Flutter project) entirely. `Client/android-native` — a from-scratch Kotlin/Jetpack Compose client built in parallel as a full parity rewrite — is now the sole frontend. Same `com.trackmate.app` applicationId, same Play Store listing, `versionCode`/`versionName` continued from where Flutter left off (13 / 2.9.0).
+**Why**: The native rewrite reached full feature parity with the Flutter app; keeping both around after that point was dead weight, not a transition period worth preserving.
+**Gotcha**: `upload-keystore.jks`/`key.properties` were gitignored in the Flutter project and not recoverable from git history — copied into `Client/android-native/{,app/}` before deletion, since Play Store ties updates to this same key regardless of which codebase builds the release. `build.gradle.kts` doesn't wire up `signingConfigs` yet, so a release build today is still unsigned — see the `build-release-apk` skill and [WORKFLOWS.md](WORKFLOWS.md).
+**Note**: Older decision entries below that name Dart/Flutter files (the Dio interceptor entry, `flutter_foreground_task`, etc.) describe the implementation those decisions were originally made in. Most of the underlying decisions still hold in the native rewrite — e.g. background location is still a foreground service (`LocationForegroundService`) — just ported to different class names, not reversed. Treat those entries as historical context for *why*, not as a description of current files.
+**Commit**: `72e95da` (removal); the native rewrite itself landed earlier on this branch (`c710d64` and follow-ups).
+
 ### 2026-07-27 — Location gate hard-requires `always`, not `whileInUse`
 **Decision**: `LocationStatusMonitor.recheck()` only treats `LocationPermission.always` as satisfying the app-lifetime location gate; `whileInUse` no longer counts. `attemptEnableLocation()` sends a `whileInUse` grant to `openAppSettings()` instead of accepting it.
 **Why**: The background foreground service (see 2026-07-26 entry below) must keep uploading location while the app is minimized or swiped closed, which `whileInUse` doesn't permit. Android also only shows the inline "Allow all the time" upgrade dialog once — repeat permission requests silently return `whileInUse` with no UI — so once the one-shot inline prompt is used up, Settings is the only remaining path to `always`.

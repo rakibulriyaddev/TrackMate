@@ -19,7 +19,7 @@ State lives in this file's frontmatter: `last_analyzed` (format `YYYY-MM-DD HH:M
    git diff <oldest_commit>^ HEAD --name-only -- Api/ Client/
    ```
    (If `<oldest_commit>^` fails because it's the repo's first commit, diff from the empty tree instead.)
-4. Read each changed file's diff and the current content of the doc set: `docs/ARCHITECTURE.md`, `docs/CODING_STANDARDS.md`, `docs/DECISIONS.md`, `docs/WORKFLOWS.md`, `README.md`, `Api/CLAUDE.md`, `Client/trackmate/CLAUDE.md`.
+4. Read each changed file's diff and the current content of the doc set: `docs/ARCHITECTURE.md`, `docs/CODING_STANDARDS.md`, `docs/DECISIONS.md`, `docs/WORKFLOWS.md`, `README.md`, `Api/CLAUDE.md`, `Client/android-native/CLAUDE.md` (doesn't exist yet as of 2026-08-25 — frontend was just rewritten from Flutter to native Kotlin/Compose).
 5. Decide, per changed file, whether it warrants a doc update. These docs are **narrative and high-level**, not a per-file/per-class reference — skip bug fixes, minor refactors, and one-off tweaks. Only flag changes that affect a cross-cutting pattern, a feature's data flow, a naming/error-handling convention, a "why" worth recording, or a release/deploy process.
 6. Present a plan:
 

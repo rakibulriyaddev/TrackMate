@@ -2,10 +2,7 @@ package com.trackmate.app.domain.model
 
 import java.time.Instant
 
-/**
- * A single chat message. Mirrors the Dart client's `ChatMessage` domain model 1:1
- * (`Client/trackmate/lib/features/chat/domain/chat_message.dart`).
- */
+/** A single chat message. */
 data class ChatMessage(
     val id: String,
     val conversationId: String,

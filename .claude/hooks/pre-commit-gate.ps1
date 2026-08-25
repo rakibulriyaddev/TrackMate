@@ -13,7 +13,7 @@ if (-not $staged) {
 
 $staged = $staged -split "`n" | Where-Object { $_ }
 $touchesApi = $staged | Where-Object { $_ -like 'Api/*' }
-$touchesClient = $staged | Where-Object { $_ -like 'Client/trackmate/*' }
+$touchesClient = $staged | Where-Object { $_ -like 'Client/android-native/*' }
 
 $failures = @()
 
@@ -25,14 +25,13 @@ if ($touchesApi) {
 }
 
 if ($touchesClient) {
-    Push-Location Client\trackmate
-    # --no-fatal-infos: repo has ~75 pre-existing info-level lints (deprecation
-    # notices etc.) that aren't this gate's concern; only warnings/errors block.
-    flutter analyze --no-fatal-infos | Out-Null
-    $analyzeExit = $LASTEXITCODE
+    Push-Location Client\android-native
+    # No ktlint/detekt configured yet — compile check only.
+    .\gradlew.bat assembleDebug --no-daemon | Out-Null
+    $buildExit = $LASTEXITCODE
     Pop-Location
-    if ($analyzeExit -ne 0) {
-        $failures += "flutter analyze failed in Client/trackmate"
+    if ($buildExit -ne 0) {
+        $failures += "gradlew assembleDebug failed in Client/android-native"
     }
 }
 

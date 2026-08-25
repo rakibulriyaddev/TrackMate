@@ -1,70 +1,65 @@
 ---
 name: build-release-apk
-description: Build a signed release build (AAB for Play Store, or raw APK) of the TrackMate Flutter client. Use when the user asks to build a release apk/aab, cut a new release, or prepare an upload for Play Console.
+description: Build a release build (AAB for Play Store, or raw APK) of the TrackMate native Android client. Use when the user asks to build a release apk/aab, cut a new release, or prepare an upload for Play Console.
 ---
 
-Follow these steps in order. Don't skip the baseUrl or signing checks — both cause silent, hard-to-debug failures if missed.
+Follow these steps in order.
+
+## 0. Signing is not wired up yet — stop and flag this first
+
+`Client/android-native/app/build.gradle.kts` has no `signingConfigs` block. Its `release` buildType currently has no signing config assigned, so `./gradlew assembleRelease`/`bundleRelease` produces an **unsigned** APK/AAB — it cannot be installed or uploaded to Play Console as-is.
+
+The upload keystore exists (`Client/android-native/key.properties`, `Client/android-native/app/upload-keystore.jks`, both gitignored) but nothing reads it yet. Before this skill can actually produce an installable release build, a `signingConfigs.release` block needs to be added to `build.gradle.kts` reading `key.properties` (the standard Android/Gradle pattern the old Flutter project used) — that's a real code change, not something to improvise silently mid-release. **Flag this to the user and confirm how to proceed before continuing** — don't silently add signing config as a side effect of "building a release."
 
 ## 1. Confirm scope
 Default: raw APK (sideload/manual testing). Only build AAB if user explicitly asks for Play Store upload — no need to ask each time.
 
-Never touch `pubspec.yaml`'s `version:` — user bumps that manually. Don't edit it, don't ask about bump level.
+Never touch `versionName`/`versionCode` in `build.gradle.kts` — user bumps that manually via the `update-version` skill. Don't edit it, don't ask about bump level.
 
-## 2. Point at production API
-`Client/trackmate/lib/core/constants/api_constants.dart`'s `baseUrl` reads `String.fromEnvironment('API_BASE_URL', defaultValue: 'http://localhost')` — no source edit needed. Pass the prod URL at build time via `--dart-define` (step 5). Verify the domain against [docs/WORKFLOWS.md](../../../docs/WORKFLOWS.md) in case it changed — currently `https://trackmate.ttzs.live`.
+## 2. Production API URL
+Unlike the old Flutter build, no `--dart-define` flag is needed — the release buildType's `API_BASE_URL` is already hardcoded in `app/build.gradle.kts`'s `release { buildConfigField(...) }` block. Just verify it still reads `https://trackmate.ttzs.live` and matches [docs/WORKFLOWS.md](../../../docs/WORKFLOWS.md) before building.
 
-## 3. Check release signing
+## 3. Build
 ```bash
-ls Client/trackmate/android/key.properties
+cd Client/android-native
+./gradlew assembleDebug
 ```
-- Present → real upload keystore, good.
-- Missing → build falls back to **debug signing**. This works but breaks Play Console's upload-key continuity if this isn't the very first release, and per [docs/WORKFLOWS.md](../../../docs/WORKFLOWS.md) any signing-key change requires a matching Android OAuth client update in Google Cloud Console + re-downloaded `google-services.json`, or Google Sign-In breaks with a developer-error on that build. Flag this to the user before proceeding if the file is missing — don't silently continue.
-
-## 4. Build
-```bash
-cd Client/trackmate
-flutter pub get
-flutter analyze --no-fatal-infos
-flutter test
-```
-Don't proceed if `analyze` or `test` fail — this is the same bar `Client/trackmate/CLAUDE.md` sets for "frontend work done," and a release build is exactly the point that bar matters most. `--no-fatal-infos` because the repo currently has ~75 pre-existing info-level lints (mostly `withOpacity` deprecation notices); only warnings/errors should block a release.
+Sanity compile check first — don't proceed if it fails. There's no lint/test task configured yet (no ktlint/detekt, no tests written), so this compile check is the whole bar, unlike the old `flutter analyze && flutter test`.
 
 Default, raw APK:
 ```bash
-flutter build apk --target-platform android-arm64 --dart-define=API_BASE_URL=https://trackmate.ttzs.live
+./gradlew assembleRelease
 ```
-Output: `build/app/outputs/flutter-apk/app-release.apk` (~15-18MB, not ~50MB)
+Output: `app/build/outputs/apk/release/app-release-unsigned.apk` (unsigned until step 0's gap is resolved)
 
 Or, if AAB explicitly requested (Play Console):
 ```bash
-flutter build appbundle --target-platform android-arm64 --dart-define=API_BASE_URL=https://trackmate.ttzs.live
+./gradlew bundleRelease
 ```
-Output: `build/app/outputs/bundle/release/app-release.aab`
+Output: `app/build/outputs/bundle/release/app-release.aab`
 
-Rename the raw APK locally to a human-readable, versioned name — read the version from `pubspec.yaml`'s `version:` line (part before the `+build`), e.g. `2.1.0`:
+Rename the raw APK locally to a human-readable, versioned name — read `versionName` from `app/build.gradle.kts`'s `defaultConfig`, e.g. `2.9.0`:
 ```bash
-cp "Client/trackmate/build/app/outputs/flutter-apk/app-release.apk" "Client/trackmate/build/app/outputs/flutter-apk/TrackMate V2.1.0.apk"
+cp "Client/android-native/app/build/outputs/apk/release/app-release.apk" "Client/android-native/app/build/outputs/apk/release/TrackMate V2.9.0.apk"
 ```
-This local rename is cosmetic only (readable filename for manual sideloading/sharing) — it must NOT change what gets uploaded to nginx in step 5.
+This local rename is cosmetic only (readable filename for manual sideloading/sharing) — it must NOT change what gets uploaded to nginx in step 4.
 
-**Always pass `--target-platform android-arm64`.** This is the flag that actually restricts output to arm64-v8a — `android/app/build.gradle.kts`'s `ndk.abiFilters` alone does NOT shrink the build: it only filters native `.so` files from NDK/JNI plugins, not Flutter's own bundled engine/AOT libs (`libflutter.so`, `libapp.so`), which the Flutter tool controls via this flag, not gradle. Confirmed by testing — `abiFilters` alone left the APK at 51.6MB unchanged; only `--target-platform` actually reduced it.
+Confirm with `git diff` that no source files changed (`build.gradle.kts` included — version is manual, not this skill's job).
 
-Confirm with `git diff` that no source files changed (pubspec.yaml included — version is manual, not this skill's job).
-
-## 5. Upload (APK only)
+## 4. Upload (APK only)
 If this was a raw APK build, this step **overwrites the live, publicly-downloadable file the in-app updater points at**. Stop and ask the user to explicitly confirm before running the `scp` — state the exact version and filename that will be written. Do not proceed on an implicit "build a release" request alone.
 
-The client builds its download URL at runtime from the version the backend just reported (`ApiConstants.apkDownloadUrlForVersion`), so the server must hold a **versioned** copy per release. No client hardcodes the old fixed `app-release.apk` name anymore — that legacy mirror file was removed 2026-07-26 and must not be recreated.
+The client builds its download URL at runtime from the version the backend just reported, so the server must hold a **versioned** copy per release. No client hardcodes a fixed `app-release.apk` name.
 
-Once confirmed, upload the **original** `app-release.apk` (not the renamed copy from step 4) under the versioned server-side name (`trackmate-X.Y.Z.apk`, matching `ApiConstants.apkDownloadUrlForVersion`), then prune old versioned archives beyond the last 3:
+Once confirmed, upload the **original** `app-release.apk` (not the renamed copy from step 3) under the versioned server-side name (`trackmate-X.Y.Z.apk`), then prune old versioned archives beyond the last 3:
 ```bash
-scp "C:/WorkStation/TrackMate/Client/trackmate/build/app/outputs/flutter-apk/app-release.apk" oracle:/var/www/trackmate-downloads/trackmate-2.5.0.apk
+scp "C:/WorkStation/TrackMate/Client/android-native/app/build/outputs/apk/release/app-release.apk" oracle:/var/www/trackmate-downloads/trackmate-2.9.0.apk
 ssh oracle "cd /var/www/trackmate-downloads && ls -t trackmate-*.apk | tail -n +4 | xargs -r rm --"
 ```
-(Replace `2.5.0` with the actual `pubspec.yaml` version.) The prune keeps the 3 most-recently-uploaded versioned files by mtime and deletes the rest. `nginx`'s `location /downloads/` is a generic `alias` (no per-file rewrite), so no nginx config change is ever needed for new filenames. The versioned `TrackMate Vx.x.x.apk` name from step 4 is local-only, for the person handling the build to tell releases apart — never upload it under that name (space instead of dash, different from the server's `trackmate-X.Y.Z.apk`). Skip this step for AAB builds — those go to Play Console manually, not this path.
+(Replace `2.9.0` with the actual `versionName`.) The prune keeps the 3 most-recently-uploaded versioned files by mtime and deletes the rest. `nginx`'s `location /downloads/` is a generic `alias` (no per-file rewrite), so no nginx config change is ever needed for new filenames. Skip this step for AAB builds — those go to Play Console manually, not this path.
 
-## 6. Update README download link (APK only, after upload confirmed)
-`README.md`'s "Download the latest release APK" link hardcodes a versioned filename (`trackmate-X.Y.Z.apk`) — there's no fixed alias anymore (removed 2026-07-26), so it goes stale every release. After a confirmed upload, `Edit` that link to the new version.
+## 5. Update README download link (APK only, after upload confirmed)
+`README.md`'s "Download the latest release APK" link hardcodes a versioned filename (`trackmate-X.Y.Z.apk`) — goes stale every release. After a confirmed upload, `Edit` that link to the new version.
 
-## 7. Report
-Tell the user: output file path(s) + size (both the original and the versioned local copy, if APK), current version (unchanged), whether it was AAB or APK, whether the APK was uploaded to the download path, whether the README link was updated, and the manual next step (Play Console → Testing → Internal testing → upload) if AAB — see [docs/WORKFLOWS.md](../../../docs/WORKFLOWS.md) for the full checklist.
+## 6. Report
+Tell the user: output file path(s) + size (both the original and the versioned local copy, if APK), current version (unchanged), whether it was AAB or APK, whether it's actually signed (flag clearly if still blocked on step 0), whether the APK was uploaded to the download path, whether the README link was updated, and the manual next step (Play Console → Testing → Internal testing → upload) if AAB — see [docs/WORKFLOWS.md](../../../docs/WORKFLOWS.md) for the full checklist.

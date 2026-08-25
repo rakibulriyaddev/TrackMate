@@ -9,7 +9,7 @@ A real-time location-sharing and group chat mobile app.
 | Layer | Technology |
 |-------|-----------|
 | Backend | ASP.NET Core 10, MongoDB, JWT + refresh token auth, SignalR |
-| Frontend | Flutter 3, Riverpod, GoRouter, Dio |
+| Frontend | Kotlin, Jetpack Compose, Hilt, Retrofit/OkHttp |
 
 ## Features
 
@@ -22,7 +22,7 @@ A real-time location-sharing and group chat mobile app.
 ## Architecture
 
 ```
-Flutter Client (Riverpod + GoRouter + Dio)
+Native Android Client (Kotlin, Jetpack Compose)
         │  HTTPS/REST  (auth, social, chat HTTP)
         │  WebSocket/SignalR  (/hubs/chat — real-time message push)
         ▼
@@ -40,7 +40,7 @@ MongoDB (upsert-first, deterministic MD5 IDs)
 | Ambient Request Context | `TellMe` static accessor provides caller identity anywhere in the request pipeline |
 | Shared Dio Instance | All API clients inherit JWT headers and 401 auto-refresh from `auth_api_client` |
 | Upsert-First Persistence | All MongoDB writes use `ReplaceOne(IsUpsert=true)` — no separate insert/update path |
-| Real-Time Messaging | `ChatHub` auto-joins clients to their conversation groups; Flutter appends incoming `NewMessage` events without re-fetching |
+| Real-Time Messaging | `ChatHub` auto-joins clients to their conversation groups; the native client appends incoming `NewMessage` events without re-fetching |
 | Centralised Location Upload | A single `LocationUploadService` (started by `HomeScreen`) uploads GPS every 30 s for the lifetime of the session |
 
 ## User Flow
@@ -71,15 +71,15 @@ run-api.bat
 run-client.bat
 ```
 
-> Requires an Android device or emulator connected via ADB. The Flutter client targets Android; web support has been removed.
+> Requires an Android device or emulator connected via ADB. Native Android client (Kotlin/Compose); no web/iOS target.
 
 ## Project Structure
 
 ```
 TrackMate/
-├── Api/            # ASP.NET Core 10 backend
-├── Client/         # Flutter 3 frontend
-├── docs/           # Architecture, coding standards, decisions, workflows
+├── Api/                   # ASP.NET Core 10 backend
+├── Client/android-native/ # Kotlin/Compose Android client
+├── docs/                  # Architecture, coding standards, decisions, workflows
 ├── run-api.bat
 └── run-client.bat
 ```

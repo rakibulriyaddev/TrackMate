@@ -19,16 +19,16 @@ jobs:
       - run: dotnet build Api/TrackMate.slnx --no-restore
 
   frontend:
-    name: Frontend analyze + test
+    name: Frontend build
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: Client/trackmate
+        working-directory: Client/android-native
     steps:
       - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/setup-java@v4
         with:
-          channel: stable
-      - run: flutter pub get
-      - run: flutter analyze --no-fatal-infos
-      - run: flutter test
+          distribution: temurin
+          java-version: '17'
+      - run: chmod +x gradlew
+      - run: ./gradlew assembleDebug --no-daemon

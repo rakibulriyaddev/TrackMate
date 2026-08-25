@@ -2,10 +2,10 @@
 
 TrackMate — real-time location-sharing and group chat mobile app.
 - **Backend**: ASP.NET Core 10, MongoDB, Google OAuth + JWT/refresh-token auth, SignalR.
-- **Frontend**: Flutter 3, Riverpod, GoRouter, Dio.
+- **Frontend**: Kotlin, Jetpack Compose, Hilt DI, Retrofit/OkHttp, Navigation Compose. Native Android — replaced the original Flutter client (removed 2026-08-25).
 
 ```
-Flutter Client (Riverpod + GoRouter + Dio)
+Native Android Client (Kotlin, Jetpack Compose)
         │  HTTPS/REST (auth, social, chat HTTP)
         │  WebSocket/SignalR (/hubs/chat — real-time message push)
         ▼
@@ -17,13 +17,13 @@ MongoDB (upsert-first, deterministic MD5 IDs)
 
 Backend is four-project layered: `TrackMate.Api` (controllers, hubs, DI/middleware wiring) → `TrackMate.Application` (interfaces only) → `TrackMate.Infrastructure` (Mongo, OAuth, service implementations) → `TrackMate.Domain` (models, DTOs, helpers, no dependency on the others).
 
-Client is feature-first: `lib/features/<feature>/{data,domain,presentation}`, plus `lib/core/` (router, providers, constants, shared services) and `lib/shared/` (shared widgets).
+Client (`Client/android-native/app/src/main/java/com/trackmate/app/`) is layered by concern, not feature: `core/` (network, storage, util), `data/` (`remote/` Retrofit APIs + DTOs, `repository/`, `realtime/` SignalR client), `domain/model/` (plain data classes), `ui/<feature>/` (Compose screens + `@HiltViewModel`s colocated), `service/` (Android foreground/FCM services). A near-1:1 port of the old Flutter file-by-file structure — most Kotlin files carry a doc-comment naming the exact Dart file they replaced.
 
 ## Feature Map
 
 | Feature | User Journey |
 |---------|-------------|
-| Startup | Native splash → Flutter init → DI wiring |
+| Startup | Native splash → Compose UI init → Hilt DI wiring |
 | Location Permission | Blocking again, app-lifetime: splash gates on it (after the update/auth check, before home/login), and `LocationStatusMonitor` re-prompts Android's native "Location Accuracy" dialog any time the OS service toggle goes off during the session (see "Location awareness" diagram under Shared Infrastructure). Gate hard-requires `LocationPermission.always` — `whileInUse` does not satisfy it, since the background foreground service must keep uploading while the app is minimized/closed; Android only shows the inline "Allow all the time" upgrade dialog once, so a `whileInUse` grant routes to `openAppSettings()` instead of re-prompting. Supersedes the prior "never blocks app entry" non-blocking design. |
 | Entry (Google Sign-In) | OAuth-only auth; account auto-created on first sign-in; JWT + refresh token issued |
 | Home | Conversation list, friend management, groups |
@@ -47,10 +47,10 @@ Caller identity (`UserId`, `Username`) is exposed via a static `AsyncLocal<Reque
 Google Sign-In only, no password auth. `IOAuthProviderFactory` maps a provider name to an `IOAuthProvider` — adding a provider means registering another implementation, not touching `AuthService`. Refresh tokens are opaque, DB-stored, and rotated one-time-use; both `signin/oauth` and `refresh` sit behind a 5/min-per-IP rate limit.
 
 ### Real-Time Messaging via SignalR
-`ChatHub` joins each connection to a single group named after its own `UserId` (a personal channel, not a per-conversation group — avoids a gap where conversations created after connecting were invisible to that socket); `ChatController.SendMessage`/`SocialController` resolve a message's recipient `UserId`s and broadcast `NewMessage` to `Clients.Groups(recipientIds)` after each save. Flutter receives events via `SignalRService` and appends to `MessagesNotifier` without re-fetching; reconnects re-read the access token live from secure storage (not a value frozen at connect time) and are capped at 3 auto-retries. Since WebSocket handshakes can't carry custom headers, the JWT travels as `?access_token=` on the hub URL.
+`ChatHub` joins each connection to a single group named after its own `UserId` (a personal channel, not a per-conversation group — avoids a gap where conversations created after connecting were invisible to that socket); `ChatController.SendMessage`/`SocialController` resolve a message's recipient `UserId`s and broadcast `NewMessage` to `Clients.Groups(recipientIds)` after each save. The native client receives events via `ChatHubClient` (`data/realtime/`) and appends to its message state without re-fetching; reconnects re-read the access token live from storage rather than a value frozen at connect time. Since WebSocket handshakes can't carry custom headers, the JWT travels as `?access_token=` on the hub URL.
 
 ### Centralised Background Location Upload
-Location uploads run via an Android foreground service (`flutter_foreground_task`), not a plain in-process timer — `LocationUploadService` (`Client/trackmate/lib/core/services/location_upload_service.dart`, started by `HomeScreen`) starts/stops the service as `locationAvailableNotifier` changes, but the actual GPS-fetch/upload tick runs in `LocationTaskHandler` (`location_task_handler.dart`), a separate isolate with its own auth-aware Dio client built by reading tokens straight from secure storage (mirrors `AuthRepository`'s refresh flow, since the main isolate's interceptor isn't reachable from here). This keeps location pushing every 30 s (`PUT /api/social/location`) while the app is minimized or fully closed, not just foregrounded. Requires `ACCESS_BACKGROUND_LOCATION` + `FOREGROUND_SERVICE`/`FOREGROUND_SERVICE_LOCATION` manifest permissions; `location_status_service` requests background ("Allow all the time") access via a second `requestPermission()` call once foreground access is granted, since Android won't bundle both into one prompt. Replaces an earlier per-tab timer that lived inside `MapTab`, then a simple app-lifetime `Timer.periodic` in the main isolate. See [DECISIONS.md](DECISIONS.md).
+Location uploads run via an Android foreground service, not a plain in-process timer — `LocationForegroundService` (`service/`) is started/stopped by `LocationLifecycleManager` (`data/realtime/`), an app-wide singleton started once from `TrackMateApp.onCreate()` rather than from any single screen. This keeps location pushing while the app is minimized or fully closed, not just foregrounded — the same requirement the Flutter version's `flutter_foreground_task`-based service met. Requires `ACCESS_BACKGROUND_LOCATION` + `FOREGROUND_SERVICE`/`FOREGROUND_SERVICE_LOCATION` manifest permissions. Full behavioral detail (exact upload cadence, permission-prompt sequencing) hasn't been re-verified against the native implementation yet — see [DECISIONS.md](DECISIONS.md) for the original Flutter-era decision record this was ported from.
 
 ## Features
 
@@ -58,31 +58,31 @@ Location uploads run via an Android foreground service (`flutter_foreground_task
 First moments of the app lifecycle — native splash, Flutter widget tree bootstrap, ASP.NET Core service pipeline init. No user interaction; goal is to reach home as fast as possible while still guaranteeing location is on before handoff (see Location Permission below).
 
 - **Backend**: `Program.cs` is a thin entry point — delegates entirely to `ServiceExtensions` (see Shared Infrastructure below) then runs the app. Scalar UI replaces Swagger for API docs.
-- **Frontend**: `main()`'s `RootApp` initializes the Riverpod `ProviderScope`, starts the app-lifetime location monitor, and owns the persistent update overlay, then hands off to `SplashScreen`. Splash is self-contained: it fetches version+auth info itself (`app_version_service`), sets GoRouter's initial route (home/login) on success, shows a retry banner on failure (a real server response is mandatory — the app never guesses home vs. login), then blocks on any pending update dialog, then blocks again on `_waitForLocationReady()` until `locationAvailableNotifier` is true, before fading into `App`. Earlier `startup_gate`/`location_gate` widgets were removed — their responsibilities folded into `SplashScreen`; location-gating was later removed entirely, then reinstated once "location must be on for the app's entire session" became the explicit product decision (the app's core feature is sharing where you are). This re-supersedes the [DECISIONS.md](DECISIONS.md) "Location awareness made non-blocking except on Map" entry — splash now blocks on both the auth/version check and location.
+- **Frontend**: `TrackMateApp.onCreate()` (Hilt-injected `Application`) wires up app-wide lifecycle managers (chat hub, push token, location) before any screen renders. `MainActivity` hosts a Compose `NavHost` starting at `SplashScreen`, with `UpdateOverlay` rendered as a permanent sibling `Box` above it (see "Version display" in [WORKFLOWS.md](WORKFLOWS.md)). `SplashViewModel` fetches version+auth info itself, resolves the update gate, then the location gate, before routing to Home or Login — see [WORKFLOWS.md](WORKFLOWS.md) for the exact gate order. Ported from the Flutter `SplashScreen`/`RootApp` design described in [DECISIONS.md](DECISIONS.md) ("Location awareness made non-blocking except on Map", superseded) — same blocking-splash behavior, native implementation.
 
 ### Entry (Google Sign-In)
 OAuth-only auth, `/api/auth` endpoints. A user with no valid token lands here; account is created automatically on first sign-in. On success, GoRouter redirects to Home.
 
 - **Backend**: `AuthController` exposes `POST /signin/oauth` and `POST /refresh`. `AuthService.SignInWithOAuthAsync` resolves the provider via `IOAuthProviderFactory` → `IOAuthProvider.VerifyTokenAsync` (only `GoogleOAuthProvider` implemented, verifies via Google's `tokeninfo` endpoint) → looks up `AuthModel` by a deterministic `authId` (MD5 of `"{authType}/{sub}"`) → creates or updates the account → `TokenService` issues an access token (JWT HS256, 1h expiry) + a cryptographically random refresh token. `POST /refresh` validates + revokes the old `RefreshTokenModel` and issues a new pair — refresh tokens are one-time-use, each refresh rotates the token. Adding a new OAuth provider only requires implementing `IOAuthProvider` and registering it in `ServiceExtensions` — the factory picks it up automatically.
-- **Frontend**: `LoginScreen` is the sole auth entry point — a single "Continue with Google" button (the password form and separate Register screen were both removed). `AuthNotifier.signInWithOAuth()` → `AuthRepository` → `GoogleSignInProvider.getIdToken()` (native Google sign-in) → `AuthApiClient` posts to `/signin/oauth` → tokens persisted to `FlutterSecureStorage`. A 401 anywhere in the app triggers `AuthRepository._performRefresh()` (calls `/refresh`, stores new tokens, retries the original request) — this is the silent-refresh path the shared Dio interceptor relies on.
+- **Frontend**: `LoginScreen` is the sole auth entry point — a single "Continue with Google" button. `LoginViewModel.signIn()` → `AuthRepository` → `GoogleSignInHelper` (native Google sign-in) → `AuthApi` posts to `/signin/oauth` → tokens persisted via `TokenStore` (`core/storage/`). A 401 anywhere in the app is handled by `TokenAuthenticator` (`core/network/`, an OkHttp `Authenticator`) — calls `/refresh`, stores new tokens, retries the original request — the native equivalent of the old shared Dio refresh interceptor.
 
 ### Home
 Main hub after login: conversation list, friend management, group creation/management, logout. `HomeScreen.initState` is the **bootstrap point for all real-time and background services** — starts `LocationUploadService` and connects the SignalR hub, both active for the lifetime of the home session.
 
 - **Backend**: `SocialController` (`/api/social`) — friend search/requests, DM creation, group CRUD, member role management, proximity-based nearby-user discovery. Conversation IDs are deterministic MD5 of sorted participant IDs (O(1) DM lookup, no secondary index); group IDs are MD5 of `"group:{creatorId}:{timestamp}"`. Member locations live inside `GroupModel.Members[].Location`, updated via `PUT /api/social/groups/{id}/location`.
-- **Frontend**: `HomeScreen` (conversation list, pull-to-refresh, logout), `AddConversationScreen` (search + start DM/group), `GroupManageScreen` (members/roles), all via `SocialApiClient` → `social_data_provider`.
+- **Frontend**: `HomeScreen`/`HomeViewModel` (conversation list, pull-to-refresh, logout), `AddConversationScreen`/`AddConversationViewModel` (search + start DM/group), `GroupManageScreen`/`GroupManageViewModel` (members/roles), all via `SocialApi` → `SocialRepository`.
 
 ### Conversation (Chat)
 Real-time direct + group chat, delivered via SignalR WebSocket push (HTTP polling removed). `ConversationScreen` is a tab container: **Chat tab** (live messages) + **Map tab** (see Live Map below).
 
 - **Backend**: `ChatController` (`/api/chat`) — `GET /messages` (cursor-paginated: `beforeOrder`/`limit` query params, returns `MessagesPageDto{Messages (ascending), HasMore, NextCursor}`, fetched newest-first internally then reversed for display), `POST /messages` (send + SignalR broadcast + FCM push), `PUT /read`. `ChatHub` (SignalR, `/hubs/chat`) groups each connection by `UserId` (personal channel, not per-conversation — see the SignalR pattern under Shared Infrastructure). Message IDs are deterministic MD5 of `"{conversationId}:{order}"` (prevents duplicate inserts on retry); unread count = `totalMessages - userLastReadOrder`. After the SignalR broadcast, `SendMessage` also sends an FCM push to other members via `IPushNotificationService`, wrapped in its own try/catch — push is best-effort and must never break message sending. Delivered/seen state is durable: `ChatHub.AckDelivered` persists onto `MessageModel.DeliveredTo` instead of a pure fire-and-forget relay, so a dropped connection no longer leaves a sender's tick stuck at "sent" forever. Live-pushed `NewMessage` payloads now include reply fields (`ReplyToId`, etc.), not just on the initial page fetch.
-- **Frontend**: `chat_messages_provider` (`AsyncNotifierProvider`) loads the first page on open and exposes `loadMore()` for older pages via cursor pagination; `append()` inserts real-time SignalR messages without re-fetching. Messages queued while offline go through `chat_outbox_service`, a disk-persisted send queue that survives an app kill and retries queued sends when `SignalRService.onReconnected` fires. On SignalR reconnect, the client also refetches messages/conversation-list to pick up any delivered/read state missed while disconnected. `ChatTab` subscribes to `SignalRService.onNewMessage` filtered by conversation. Swiping a message row (`_SwipeToReplyRow`, Messenger-style single-direction drag) sets it as `_replyTarget`, shown as a preview bar above the composer. Push notifications: `PushNotificationService` shows a local notification unless the target conversation is the one currently on-screen (`ActiveConversationTracker`); tap clears the tray and opens Home (`rootNavigatorKey` → `HomeRoutes.home`), not the specific conversation — a direct deep-link into `ConversationScreen` from just a conversation ID (no `Conversation` object) broke the title/avatar and back-navigation.
+- **Frontend**: `ConversationViewModel` loads the first page on open and exposes pagination via cursor for older pages; live SignalR messages are appended without re-fetching. Messages queued while offline go through `ChatOutboxRepository`, a disk-persisted send queue that survives an app kill and retries when the hub reconnects (`ChatHubLifecycleManager`). `ChatTab` subscribes to live message events filtered by conversation. Push notifications (`TrackMateFcmService`) show a local notification unless the target conversation is the one on-screen (`ActiveConversationTracker`); tapping one clears the tray and opens Home (see `MainActivity.consumeOpenHomeExtra()`), not the specific conversation — same behavior as the Flutter version, for the same reason (a direct deep-link into the conversation screen from just an ID broke title/avatar/back-navigation).
 
 ### Live Map
 Live location sharing inside a group conversation — the second tab in `ConversationScreen`. Polls member positions every 30 s; offers in-app OSRM-based navigation (route + ETA drawn on the map, no Google Maps handoff). Own-position upload is handled globally by `LocationUploadService`, not by this tab.
 
 - **Backend**: `UserLocation` (one document per user, `Id = userId` — upsert by primary key, zero index overhead) plus `LocationDto` embedded in `GroupMemberDto` so the client gets positions in the same group fetch. The upsert endpoint lives on `SocialController` (`PUT /api/social/groups/{id}/location`), since location updates are part of the group lifecycle.
-- **Frontend**: `MapTab` — `flutter_map` view, `Timer(30s)` polls `SocialApiClient.getGroup()`/`getDmLocation()` and updates pins. Tapping "Navigate" fetches a driving route from the public OSRM demo server (`router.project-osrm.org`, no API key) and draws it as a polyline with a distance/ETA banner.
+- **Frontend**: `MapTab`/`MapViewModel` — `osmdroid` view (not Google Maps, and not the Flutter version's `flutter_map`), polls `SocialApi` and updates pins via `MapMarkerRenderer`. Tapping "Navigate" fetches a driving route from the public OSRM demo server (`router.project-osrm.org`, no API key, via the dedicated `OsrmClient`/`OsrmApi`) and draws it as a polyline with a distance/ETA banner.
 
 ## Shared Infrastructure
 
@@ -105,78 +105,26 @@ Cross-cutting plumbing used by every feature — nothing here is specific to a s
 | `appsettings` | Root API configuration — Google `WebClientId`, JWT settings, logging |
 | `AppController` | `GET /api/app/version` (deploy-check only, no auth) + `POST /api/app/authenticate` (app's cold-start auth decision — validates/refreshes tokens) |
 
-### Frontend (`Client/trackmate/lib/`)
+### Frontend (`Client/android-native/app/src/main/java/com/trackmate/app/`)
 
 | Component | Purpose |
 |---|---|
-| `app` | Root `MaterialApp.router` widget — wires `GoRouter` and `AppTheme` |
-| `app_router` | GoRouter configuration; auth-redirect guard watching `authStateProvider` |
-| `api_constants` | Base URL and all endpoint path constants |
-| `app_theme` | Material 3 `ThemeData` — light theme only |
-| `error_utils` | Extracts user-friendly error messages from `DioException` and server responses |
-| `geo_utils` | Straight-line (haversine) distance + formatting — shared by the map tab and DM distance subtitle |
-| `validators` | Form field validators: required, email, min-length, password match |
-| `app_scaffold` | Shared `Scaffold` wrapper with consistent `AppBar` styling |
-| `loading_button` | `ElevatedButton` that shows a `CircularProgressIndicator` while `isLoading` |
-| `app_providers` | Root-level Riverpod `ProviderScope` overrides (used in tests and `main()`) |
-| `signal_r_service` | Wraps `signalr_netcore` `HubConnection`; exposes `Stream<ChatMessage>` for real-time messages |
-| `signal_r_provider` | Riverpod providers that manage `SignalRService` lifecycle and auto-connect on auth state |
-| `location_upload_service` | Starts/stops the Android foreground service that keeps GPS uploads running while the app is minimized/closed; started by `HomeScreen` on mount |
-| `location_task_handler` | Foreground-service isolate — runs the actual 30-s GPS-fetch/upload tick (`PUT /api/social/location`) independent of the main Flutter engine's lifecycle |
-| `chat_outbox_service` | Disk-persisted offline send queue for chat messages — survives app kill, retries queued sends when `SignalRService.onReconnected` fires |
-| `location_status_service` | App-lifetime location awareness (`locationAvailableNotifier`, `attemptEnableLocation()`); started by `main.dart`, gates `SplashScreen` before handoff; re-prompts Android's native "Location Accuracy" dialog (`location` package's `requestService()`) whenever the service toggle goes off, guarded against overlapping calls |
-| `app_version_service` | Fetches frontend (`pubspec.yaml`) version + calls `/api/app/authenticate` — the app's cold-start auth decision, combined with the backend version string |
-| `update_checker` | Compares app vs. backend version (major.minor only); holds `updateSeverityNotifier` and `updateLatestVersionNotifier` (the version string the download URL is built from) |
-| `update_dialog` | `UpdateOverlay` widget — renders the update prompt, drives the in-app download/install progress UI |
-| `update_downloader` | Downloads the update APK in-app via `Dio` — URL built at runtime from `updateLatestVersionNotifier` via `ApiConstants.apkDownloadUrlForVersion()`, not a fixed constant — and hands off to `open_filex` for install |
-| `build_gradle` | Android/Gradle build config — signing, `applicationId`, arm64-v8a-only native library restriction |
-| `android_manifest` | App-level `AndroidManifest.xml` — permissions, main activity, FCM default-notification-channel meta-data |
-| `pubspec` | Project manifest — version, all dependencies |
+| `TrackMateApp` | `@HiltAndroidApp` `Application` — starts app-wide lifecycle managers before any screen renders |
+| `MainActivity` | Single Activity; hosts the Compose `NavHost` + `UpdateOverlay`/`GlobalErrorSnackbarHost` siblings |
+| `NetworkModule` | Hilt module — four qualified OkHttp/Retrofit clients: `@MainClient` (authenticated), `@RefreshClient` (sign-in/refresh/app endpoints, no auth), `@WebSocketClient` (raw SignalR socket), `@OsrmClient` (public routing server) |
+| `AuthInterceptor` / `TokenAuthenticator` | Add the Bearer header / handle 401 → refresh → retry (OkHttp `Authenticator`) |
+| `GlobalErrorInterceptor` / `GlobalErrorBus` / `GlobalErrorSnackbarHost` | Non-silent API errors surfaced as a global snackbar; opt out per-call with `SilentError` |
+| `TokenStore` | Encrypted token persistence (`androidx.security` + DataStore) |
+| `ChatHubClient` / `ChatHubLifecycleManager` | Raw WebSocket SignalR client + app-wide connect/disconnect lifecycle |
+| `LocationForegroundService` / `LocationLifecycleManager` | Background GPS upload foreground service + its app-wide start/stop lifecycle |
+| `PushTokenLifecycleManager` | Registers/unregisters the FCM device token as sign-in state changes |
+| `ChatOutboxRepository` | Disk-persisted offline send queue, retries on hub reconnect |
+| `AppRepository` / `AppUpdateRepository` / `AppUpdateDownloadRepository` | Cold-start auth check, version-compare, in-app APK download+install |
+| `GeoUtils` | Straight-line (haversine) distance + formatting |
 
-**Shared Dio instance chain**
-```
-AuthApiClient.dio   ← one Dio instance with base URL + JWT interceptor
-        ↓ shared
-SocialApiClient (Home)   uses same Dio → inherits headers + 401 auto-refresh
-ChatApiClient (Conversation)   uses same Dio → inherits headers + 401 auto-refresh
-```
+Full per-file coverage doesn't exist yet at the same depth as the backend table above — the package layout under "Architecture" (top of this doc) is the reliable map of what lives where.
 
-**Real-time & background services**
-```
-signal_r_provider
-    ↓ signalRServiceProvider    singleton HubConnection
-    ↓ signalRConnectionProvider watches authStateProvider → connect/disconnect
-
-location_upload_service
-    ↓ locationUploadServiceProvider   starts/stops flutter_foreground_task service
-    └─ started by HomeScreen.initState
-    └─ actual tick runs in location_task_handler's isolate, ForegroundTaskEventAction.repeat(30000)
-    └─ listens to locationAvailableNotifier: stops the service when false, restarts when true
-```
-
-**Location awareness (blocking again, app-lifetime)**
-```
-main.dart RootApp.initState → locationStatusMonitor.start()   (app-lifetime, independent of splash/routing)
-    ↓ Geolocator.getServiceStatusStream() → recheck() + native prompt on ServiceStatus.disabled
-    ↓ AppLifecycleState.resumed → recheck(); still unavailable → attemptEnableLocation()
-    ↓
-locationAvailableNotifier (ValueNotifier<bool>)
-    └─ read by SplashScreen._waitForLocationReady() → blocks handoff to home/login until true
-
-attemptEnableLocation() — shared fix-it action:
-  checkPermission() → requestPermission() if denied (native chooser) → openAppSettings() if deniedForever
-  → if granted but service off → location package's requestService() (native "Location Accuracy"
-    dialog, same as Maps/other Play-services apps use — not the full Settings app)
-  → recheck()
-```
-
-**GoRouter guard**
-```
-app_router
-    ↓ watches authStateProvider
-    ├─ unauthenticated → redirect to /login
-    └─ authenticated   → allow through to /home, /conversation/:id, etc.
-```
+**Native equivalents.** Networking uses the Hilt-provided Retrofit/OkHttp clients above instead of a shared `Dio` instance; state management is per-screen `@HiltViewModel`s exposing `StateFlow` instead of Riverpod providers; navigation is Navigation Compose's `NavHost` (`MainActivity.kt`) instead of GoRouter, with routes as string constants in a private `Routes` object rather than a centralized router config. Detailed wiring diagrams for these (matching the depth the old Flutter docs had) haven't been re-created yet — see [CODING_STANDARDS.md](CODING_STANDARDS.md) for the conventions that replace them.
 
 ---
 

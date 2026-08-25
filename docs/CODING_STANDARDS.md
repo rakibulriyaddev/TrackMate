@@ -31,31 +31,29 @@ catch (Exception) { return BadRequest(...); }
 
 **Tests** — no test project exists in `Api/` currently (confirmed: only `TrackMate.{Api,Application,Domain,Infrastructure}` in `TrackMate.slnx`). Don't assume test coverage exists when reasoning about safety of a change.
 
-## Frontend (`Client/trackmate/lib/`)
+## Frontend (`Client/android-native/`)
 
-**Structure** — feature-first: `features/<feature>/{data,domain,presentation}`.
-- `data/` — API clients + Riverpod data providers (`chat_api_client.dart`, `chat_messages_provider.dart`).
-- `domain/` — plain model classes (`chat_message.dart`, `auth_user.dart`), no logic.
-- `presentation/` — `screens/`, `widgets/`, `providers/` (UI-state notifiers, e.g. `auth_provider.dart`).
+**Structure** — layered by concern under `com.trackmate.app`: `core/` (network, storage, util), `data/` (`remote/` Retrofit API interfaces + `dto/`, `repository/`, `realtime/` SignalR), `domain/model/` (plain data classes), `ui/<feature>/` (Compose screens + ViewModels colocated), `service/` (Android foreground/FCM services). A near-1:1 port of the old Flutter layout — many files carry a doc-comment naming the exact Dart file they replaced; check that comment before assuming behavior diverged.
 
-**Riverpod** — mixed by purpose, not arbitrary:
-- Simple `Provider` for stateless clients (`chatApiClientProvider`).
-- `AsyncNotifierProvider.autoDispose.family` for list state keyed by an ID (`MessagesNotifier`).
-- Plain `AsyncNotifier` for singleton state (`AuthNotifier extends AsyncNotifier<AuthUser?>`).
-- No `StateNotifier` usage anywhere — don't introduce it for new state; pick `AsyncNotifier`/`Notifier` per the pattern above.
-- Provider variables: `camelCase` + `Provider` suffix (`goRouterProvider`, `chatApiClientProvider`, `messagesProvider`).
+**DI** — Hilt. `@HiltAndroidApp` on `TrackMateApp`; `@Module @InstallIn(SingletonComponent::class)` objects (e.g. `NetworkModule`) provide singletons; everything else takes `@Inject constructor(...)`. Don't instantiate a repository/API client manually — inject it.
 
-**Naming** — files `snake_case.dart`, classes `PascalCase`. Small private presentational widgets are prefixed `_` and live in the same file as their screen (e.g. `_ErrorState` is independently redefined per-file in both `chat_tab.dart` and `home_screen.dart` — this duplication is accepted practice here, not a bug to dedupe unprompted).
+**State management** — MVVM, no Riverpod equivalent. Each screen has a `@HiltViewModel class XViewModel @Inject constructor(...) : ViewModel()` exposing a private `MutableStateFlow<XUiState>` / public `StateFlow<XUiState>` pair (`val uiState: StateFlow<X> = _uiState.asStateFlow()`), `XUiState` an immutable data class. Mutate via `_uiState.value = ...`/`.copy(...)` inside `viewModelScope.launch { }`. App-wide state that isn't screen-scoped (auth, pending update) lives in small dedicated holder classes (`AuthStateHolder`, `AppUpdateStateHolder`), not a global provider tree.
 
-**Error handling** — no `Either`/`Result` type. `DioException`s bubble up unmodified through repository → API client → `AsyncNotifier`, surfaced to UI via `AsyncValue.error` and `.when(error: ...)`. Global non-silent errors also get a snackbar via `AuthApiClient.setupErrorInterceptor` + `core/utils/error_utils.dart#getUserFriendlyErrorMessage`. Opt out per-request with `Options(extra: {'silent': true})` when the caller handles its own error UI.
+**Networking** — Retrofit + OkHttp + kotlinx.serialization, four Hilt-qualified clients (`@MainClient`/`@RefreshClient`/`@WebSocketClient`/`@OsrmClient`, see `core/network/NetworkModule.kt`) instead of Flutter's single shared `Dio` + one-off OSRM instance. `AuthInterceptor` adds the Bearer header; `TokenAuthenticator` (OkHttp `Authenticator`) handles 401 → refresh → retry. Add a new endpoint as a Retrofit interface method (`*Api.kt`) bound to whichever qualified client matches its auth requirement — don't build a new OkHttpClient for a new feature.
 
-**Dio** — one shared `Dio` instance owned by `AuthApiClient`, reused by every feature API client (`ChatApiClient(ref.read(authApiClientProvider).dio)`). Two interceptors: `setupRefreshInterceptor` (401 → refresh → retry, uses a separate `_refreshDio` to avoid recursive interception) and `setupErrorInterceptor` (snackbar). Don't create a second `Dio` instance for a new feature — inject the shared one.
+**Error handling** — no sealed `Result`/`Either` type; exceptions bubble up from the repository into the ViewModel's `try/catch`, surfaced via `XUiState.error: String?`. Global non-silent errors also get a snackbar via `GlobalErrorInterceptor`/`GlobalErrorBus` → `GlobalErrorSnackbarHost` — the native equivalent of the old Dio error interceptor. Opt out per-call with `SilentError` (`core/network/SilentError.kt`).
 
-**GoRouter** — routes centralized in `core/router/app_router.dart`, auth guard watches `authStateProvider`. Per-feature route constants live in `features/<feature>/<feature>_routes.dart`.
+**Naming** — files/classes `PascalCase.kt` (standard Kotlin — not `snake_case.dart` like the old project). Retrofit interfaces suffixed `*Api`; DTOs under `data/remote/dto/` suffixed `*Dto`/`*Request`/`*Response` mirroring backend naming where applicable; domain models under `domain/model/` are plain `data class`es with no framework dependency.
 
-**Linting** — `analysis_options.yaml` is stock `flutter_lints/flutter.yaml`, zero custom rules. `flutter analyze` before considering frontend work done.
+**Navigation** — Navigation Compose (`androidx.navigation.compose.NavHost`), routes as string constants in a private `Routes` object in `MainActivity.kt`, not GoRouter. No auth-redirect-on-every-navigation guard — the initial destination is decided once by `SplashViewModel`, not re-evaluated per navigation event.
 
-**Widgets** — screens are `ConsumerStatefulWidget`; root `App` is `ConsumerWidget`; small sub-widgets are private `StatelessWidget`s colocated with their screen. No `StateNotifier`-based widgets.
+**Widgets/UI** — Jetpack Compose `@Composable` functions, one screen per file under `ui/<feature>/`, `ViewModel` injected via `hiltViewModel()`.
+
+**Maps** — `osmdroid`, not Google Maps and not the old `flutter_map`. Don't assume a Google Maps API key is involved.
+
+**Linting** — no ktlint/detekt configured. `./gradlew assembleDebug` (compile only) is the current bar for "frontend work done" and what CI/the pre-commit hook run — there's no lint-level gate yet, unlike the old `flutter analyze`.
+
+**Tests** — `build.gradle.kts` has JUnit4/Espresso/Compose-UI-test dependencies declared, but no `src/test`/`src/androidTest` files exist yet. Don't assume test coverage exists when reasoning about safety of a change (same caution as the backend, above).
 
 ## Cross-cutting
 

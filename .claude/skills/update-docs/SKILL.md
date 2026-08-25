@@ -3,7 +3,7 @@ name: update-docs
 description: Scan recent Api/Client changes and propose, then apply, updates to the four narrative docs in docs/ and the CLAUDE.md files. Use after landing a feature/architecture-level change, when asked to sync/update docs, or when docs might have drifted from code.
 ---
 
-Scan for changed files in `Api/` and `Client/` (relative to the last commit that touched the doc set, not just the working tree), then update the relevant high-level doc(s) — `docs/ARCHITECTURE.md`, `docs/CODING_STANDARDS.md`, `docs/DECISIONS.md`, `docs/WORKFLOWS.md`, `README.md`, `Api/CLAUDE.md`, `Client/trackmate/CLAUDE.md`.
+Scan for changed files in `Api/` and `Client/` (relative to the last commit that touched the doc set, not just the working tree), then update the relevant high-level doc(s) — `docs/ARCHITECTURE.md`, `docs/CODING_STANDARDS.md`, `docs/DECISIONS.md`, `docs/WORKFLOWS.md`, `README.md`, `Api/CLAUDE.md`, `Client/android-native/CLAUDE.md` (doesn't exist yet as of 2026-08-25 — the frontend was just rewritten from Flutter to native Kotlin/Compose; create it once frontend conventions are documented).
 
 These docs are **narrative and high-level**, not a per-file/per-class reference — don't create a note per changed source file. Only touch a doc when the change affects something actually documented there: a cross-cutting pattern, a feature's data flow, a naming/error-handling convention, a "why" worth recording, or a release/deploy process.
 
@@ -15,12 +15,12 @@ You MUST follow this two-phase approach:
 
 1. Find the base ref to diff from — the last commit that touched the doc set, not `HEAD` (this repo commits automatically without asking, so `git diff HEAD --name-only` is almost always empty and would silently miss everything):
    ```
-   git log -1 --format=%H -- docs/ CLAUDE.md Api/CLAUDE.md Client/trackmate/CLAUDE.md README.md
+   git log -1 --format=%H -- docs/ CLAUDE.md Api/CLAUDE.md Client/android-native/CLAUDE.md README.md
    ```
    Diff from that hash to `HEAD`: `git diff <hash> HEAD --name-only`. If the doc set has never been touched, fall back to a reasonable recent range (e.g. last 20 commits) and say so in the plan.
 2. Filter to only files under `Api/` or `Client/`.
 3. Read each changed file and the current content of all seven docs listed above.
-4. Decide, per changed file, whether it actually warrants a doc update — most small changes (bug fixes, minor refactors, one-off tweaks) don't. Skip anything that doesn't change an architectural pattern, a convention, a rationale, or a release process. A change to backend/frontend-specific conventions (DI wiring, Riverpod state shape, naming) belongs in `Api/CLAUDE.md`/`Client/trackmate/CLAUDE.md`, not just `docs/`.
+4. Decide, per changed file, whether it actually warrants a doc update — most small changes (bug fixes, minor refactors, one-off tweaks) don't. Skip anything that doesn't change an architectural pattern, a convention, a rationale, or a release process. A change to backend/frontend-specific conventions (DI wiring, ViewModel state shape, naming) belongs in `Api/CLAUDE.md`/`Client/android-native/CLAUDE.md`, not just `docs/`.
 5. Present a plan to the user in this exact format:
 
 ```

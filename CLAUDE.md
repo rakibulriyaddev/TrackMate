@@ -4,20 +4,20 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-TrackMate — real-time location-sharing and group chat mobile app. ASP.NET Core 10 backend (MongoDB, JWT + refresh tokens, SignalR) with a Flutter 3 Android client (Riverpod, GoRouter, Dio). See [README.md](README.md) for feature list and user flow.
+TrackMate — real-time location-sharing and group chat mobile app. ASP.NET Core 10 backend (MongoDB, JWT + refresh tokens, SignalR) with a native Android client (Kotlin, Jetpack Compose, Hilt, Retrofit/OkHttp). See [README.md](README.md) for feature list and user flow.
 
 ## Commands
 
 ```bat
 run-api.bat       :: backend: restore + build + run on http://localhost:5001 (behind local nginx on :80) — full command set: Api/CLAUDE.md
-run-client.bat    :: frontend: adb reverse tcp:80 tcp:80, then flutter run -d android — full command set: Client/trackmate/CLAUDE.md
+run-client.bat    :: frontend: adb reverse tcp:8080 tcp:80, then gradlew installDebug and launch on Android
 ```
 
 **Local environment mirrors the Oracle VM**: nginx `:80` in front of Kestrel `:5001`, same shape as prod. Set up/repair via the `env-setup-local` skill — also installs/checks the required local MongoDB on `:27017` (dev config, prod uses Atlas); `run-api.bat` alone starts but every DB-touching request fails without it. Full detail: [docs/WORKFLOWS.md](docs/WORKFLOWS.md#local-dev-environment).
 
 **Android device over USB**: `localhost` inside the device resolves to itself, not the host — run `adb reverse tcp:80 tcp:80` after every USB reconnect/reboot (`run-adb` skill). Emulator: use `10.0.2.2` instead. Full detail: [docs/WORKFLOWS.md](docs/WORKFLOWS.md#local-dev-environment).
 
-**No device connected**: skip run/launch step after code change. No adb, no `flutter run`, no device connect prompt. Code change alone done.
+**No device connected**: skip run/launch step after code change. No adb, no gradle install, no device connect prompt. Code change alone done.
 
 **Release build**: see [docs/WORKFLOWS.md](docs/WORKFLOWS.md) for the AAB/APK process, versioning scheme, and the Google Sign-In signing-cert coupling to watch for.
 
@@ -25,7 +25,7 @@ run-client.bat    :: frontend: adb reverse tcp:80 tcp:80, then flutter run -d an
 
 ## Sub-project guidance
 - `Api/CLAUDE.md` — backend-specific conventions and quick reference (loaded automatically when working inside `Api/`).
-- `Client/trackmate/CLAUDE.md` — frontend-specific conventions and quick reference (loaded automatically when working inside `Client/trackmate/`).
+- `Client/android-native` has no CLAUDE.md yet — the frontend was rewritten from Flutter to native Kotlin/Compose (2026-08-25), and the old `Client/trackmate/CLAUDE.md` was removed along with it.
 
 ## Architecture
 
@@ -35,7 +35,7 @@ run-client.bat    :: frontend: adb reverse tcp:80 tcp:80, then flutter run -d an
 - [docs/DECISIONS.md](docs/DECISIONS.md) — why past architecture/process decisions were made
 - [docs/WORKFLOWS.md](docs/WORKFLOWS.md) — release, deploy, versioning, local dev environment, CI
 
-These are kept **high-level** — narrative architecture and rationale, not a per-class/per-file reference. For file-level detail, read the code directly, or `Api/CLAUDE.md`/`Client/trackmate/CLAUDE.md` for project layout.
+These are kept **high-level** — narrative architecture and rationale, not a per-class/per-file reference. For file-level detail, read the code directly, or `Api/CLAUDE.md` for backend project layout (no frontend equivalent yet).
 
 When code and `docs/` disagree, trust the code and update the doc — don't propagate the stale version into new work.
 

@@ -1,13 +1,13 @@
 ---
 name: env-setup-local
-description: Install and configure nginx on the local Windows machine as a reverse proxy in front of Kestrel, mirroring the Oracle Cloud VM's shape (nginx :80 -> Kestrel :5001) so the Flutter client hits the same nginx-fronted URL locally as it does in prod (which stays on trackmate.ttzs.live). Use when the user asks to set up / repair / verify their local dev environment, mentions "env-setup-local", or the local API stops responding on http://localhost after a machine reboot or nginx crash.
+description: Install and configure nginx on the local Windows machine as a reverse proxy in front of Kestrel, mirroring the Oracle Cloud VM's shape (nginx :80 -> Kestrel :5001) so the native Android client hits the same nginx-fronted URL locally as it does in prod (which stays on trackmate.ttzs.live). Use when the user asks to set up / repair / verify their local dev environment, mentions "env-setup-local", or the local API stops responding on http://localhost after a machine reboot or nginx crash.
 ---
 
 Goal: local machine's request path matches prod's shape exactly —
 
 ```
-Prod:  Flutter client -> https://trackmate.ttzs.live -> nginx (VM, TLS) -> 127.0.0.1:5001 (Kestrel)
-Local: Flutter client -> http://localhost            -> nginx (Windows) -> 127.0.0.1:5001 (Kestrel)
+Prod:  Native client -> https://trackmate.ttzs.live -> nginx (VM, TLS) -> 127.0.0.1:5001 (Kestrel)
+Local: Native client -> http://localhost            -> nginx (Windows) -> 127.0.0.1:5001 (Kestrel)
 ```
 
 Only difference: no TLS locally (plain HTTP on :80, matching the cleartext exception already in `android/app/src/debug/res/xml/network_security_config.xml`). Follow steps in order — each depends on the last.
@@ -106,12 +106,8 @@ Expect a version JSON response proxied through nginx to Kestrel, shaped like `{"
 
 ## 8. Point the client at it
 
-- **Desktop/no device**: nothing else needed — `ApiConstants.baseUrl` already defaults to `http://localhost` ([api_constants.dart](../../../Client/trackmate/lib/core/constants/api_constants.dart)).
-- **Physical Android device over USB**: run the `run-adb` skill (`adb reverse tcp:80 tcp:80`) after every USB reconnect/reboot.
-- **Android emulator**: the default `http://localhost` doesn't resolve to the host from inside an emulator — run with an override:
-  ```bat
-  flutter run --dart-define=API_BASE_URL=http://10.0.2.2
-  ```
+- **Physical Android device over USB**: run the `run-adb` skill (`adb reverse tcp:8080 tcp:80`) after every USB reconnect/reboot — the debug build's `API_BASE_URL` is `http://localhost:8080` ([app/build.gradle.kts](../../../Client/android-native/app/build.gradle.kts)), not `:80` directly, since port 80 is privileged on-device.
+- **Android emulator**: `http://localhost:8080` doesn't resolve to the host from inside an emulator. Edit the debug `buildConfigField("String", "API_BASE_URL", ...)` in `app/build.gradle.kts` to `http://10.0.2.2` (no port) and rebuild — there's no `--dart-define`-style runtime override in this Gradle setup, it's a source edit.
 
 ## 9. Report
 
