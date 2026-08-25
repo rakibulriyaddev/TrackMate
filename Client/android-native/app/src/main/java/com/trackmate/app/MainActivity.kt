@@ -38,6 +38,7 @@ import com.trackmate.app.ui.auth.LoginScreen
 import com.trackmate.app.ui.conversation.ConversationScreen
 import com.trackmate.app.ui.groupmanage.GroupManageScreen
 import com.trackmate.app.ui.home.HomeScreen
+import com.trackmate.app.ui.GlobalErrorSnackbarHost
 import com.trackmate.app.ui.splash.SplashRoute
 import com.trackmate.app.ui.splash.SplashScreen
 import com.trackmate.app.ui.splash.SplashViewModel
@@ -105,6 +106,7 @@ class MainActivity : ComponentActivity() {
                     Box(modifier = Modifier.fillMaxSize()) {
                         TrackMateNavHost(openHomeSignal = openHomeSignal.value)
                         UpdateOverlay()
+                        GlobalErrorSnackbarHost()
                     }
                 }
             }

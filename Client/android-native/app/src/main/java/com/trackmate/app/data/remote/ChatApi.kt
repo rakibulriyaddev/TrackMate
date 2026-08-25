@@ -1,5 +1,6 @@
 package com.trackmate.app.data.remote
 
+import com.trackmate.app.core.network.SilentError
 import com.trackmate.app.data.remote.dto.MessageDto
 import com.trackmate.app.data.remote.dto.MessagesPageDto
 import com.trackmate.app.data.remote.dto.SendMessageRequest
@@ -18,6 +19,7 @@ import retrofit2.http.Query
  */
 interface ChatApi {
 
+    @SilentError
     @GET("api/chat/{conversationId}/messages")
     suspend fun getMessages(
         @Path("conversationId") conversationId: String,
@@ -31,6 +33,7 @@ interface ChatApi {
         @Body request: SendMessageRequest,
     ): MessageDto
 
+    @SilentError
     @PUT("api/chat/{conversationId}/read")
     suspend fun markAsRead(@Path("conversationId") conversationId: String)
 }

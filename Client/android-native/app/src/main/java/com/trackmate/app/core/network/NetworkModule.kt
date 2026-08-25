@@ -78,10 +78,14 @@ object NetworkModule {
     @Provides
     @Singleton
     @RefreshClient
-    fun provideRefreshOkHttpClient(logging: HttpLoggingInterceptor): OkHttpClient =
+    fun provideRefreshOkHttpClient(
+        logging: HttpLoggingInterceptor,
+        globalErrorInterceptor: GlobalErrorInterceptor,
+    ): OkHttpClient =
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
+            .addInterceptor(globalErrorInterceptor)
             .addInterceptor(logging)
             .build()
 
@@ -92,12 +96,14 @@ object NetworkModule {
         logging: HttpLoggingInterceptor,
         authInterceptor: AuthInterceptor,
         tokenAuthenticator: TokenAuthenticator,
+        globalErrorInterceptor: GlobalErrorInterceptor,
     ): OkHttpClient =
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .addInterceptor(authInterceptor)
             .authenticator(tokenAuthenticator)
+            .addInterceptor(globalErrorInterceptor)
             .addInterceptor(logging)
             .build()
 

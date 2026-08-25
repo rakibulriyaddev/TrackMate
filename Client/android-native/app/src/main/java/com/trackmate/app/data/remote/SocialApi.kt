@@ -1,5 +1,6 @@
 package com.trackmate.app.data.remote
 
+import com.trackmate.app.core.network.SilentError
 import com.trackmate.app.data.remote.dto.BulkAddMembersRequest
 import com.trackmate.app.data.remote.dto.ConversationDto
 import com.trackmate.app.data.remote.dto.CreateGroupRequest
@@ -28,33 +29,39 @@ import retrofit2.http.Query
  */
 interface SocialApi {
 
+    @SilentError
     @GET("api/social/me")
     suspend fun getMe(): FriendDto
 
     @GET("api/social/users/search")
     suspend fun searchUsers(@Query("q") query: String): List<FriendDto>
 
+    @SilentError
     @GET("api/social/users/nearby")
     suspend fun getNearbyUsers(): List<NearbyUserDto>
 
+    @SilentError
     @GET("api/social/conversations")
     suspend fun getConversations(): List<ConversationDto>
 
     @POST("api/social/conversations/dm")
     suspend fun startDm(@Body request: StartDmRequest): ConversationDto
 
+    @SilentError
     @GET("api/social/conversations/{conversationId}/location")
     suspend fun getDmLocation(@Path("conversationId") conversationId: String): List<GroupMemberDto>
 
     @GET("api/social/groups")
     suspend fun getGroups(): List<GroupDto>
 
+    @SilentError
     @GET("api/social/groups/{id}")
     suspend fun getGroup(@Path("id") id: String): GroupDto
 
     @POST("api/social/groups")
     suspend fun createGroup(@Body request: CreateGroupRequest): GroupDto
 
+    @SilentError
     @GET("api/social/groups/{id}/members")
     suspend fun getGroupMembers(@Path("id") id: String): List<GroupMemberDto>
 

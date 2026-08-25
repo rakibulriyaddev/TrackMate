@@ -49,9 +49,6 @@ data class ChatUiState(
      * `isPending` placeholder and falls back to [ChatOutboxRepository], matching
      * `chat_tab.dart::_sendMessage`. */
     val sending: Boolean = false,
-    /** Set when a send fails outright for a reason other than connectivity (no outbox fallback
-     * applies) — shown as a transient error, cleared by [ConversationViewModel.clearSendError]. */
-    val sendError: String? = null,
     /** The message the user swiped on, pending send as a reply — null means no reply in
      * progress, shown as a preview bar above the input (mirrors `_replyTarget` in chat_tab.dart). */
     val replyingTo: ChatMessage? = null,
@@ -330,10 +327,6 @@ class ConversationViewModel @Inject constructor(
         _uiState.update { it.copy(replyingTo = null) }
     }
 
-    fun clearSendError() {
-        _uiState.update { it.copy(sendError = null) }
-    }
-
     /**
      * Sends [text] (trimmed; no-op if blank), optionally as a reply to [replyingTo]. Happy path
      * mirrors `chat_tab.dart::_sendMessage`: no optimistic local insert, wait for the server
@@ -342,8 +335,9 @@ class ConversationViewModel @Inject constructor(
      * client makes on its `DioException` type) this instead inserts an `isPending` placeholder
      * and hands the send to [chatOutboxRepository], which retries it once connectivity or the
      * hub comes back — [observeLiveEvents] swaps the placeholder for the real message when that
-     * succeeds. Any other failure (4xx/5xx that *did* reach the server) has no outbox story —
-     * same as the Dart client — and just surfaces [ChatUiState.sendError].
+     * succeeds. Any other failure (4xx/5xx that *did* reach the server) has no outbox story and
+     * no local handling either — same as the Dart client, which leaves that case entirely to the
+     * global error interceptor's snackbar (see [com.trackmate.app.core.network.GlobalErrorInterceptor]).
      */
     fun sendMessage(text: String) {
         val trimmed = text.trim()
@@ -352,7 +346,7 @@ class ConversationViewModel @Inject constructor(
         val replyToMessageId = replyTarget?.id
         val currentUserId = _uiState.value.currentUserId
 
-        _uiState.update { it.copy(sending = true, replyingTo = null, sendError = null) }
+        _uiState.update { it.copy(sending = true, replyingTo = null) }
         viewModelScope.launch {
             runCatching { chatRepository.sendMessage(conversationId, trimmed, replyToMessageId) }
                 .onSuccess { message ->
@@ -382,7 +376,7 @@ class ConversationViewModel @Inject constructor(
                         _uiState.update { it.copy(sending = false, messages = it.messages + placeholder) }
                         chatOutboxRepository.enqueue(localId, conversationId, trimmed, replyToMessageId)
                     } else {
-                        _uiState.update { it.copy(sending = false, sendError = e.message ?: "Failed to send message") }
+                        _uiState.update { it.copy(sending = false) }
                     }
                 }
         }

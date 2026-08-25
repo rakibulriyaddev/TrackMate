@@ -49,8 +49,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -174,7 +172,6 @@ fun ChatTab(
     var didInitialScroll by remember { mutableStateOf(false) }
     var showEmojiPicker by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
-    val snackbarHostState = remember { SnackbarHostState() }
 
     // Fire the older-page fetch a bit before the user actually hits the top — reversed list,
     // so "near the top" means near the end of the backing list (oldest loaded message).
@@ -199,14 +196,9 @@ fun ChatTab(
         }
     }
 
-    // Non-network send failures have no outbox story — surface them via a snackbar, the
-    // native equivalent of Dart's global Dio error-interceptor SnackBar for this same case.
-    LaunchedEffect(uiState.sendError) {
-        uiState.sendError?.let {
-            snackbarHostState.showSnackbar(it)
-            viewModel.clearSendError()
-        }
-    }
+    // Non-network send failures have no local handling — mirrors chat_tab.dart's `_sendMessage`
+    // exactly ("Error SnackBar is shown by the global error interceptor"): once
+    // GlobalErrorInterceptor exists, this same failure already surfaces there.
 
     var revealedMessageId by remember { mutableStateOf<String?>(null) }
     val inputFocusRequester = remember { FocusRequester() }
@@ -286,8 +278,6 @@ fun ChatTab(
                 )
             }
         }
-
-        SnackbarHost(snackbarHostState, modifier = Modifier.align(Alignment.BottomCenter))
     }
 }
 
