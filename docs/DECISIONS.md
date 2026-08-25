@@ -4,6 +4,11 @@ Why things are the way they are — architecture/process choices that aren't obv
 
 ---
 
+### 2026-08-26 — Native client's release signing wired up
+**Decision**: Added `signingConfigs.release` to `Client/android-native/app/build.gradle.kts`, reading `key.properties` (rootProject-relative) the same way the old Flutter project did — falls back to debug signing if the file is absent. Verified with a real `assembleRelease`: output is signed with APK Signature Scheme v2 (single signer, cert SHA-1 `1C:EE:2C:DA:6E:64:75:BC:FC:0F:EC:60:33:BB:61:21:7C:FC:26:49` — see [WORKFLOWS.md](WORKFLOWS.md)).
+**Why**: Closes the gap noted in the previous entry — the keystore had been carried over from the Flutter project but nothing in `build.gradle.kts` read it yet, so release builds were unsigned.
+**Commit**: (pending — see git log for the actual hash).
+
 ### 2026-08-25 — Flutter client removed; native Kotlin/Compose rewrite is now the only frontend
 **Decision**: Deleted `Client/trackmate` (the Flutter project) entirely. `Client/android-native` — a from-scratch Kotlin/Jetpack Compose client built in parallel as a full parity rewrite — is now the sole frontend. Same `com.trackmate.app` applicationId, same Play Store listing, `versionCode`/`versionName` continued from where Flutter left off (13 / 2.9.0).
 **Why**: The native rewrite reached full feature parity with the Flutter app; keeping both around after that point was dead weight, not a transition period worth preserving.

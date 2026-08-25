@@ -5,12 +5,6 @@ description: Build a release build (AAB for Play Store, or raw APK) of the Track
 
 Follow these steps in order.
 
-## 0. Signing is not wired up yet — stop and flag this first
-
-`Client/android-native/app/build.gradle.kts` has no `signingConfigs` block. Its `release` buildType currently has no signing config assigned, so `./gradlew assembleRelease`/`bundleRelease` produces an **unsigned** APK/AAB — it cannot be installed or uploaded to Play Console as-is.
-
-The upload keystore exists (`Client/android-native/key.properties`, `Client/android-native/app/upload-keystore.jks`, both gitignored) but nothing reads it yet. Before this skill can actually produce an installable release build, a `signingConfigs.release` block needs to be added to `build.gradle.kts` reading `key.properties` (the standard Android/Gradle pattern the old Flutter project used) — that's a real code change, not something to improvise silently mid-release. **Flag this to the user and confirm how to proceed before continuing** — don't silently add signing config as a side effect of "building a release."
-
 ## 1. Confirm scope
 Default: raw APK (sideload/manual testing). Only build AAB if user explicitly asks for Play Store upload — no need to ask each time.
 
@@ -30,7 +24,7 @@ Default, raw APK:
 ```bash
 ./gradlew assembleRelease
 ```
-Output: `app/build/outputs/apk/release/app-release-unsigned.apk` (unsigned until step 0's gap is resolved)
+Output: `app/build/outputs/apk/release/app-release.apk` — signed via `signingConfigs.release` (`build.gradle.kts`, reads `key.properties`). If `key.properties` is ever missing (fresh checkout without the gitignored keystore), this silently falls back to debug signing instead — check `apksigner verify --verbose <apk>` and confirm `Number of signers: 1` with a real cert if signing continuity is in doubt, don't assume the filename alone means it's properly signed.
 
 Or, if AAB explicitly requested (Play Console):
 ```bash
@@ -62,4 +56,4 @@ ssh oracle "cd /var/www/trackmate-downloads && ls -t trackmate-*.apk | tail -n +
 `README.md`'s "Download the latest release APK" link hardcodes a versioned filename (`trackmate-X.Y.Z.apk`) — goes stale every release. After a confirmed upload, `Edit` that link to the new version.
 
 ## 6. Report
-Tell the user: output file path(s) + size (both the original and the versioned local copy, if APK), current version (unchanged), whether it was AAB or APK, whether it's actually signed (flag clearly if still blocked on step 0), whether the APK was uploaded to the download path, whether the README link was updated, and the manual next step (Play Console → Testing → Internal testing → upload) if AAB — see [docs/WORKFLOWS.md](../../../docs/WORKFLOWS.md) for the full checklist.
+Tell the user: output file path(s) + size (both the original and the versioned local copy, if APK), current version (unchanged), whether it was AAB or APK, whether the APK was uploaded to the download path, whether the README link was updated, and the manual next step (Play Console → Testing → Internal testing → upload) if AAB — see [docs/WORKFLOWS.md](../../../docs/WORKFLOWS.md) for the full checklist.
