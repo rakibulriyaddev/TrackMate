@@ -4,6 +4,11 @@ Why things are the way they are — architecture/process choices that aren't obv
 
 ---
 
+### 2026-08-28 — Map tab switched from CartoDB Voyager tiles to osmdroid's built-in Mapnik
+**Decision**: `MapTab.kt`'s `MapView` now calls `setTileSource(TileSourceFactory.MAPNIK)` instead of a custom `XYTileSource` pointed at CartoDB's Voyager raster tiles (`basemaps.cartocdn.com`).
+**Why**: CARTO started gating that endpoint behind an API key; unauthenticated requests came back as a "API KEY REQUIRED" watermark tile instead of imagery, tiled across the whole map. Mapnik (standard OSM) is osmdroid's built-in default, free and keyless, so it sidesteps needing any provider account at all.
+**Commit**: `cada482`.
+
 ### 2026-08-26 — Native client's release signing wired up
 **Decision**: Added `signingConfigs.release` to `Client/android-native/app/build.gradle.kts`, reading `key.properties` (rootProject-relative) the same way the old Flutter project did — falls back to debug signing if the file is absent. Verified with a real `assembleRelease`: output is signed with APK Signature Scheme v2 (single signer, cert SHA-1 `1C:EE:2C:DA:6E:64:75:BC:FC:0F:EC:60:33:BB:61:21:7C:FC:26:49` — see [WORKFLOWS.md](WORKFLOWS.md)).
 **Why**: Closes the gap noted in the previous entry — the keystore had been carried over from the Flutter project but nothing in `build.gradle.kts` read it yet, so release builds were unsigned.

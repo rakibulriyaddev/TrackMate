@@ -49,7 +49,7 @@ catch (Exception) { return BadRequest(...); }
 
 **Widgets/UI** — Jetpack Compose `@Composable` functions, one screen per file under `ui/<feature>/`, `ViewModel` injected via `hiltViewModel()`.
 
-**Maps** — `osmdroid`, not Google Maps and not the old `flutter_map`. Don't assume a Google Maps API key is involved.
+**Maps** — `osmdroid`, not Google Maps and not the old `flutter_map`. Don't assume a Google Maps API key is involved. Tile source is osmdroid's built-in `TileSourceFactory.MAPNIK` (standard OSM, free and keyless) — don't reintroduce the CartoDB Voyager raster tiles (`basemaps.cartocdn.com`) tried early on; CARTO now gates that endpoint behind an API key and unauthenticated requests come back as a rejection-watermark tile instead of imagery (see [DECISIONS.md](DECISIONS.md)).
 
 **Linting** — no ktlint/detekt configured. `./gradlew assembleDebug` (compile only) is the current bar for "frontend work done" and what CI/the pre-commit hook run — there's no lint-level gate yet, unlike the old `flutter analyze`.
 
