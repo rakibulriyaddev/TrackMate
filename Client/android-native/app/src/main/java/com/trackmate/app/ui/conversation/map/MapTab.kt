@@ -73,7 +73,7 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.trackmate.app.domain.model.GroupMember
 import kotlinx.coroutines.launch
-import org.osmdroid.tileprovider.tilesource.XYTileSource
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
@@ -84,21 +84,6 @@ import org.osmdroid.views.overlay.Overlay
 import org.osmdroid.views.overlay.Polyline
 import org.osmdroid.views.overlay.gestures.RotationGestureOverlay
 import kotlin.math.roundToLong
-
-/** CartoDB Voyager raster tiles — same URL template/subdomains as `map_tab.dart`'s `TileLayer`. */
-private val voyagerTileSource = XYTileSource(
-    "CartoDBVoyager",
-    0,
-    20,
-    256,
-    ".png",
-    arrayOf(
-        "https://a.basemaps.cartocdn.com/rastertiles/voyager/",
-        "https://b.basemaps.cartocdn.com/rastertiles/voyager/",
-        "https://c.basemaps.cartocdn.com/rastertiles/voyager/",
-        "https://d.basemaps.cartocdn.com/rastertiles/voyager/",
-    ),
-)
 
 /**
  * Ports `map_tab.dart`'s `MapTab` — OSMdroid map with member markers, an OSRM in-app navigation
@@ -188,7 +173,11 @@ fun MapTab(viewModel: MapViewModel = hiltViewModel()) {
             modifier = Modifier.fillMaxSize(),
             factory = { context ->
                 MapView(context).apply {
-                    setTileSource(voyagerTileSource)
+                    // CartoDB Voyager (`map_tab.dart`'s tile source) now gates its raster tiles
+                    // behind an API key — every tile came back as a rejection watermark instead
+                    // of imagery. Switched to osmdroid's built-in Mapnik (standard OSM), free and
+                    // keyless.
+                    setTileSource(TileSourceFactory.MAPNIK)
                     setMultiTouchControls(true)
                     zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
                     overlays.add(RotationGestureOverlay(this).apply { isEnabled = true })
