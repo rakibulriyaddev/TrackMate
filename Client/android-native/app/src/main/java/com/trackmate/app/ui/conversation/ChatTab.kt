@@ -196,6 +196,27 @@ fun ChatTab(
         }
     }
 
+    // Auto-scroll to bottom (index 0, reverseLayout) when the tail message actually changes in
+    // state — covers own send, SignalR incoming, and outbox-flush swap alike, since all three
+    // funnel through uiState.messages. Keyed on the tail id rather than fired at send-tap time,
+    // so it reacts to the message landing rather than racing ahead of it. Skips the initial page
+    // load (previousLastId == null) — the list already opens at index 0. Always jumps for the
+    // user's own message; for others, only if already near the bottom, so reading old history
+    // isn't interrupted by an incoming message.
+    var lastMessageId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(uiState.messages.lastOrNull()?.id) {
+        val newLastId = uiState.messages.lastOrNull()?.id
+        val previousLastId = lastMessageId
+        lastMessageId = newLastId
+        if (newLastId == null || newLastId == previousLastId || previousLastId == null) return@LaunchedEffect
+
+        val isOwnMessage = uiState.messages.last().senderId == uiState.currentUserId
+        val isNearBottom = listState.firstVisibleItemIndex <= 1
+        if (isOwnMessage || isNearBottom) {
+            listState.animateScrollToItem(0)
+        }
+    }
+
     // Non-network send failures have no local handling — mirrors chat_tab.dart's `_sendMessage`
     // exactly ("Error SnackBar is shown by the global error interceptor"): once
     // GlobalErrorInterceptor exists, this same failure already surfaces there.
@@ -260,7 +281,6 @@ fun ChatTab(
                     if (messageText.text.isNotBlank()) {
                         viewModel.sendMessage(messageText.text)
                         messageText = TextFieldValue("")
-                        scope.launch { if (listState.layoutInfo.totalItemsCount > 0) listState.animateScrollToItem(0) }
                     }
                 },
             )
