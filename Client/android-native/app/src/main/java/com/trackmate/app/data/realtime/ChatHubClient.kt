@@ -1,5 +1,6 @@
 package com.trackmate.app.data.realtime
 
+import android.util.Log
 import com.trackmate.app.BuildConfig
 import com.trackmate.app.core.network.WebSocketClient
 import com.trackmate.app.core.storage.TokenStore
@@ -40,6 +41,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 enum class ConnectionState { DISCONNECTED, CONNECTING, CONNECTED }
+
+private const val TAG = "ChatHubClient"
 
 /** The SignalR JSON Hub Protocol frame separator — every frame (handshake and otherwise) is
  * terminated by this character; a single WebSocket text frame may contain several. */
@@ -117,6 +120,7 @@ class ChatHubClient @Inject constructor(
                 hasConnectedBefore = true
                 retryCount = 0
             } catch (e: Exception) {
+                Log.w(TAG, "connect() failed, will retry (retryCount=$retryCount)", e)
                 webSocket?.cancel()
                 webSocket = null
                 _connectionState.value = ConnectionState.DISCONNECTED
@@ -147,24 +151,29 @@ class ChatHubClient @Inject constructor(
     }
 
     /**
-     * Caps consecutive automatic reconnect attempts at [MAX_RETRIES] (matches the Dart client)
-     * — after that it stops retrying on its own until the next explicit [connect] call (auth
-     * state change, app relaunch, or [forceReconnect]), rather than retrying forever.
+     * Retries indefinitely — never permanently gives up while [manuallyDisconnected] is false.
+     * [retryCount] indexes [RECONNECT_BACKOFF_MS] (clamped at its last entry), so the delay
+     * climbs 5s -> 10s -> 20s -> 40s -> 60s and then holds at 60s for as long as the outage
+     * lasts, rather than capping attempts and going permanently silent — a fixed attempt cap
+     * previously meant a hub that died while the app stayed foregrounded with good connectivity
+     * (e.g. a server restart) never recovered on its own for the rest of that session.
      */
     private fun scheduleReconnect() {
         if (manuallyDisconnected) return
-        if (retryCount >= MAX_RETRIES) return
+        val delayMs = RECONNECT_BACKOFF_MS[retryCount.coerceAtMost(RECONNECT_BACKOFF_MS.lastIndex)]
         retryCount++
         scope.launch {
-            kotlinx.coroutines.delay(RECONNECT_DELAY_MS)
+            kotlinx.coroutines.delay(delayMs)
             if (manuallyDisconnected || isConnected()) return@launch
             connect() // failure inside connect() reschedules itself again
         }
     }
 
     /** For callers that want to force an immediate reconnect attempt outside the normal
-     * backoff schedule — e.g. app foreground resume or connectivity regain — resetting the
-     * retry budget first so a long-backgrounded app doesn't inherit an exhausted counter. */
+     * backoff schedule — e.g. app foreground resume or connectivity regain — jumping the queue
+     * (bypassing whatever backoff wait is currently pending) and resetting the backoff to its
+     * fastest cadence, since a foreground-resume/connectivity-regain signal is itself a reason
+     * to believe conditions may have improved and a fresh fast probe is worth it. */
     fun forceReconnect() {
         if (isConnected()) return
         retryCount = 0
@@ -180,8 +189,10 @@ class ChatHubClient @Inject constructor(
         try {
             val frame = InvocationRequest(target = "AckDelivered", arguments = listOf(conversationId, messageId, senderId))
             sendFrame(json.encodeToString(InvocationRequest.serializer(), frame))
-        } catch (_: Exception) {
-            // Non-critical — ignore silently, same as the Dart client.
+        } catch (e: Exception) {
+            // Non-critical — ignore silently, same as the Dart client. Logged at debug only
+            // since this is expected to happen occasionally (e.g. mid-flight disconnect).
+            Log.d(TAG, "ackDelivered failed (non-critical)", e)
         }
     }
 
@@ -241,6 +252,7 @@ class ChatHubClient @Inject constructor(
                     handshakeDeferred.complete(Unit)
                 }
             } catch (e: Exception) {
+                Log.w(TAG, "handshake response decode failed", e)
                 handshakeDeferred.completeExceptionally(e)
             }
         }
@@ -248,8 +260,10 @@ class ChatHubClient @Inject constructor(
         private fun handleFrame(webSocket: WebSocket, segment: String) {
             val envelope = try {
                 json.decodeFromString(HubEnvelope.serializer(), segment)
-            } catch (_: Exception) {
-                // Malformed/unrecognized frame — don't crash the socket over it.
+            } catch (e: Exception) {
+                // Malformed/unrecognized frame — don't crash the socket over it. Logged without
+                // the segment itself, which may carry chat message content.
+                Log.w(TAG, "malformed hub frame, dropped", e)
                 return
             }
             when (envelope.type) {
@@ -265,7 +279,8 @@ class ChatHubClient @Inject constructor(
                     // onFailure -> scheduleReconnect() path already handles.
                     try {
                         webSocket.send(json.encodeToString(PingFrame.serializer(), PingFrame()) + RECORD_SEPARATOR)
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        Log.d(TAG, "ping reply failed (non-critical)", e)
                     }
                 }
                 7 -> {
@@ -281,15 +296,21 @@ class ChatHubClient @Inject constructor(
             val payload = envelope.arguments?.firstOrNull() ?: return
             when (envelope.target) {
                 "NewMessage" -> {
-                    val dto = runCatching { json.decodeFromJsonElement<MessageDto>(payload) }.getOrNull() ?: return
+                    val dto = runCatching { json.decodeFromJsonElement<MessageDto>(payload) }
+                        .onFailure { Log.w(TAG, "NewMessage payload decode failed, message dropped", it) }
+                        .getOrNull() ?: return
                     _newMessages.tryEmit(dto)
                 }
                 "MessagesRead" -> {
-                    val dto = runCatching { json.decodeFromJsonElement<MessagesReadPayload>(payload) }.getOrNull() ?: return
+                    val dto = runCatching { json.decodeFromJsonElement<MessagesReadPayload>(payload) }
+                        .onFailure { Log.w(TAG, "MessagesRead payload decode failed, event dropped", it) }
+                        .getOrNull() ?: return
                     _messagesRead.tryEmit(MessagesReadEvent(dto.conversationId, dto.userId, dto.lastReadMessageOrder))
                 }
                 "MessageDelivered" -> {
-                    val dto = runCatching { json.decodeFromJsonElement<MessageDeliveredPayload>(payload) }.getOrNull() ?: return
+                    val dto = runCatching { json.decodeFromJsonElement<MessageDeliveredPayload>(payload) }
+                        .onFailure { Log.w(TAG, "MessageDelivered payload decode failed, event dropped", it) }
+                        .getOrNull() ?: return
                     _messageDelivered.tryEmit(MessageDeliveredEvent(dto.conversationId, dto.messageId))
                 }
                 else -> Unit // Unknown target — ignore.
@@ -311,7 +332,10 @@ class ChatHubClient @Inject constructor(
 
     companion object {
         private const val HANDSHAKE_TIMEOUT_MS = 15_000L
-        private const val RECONNECT_DELAY_MS = 5_000L
-        private const val MAX_RETRIES = 3
+
+        // Not a compile-time const — arrays aren't allowed as Kotlin const vals. Indexed by
+        // retryCount (clamped at the last entry) in scheduleReconnect(): 5s -> 10s -> 20s ->
+        // 40s -> 60s, then holds at 60s indefinitely rather than ever giving up.
+        private val RECONNECT_BACKOFF_MS = longArrayOf(5_000L, 10_000L, 20_000L, 40_000L, 60_000L)
     }
 }

@@ -56,7 +56,7 @@ data class PendingSend(
 class ChatOutboxRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val chatRepository: ChatRepository,
-    chatHubClient: ChatHubClient,
+    private val chatHubClient: ChatHubClient,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
@@ -147,6 +147,12 @@ class ChatOutboxRepository @Inject constructor(
         val connectivityManager = context.getSystemService(ConnectivityManager::class.java) ?: return
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
+                // The hub's own reconnect loop retries indefinitely (see ChatHubClient's
+                // reconnect doc), but may still be mid-backoff — up to 60s between attempts —
+                // when connectivity actually comes back. forceReconnect() collapses that wait to
+                // immediate; it's a no-op if already connected, so safe to call unconditionally
+                // on every network-available.
+                chatHubClient.forceReconnect()
                 scope.launch { flush() }
             }
         }

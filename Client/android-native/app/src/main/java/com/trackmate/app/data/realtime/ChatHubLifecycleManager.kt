@@ -1,5 +1,8 @@
 package com.trackmate.app.data.realtime
 
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import com.trackmate.app.ui.auth.AuthStateHolder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +23,15 @@ import javax.inject.Singleton
  * access token fresh from `TokenStore` on every (re)connect attempt it makes on its own, so a
  * silent refresh (which writes straight to `TokenStore` without ever touching
  * [AuthStateHolder]'s in-memory state) is picked up naturally on the hub's own next reconnect.
+ *
+ * Also revives the hub on app foreground: [ChatHubClient]'s own automatic reconnect retries
+ * indefinitely (see its doc) but backs off up to 60s between attempts, and while backgrounded
+ * Doze can suspend that waiting coroutine outright regardless of what delay it holds — so this
+ * is less "the loop gave up" and more "the loop may not get to run on schedule at all." Calling
+ * [ChatHubClient.forceReconnect] on resume skips straight past whatever wait is pending instead
+ * of waiting out a backoff window (or a Doze-deferred one) the user has no visibility into.
+ * [ProcessLifecycleOwner] fires once for the whole app regardless of which screen is visible,
+ * matching this class's existing app-wide (not per-screen) scope.
  */
 @Singleton
 class ChatHubLifecycleManager @Inject constructor(
@@ -38,5 +50,11 @@ class ChatHubLifecycleManager @Inject constructor(
                 if (user != null) chatHubClient.connect() else chatHubClient.disconnect()
             }
             .launchIn(scope)
+
+        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) {
+                if (authStateHolder.user.value != null) chatHubClient.forceReconnect()
+            }
+        })
     }
 }
