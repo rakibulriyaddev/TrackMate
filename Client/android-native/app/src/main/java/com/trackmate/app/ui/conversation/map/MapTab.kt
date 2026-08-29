@@ -696,14 +696,23 @@ private fun AvatarChip(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(if (isSelected) MapColors.textPrimary else MapColors.background)
-                .border(if (isSelected) 2.dp else 1.dp, if (isSelected) MapColors.textPrimary else MapColors.border, CircleShape),
+            modifier = Modifier.size(44.dp),
             contentAlignment = Alignment.Center,
         ) {
-            MemberAvatar(member, 44.dp, isSelected)
+            // Circular clip lives on this inner box, not the outer one — the status dot below
+            // is aligned BottomEnd against the *outer* box, i.e. into the bounding square's
+            // corner, which a circular clip on that same box would cut almost entirely away
+            // (the inscribed circle doesn't reach its bounding square's corners).
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .background(if (isSelected) MapColors.textPrimary else MapColors.background)
+                    .border(if (isSelected) 2.dp else 1.dp, if (isSelected) MapColors.textPrimary else MapColors.border, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                MemberAvatar(member, 44.dp, isSelected)
+            }
             if (member.hasLocation) {
                 Box(
                     modifier = Modifier
