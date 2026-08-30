@@ -20,6 +20,7 @@ data class MessageDto(
     @SerialName("replyToMessageContent") val replyToMessageContent: String? = null,
     @SerialName("sentAt") val sentAt: String? = null,
     @SerialName("deliveredTo") val deliveredTo: List<String> = emptyList(),
+    @SerialName("clientMessageId") val clientMessageId: String? = null,
 )
 
 /**
@@ -32,6 +33,7 @@ data class MessagesPageDto(
     @SerialName("messages") val messages: List<MessageDto> = emptyList(),
     @SerialName("hasMore") val hasMore: Boolean = false,
     @SerialName("nextCursor") val nextCursor: Int? = null,
+    @SerialName("peerLastReadMessageOrder") val peerLastReadMessageOrder: Int? = null,
 )
 
 /** Request body for `POST /api/chat/{conversationId}/messages`. */
@@ -39,4 +41,8 @@ data class MessagesPageDto(
 data class SendMessageRequest(
     @SerialName("text") val text: String,
     @SerialName("replyToMessageId") val replyToMessageId: String? = null,
+    /** Stable across retries of the same logical send — lets the server recognize an
+     * ambiguous-timeout retry that actually already succeeded and return the original message
+     * instead of creating a duplicate. */
+    @SerialName("clientMessageId") val clientMessageId: String? = null,
 )

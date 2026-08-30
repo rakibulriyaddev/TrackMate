@@ -33,6 +33,17 @@ interface ChatApi {
         @Body request: SendMessageRequest,
     ): MessageDto
 
+    /** Same endpoint as [sendMessage], marked silent — used only for
+     * [com.trackmate.app.data.repository.ChatOutboxRepository]'s automatic background retries,
+     * which fail routinely while genuinely offline and shouldn't spam the global error snackbar
+     * the way a user-initiated send failure should. */
+    @SilentError
+    @POST("api/chat/{conversationId}/messages")
+    suspend fun sendMessageSilent(
+        @Path("conversationId") conversationId: String,
+        @Body request: SendMessageRequest,
+    ): MessageDto
+
     @SilentError
     @PUT("api/chat/{conversationId}/read")
     suspend fun markAsRead(@Path("conversationId") conversationId: String)

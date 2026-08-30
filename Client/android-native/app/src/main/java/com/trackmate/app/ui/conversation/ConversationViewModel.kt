@@ -31,6 +31,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.time.Instant
+import java.util.UUID
 import javax.inject.Inject
 
 /**
@@ -53,10 +54,9 @@ data class ChatUiState(
      * progress, shown as a preview bar above the input (mirrors `_replyTarget` in chat_tab.dart). */
     val replyingTo: ChatMessage? = null,
     val currentUserId: String? = null,
-    /** DM peer's last-read message order, kept fresh by live `MessagesRead` events — null until
-     * the first such event arrives this session (mirrors the Dart UI's "no seen tick yet"
-     * starting state; there's no REST fetch for this, only the live signal). Only meaningful
-     * for DMs — [ChatTab] ignores it for groups. */
+    /** DM peer's last-read message order — seeded from the page fetch's
+     * `peerLastReadMessageOrder` ([ConversationViewModel.loadInitial]) and kept fresh afterward
+     * by live `MessagesRead` events. Only meaningful for DMs — [ChatTab] ignores it for groups. */
     val peerLastReadMessageOrder: Int? = null,
 )
 
@@ -204,10 +204,23 @@ class ConversationViewModel @Inject constructor(
                 var appended = false
                 _uiState.update { state ->
                     if (state.messages.any { it.id == message.id }) {
+                        // Already have the real message (e.g. a duplicate broadcast) — no-op.
                         state
                     } else {
-                        appended = true
-                        state.copy(messages = state.messages + message)
+                        // If this echoes our own send, it may still be sitting in the list as a
+                        // pending outbox placeholder (same clientMessageId, different id) —
+                        // replace it in place instead of appending a second bubble; the outbox's
+                        // own later sentEvents swap then finds no placeholder left and no-ops.
+                        val placeholderIndex = message.clientMessageId?.let { cmid ->
+                            state.messages.indexOfFirst { it.isPending && it.clientMessageId == cmid }
+                        } ?: -1
+                        val messages = if (placeholderIndex >= 0) {
+                            state.messages.toMutableList().apply { set(placeholderIndex, message) }
+                        } else {
+                            appended = true
+                            state.messages + message
+                        }
+                        state.copy(messages = messages.sortedBy { it.order })
                     }
                 }
                 // Ack live receipt so the sender's tick flips to "delivered" — only for
@@ -218,6 +231,30 @@ class ConversationViewModel @Inject constructor(
                     chatHubClient.ackDelivered(conversationId, message.id, message.senderId)
                 }
             }
+            .launchIn(viewModelScope)
+
+        // A queued send that permanently failed (dequeued by ChatOutboxRepository — a 4xx that
+        // won't succeed on retry) — flip the placeholder from "pending" to a real failed state
+        // instead of it silently sitting as "Sending…" forever.
+        chatOutboxRepository.sendFailed
+            .onEach { localId ->
+                _uiState.update { state ->
+                    state.copy(
+                        messages = state.messages.map {
+                            if (it.id == localId) it.copy(isPending = false, isFailed = true) else it
+                        },
+                    )
+                }
+            }
+            .launchIn(viewModelScope)
+
+        // The hub carries no backlog of its own — any NewMessage/MessageDelivered/MessagesRead
+        // broadcast during a disconnect was simply never received, and nothing else re-sends it
+        // after reconnect. Re-fetch the newest page so anything missed (new messages, refreshed
+        // DeliveredTo/read state on messages already on screen) catches up without requiring the
+        // user to leave and re-enter this screen.
+        chatHubClient.reconnected
+            .onEach { resyncAfterReconnect() }
             .launchIn(viewModelScope)
 
         // Groups stay sent-only — one member's read position isn't "seen by everyone", so live
@@ -258,11 +295,39 @@ class ConversationViewModel @Inject constructor(
                     if (state.messages.none { it.id == localId }) {
                         state
                     } else {
-                        state.copy(messages = state.messages.map { if (it.id == localId) real else it })
+                        state.copy(
+                            messages = state.messages
+                                .map { if (it.id == localId) real else it }
+                                .sortedBy { it.order },
+                        )
                     }
                 }
             }
             .launchIn(viewModelScope)
+    }
+
+    /** Re-fetches the newest page after a hub reconnect and merges it into current state by id
+     * — recovers messages missed while disconnected, and refreshes `deliveredTo`/read state for
+     * messages already on screen (the fetched copy overwrites the stale in-memory one). Local-
+     * only placeholders (pending/failed outbox entries, not yet a server id) aren't present in
+     * the fetched page's keys, so they're left untouched. Bounded to the latest page, matching
+     * the existing pagination design, rather than an unbounded backfill. */
+    private suspend fun resyncAfterReconnect() {
+        runCatching { chatRepository.getMessages(conversationId) }
+            .onSuccess { page ->
+                _uiState.update { state ->
+                    val byId = state.messages.associateByTo(LinkedHashMap()) { it.id }
+                    for (m in page.messages) byId[m.id] = m
+                    val mergedPeerLastRead = maxOf(
+                        state.peerLastReadMessageOrder ?: -1,
+                        page.peerLastReadMessageOrder ?: -1,
+                    ).takeIf { it >= 0 }
+                    state.copy(
+                        messages = byId.values.sortedBy { it.order },
+                        peerLastReadMessageOrder = mergedPeerLastRead ?: state.peerLastReadMessageOrder,
+                    )
+                }
+            }
     }
 
     override fun onCleared() {
@@ -279,9 +344,13 @@ class ConversationViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            messages = page.messages,
+                            messages = page.messages.sortedBy { m -> m.order },
                             hasMore = page.hasMore,
                             currentUserId = authStateHolder.user.value?.userId,
+                            // Seeds the seen tick from the durable server watermark instead of
+                            // leaving it null until the first live MessagesRead event this
+                            // session (null for groups already, per the DTO contract).
+                            peerLastReadMessageOrder = page.peerLastReadMessageOrder,
                         )
                     }
                 }
@@ -307,7 +376,7 @@ class ConversationViewModel @Inject constructor(
                         it.copy(
                             hasMore = page.hasMore,
                             loadingOlder = false,
-                            messages = if (fresh.isEmpty()) it.messages else fresh + it.messages,
+                            messages = if (fresh.isEmpty()) it.messages else (fresh + it.messages).sortedBy { m -> m.order },
                         )
                     }
                 }
@@ -345,16 +414,21 @@ class ConversationViewModel @Inject constructor(
         val replyTarget = _uiState.value.replyingTo
         val replyToMessageId = replyTarget?.id
         val currentUserId = _uiState.value.currentUserId
+        // Stable across any outbox retry of this same logical send — lets the server recognize
+        // an ambiguous-timeout retry that already succeeded (returns the original message
+        // instead of a duplicate), and lets a live NewMessage echo find-and-replace this exact
+        // placeholder instead of appending a second bubble next to it.
+        val clientMessageId = UUID.randomUUID().toString()
 
         _uiState.update { it.copy(sending = true, replyingTo = null) }
         viewModelScope.launch {
-            runCatching { chatRepository.sendMessage(conversationId, trimmed, replyToMessageId) }
+            runCatching { chatRepository.sendMessage(conversationId, trimmed, replyToMessageId, clientMessageId) }
                 .onSuccess { message ->
                     _uiState.update { state ->
                         if (state.messages.any { it.id == message.id }) {
                             state.copy(sending = false)
                         } else {
-                            state.copy(sending = false, messages = state.messages + message)
+                            state.copy(sending = false, messages = (state.messages + message).sortedBy { it.order })
                         }
                     }
                 }
@@ -372,14 +446,36 @@ class ConversationViewModel @Inject constructor(
                             replyToMessageId = replyToMessageId,
                             replyToMessageContent = replyTarget?.text,
                             isPending = true,
+                            clientMessageId = clientMessageId,
                         )
                         _uiState.update { it.copy(sending = false, messages = it.messages + placeholder) }
-                        chatOutboxRepository.enqueue(localId, conversationId, trimmed, replyToMessageId)
+                        chatOutboxRepository.enqueue(localId, conversationId, trimmed, replyToMessageId, clientMessageId)
                     } else {
                         _uiState.update { it.copy(sending = false) }
                     }
                 }
         }
+    }
+
+    /** Re-queues a permanently-failed outbox message for another attempt — same
+     * [ChatMessage.clientMessageId] (still valid for the server-side idempotency check), flipped
+     * back from [ChatMessage.isFailed] to [ChatMessage.isPending]. */
+    fun retryFailedMessage(message: ChatMessage) {
+        if (!message.isFailed) return
+        _uiState.update { state ->
+            state.copy(
+                messages = state.messages.map {
+                    if (it.id == message.id) it.copy(isFailed = false, isPending = true) else it
+                },
+            )
+        }
+        chatOutboxRepository.enqueue(
+            localId = message.id,
+            conversationId = message.conversationId,
+            text = message.text.orEmpty(),
+            replyToMessageId = message.replyToMessageId,
+            clientMessageId = message.clientMessageId ?: pendingMessageId(),
+        )
     }
 
     /** Fire-and-forget, matching `chat_tab.dart::_markAsRead` — failures are ignored silently. */

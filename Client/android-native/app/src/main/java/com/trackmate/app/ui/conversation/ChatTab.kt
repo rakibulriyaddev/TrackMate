@@ -133,17 +133,25 @@ private val avatarGradient = Brush.linearGradient(
 )
 
 /** Outgoing-message delivery state — derived client-side, never persisted per-message. */
-private enum class MsgStatus { PENDING, SENT, DELIVERED, SEEN }
+private enum class MsgStatus { PENDING, FAILED, SENT, DELIVERED, SEEN }
 
 private fun statusFor(
     message: ChatMessage,
     peerLastReadMessageOrder: Int?,
+    isGroup: Boolean,
 ): MsgStatus {
+    if (message.isFailed) return MsgStatus.FAILED
     if (message.isPending) return MsgStatus.PENDING
     if (peerLastReadMessageOrder != null && message.order <= peerLastReadMessageOrder) {
         return MsgStatus.SEEN
     }
-    if (message.deliveredTo.isNotEmpty()) return MsgStatus.DELIVERED
+    // Live delivered/read updates are only wired for DMs (ConversationViewModel.observeLiveEvents
+    // skips both subscriptions for groups) — a group's `deliveredTo` only ever reflects whoever
+    // had acked as of the last REST fetch, one member out of however many, and never updates
+    // again for the rest of this screen's lifetime. Showing "Delivered" off that stale, partial
+    // signal would be misleading, so groups stay SENT-only, consistent with never advancing past
+    // it live either.
+    if (!isGroup && message.deliveredTo.isNotEmpty()) return MsgStatus.DELIVERED
     return MsgStatus.SENT
 }
 
@@ -235,6 +243,7 @@ fun ChatTab(
                         messages = uiState.messages,
                         currentUserId = uiState.currentUserId,
                         peerLastReadMessageOrder = uiState.peerLastReadMessageOrder,
+                        isGroup = isGroup,
                         listState = listState,
                         loadingOlder = uiState.loadingOlder,
                         myPhotoUrl = header.myPhotoUrl,
@@ -242,6 +251,7 @@ fun ChatTab(
                         dmPhotoUrl = header.peerPhotoUrl,
                         revealedMessageId = revealedMessageId,
                         onToggleTicks = { id -> revealedMessageId = if (revealedMessageId == id) null else id },
+                        onRetryFailed = viewModel::retryFailedMessage,
                         onSwipeReply = { message ->
                             viewModel.setReplyTarget(message)
                             // Mirrors chat_tab.dart's `_setReplyTarget`, which focuses + raises
@@ -373,6 +383,7 @@ private fun MessageList(
     messages: List<ChatMessage>,
     currentUserId: String?,
     peerLastReadMessageOrder: Int?,
+    isGroup: Boolean,
     listState: LazyListState,
     loadingOlder: Boolean,
     myPhotoUrl: String?,
@@ -380,6 +391,7 @@ private fun MessageList(
     dmPhotoUrl: String?,
     revealedMessageId: String?,
     onToggleTicks: (String) -> Unit,
+    onRetryFailed: (ChatMessage) -> Unit,
     onSwipeReply: (ChatMessage) -> Unit,
 ) {
     val chronological = messages
@@ -405,6 +417,7 @@ private fun MessageList(
             val isLastMessageOverall = chronoIndex == chronological.size - 1
             val showTicks = isMe && (message.id == revealedMessageId || (revealedMessageId == null && isLastMessageOverall))
             val photoUrl = if (isMe) myPhotoUrl else senderAvatars[message.senderId] ?: dmPhotoUrl
+            val status = if (isMe) statusFor(message, peerLastReadMessageOrder, isGroup) else null
 
             Column {
                 if (showTimestamp) TimestampDivider(dayLabel(message.sentAt))
@@ -421,9 +434,11 @@ private fun MessageList(
                             showAvatar = isLastInRun,
                             photoUrl = photoUrl,
                             senderId = message.senderId,
-                            status = if (isMe) statusFor(message, peerLastReadMessageOrder) else null,
+                            status = status,
                             showTicks = showTicks,
-                            onTapBubble = if (isMe) ({ onToggleTicks(message.id) }) else null,
+                            onTapBubble = if (isMe) ({
+                                if (status == MsgStatus.FAILED) onRetryFailed(message) else onToggleTicks(message.id)
+                            }) else null,
                         )
                     }
                 }
@@ -649,6 +664,12 @@ private fun StatusTicks(status: MsgStatus) {
             contentDescription = "Sending",
             tint = ChatColors.textTertiary,
             modifier = Modifier.size(13.dp),
+        )
+        MsgStatus.FAILED -> Icon(
+            Icons.Filled.Close,
+            contentDescription = "Failed to send — tap to retry",
+            tint = MaterialTheme.colorScheme.error,
+            modifier = Modifier.size(14.dp),
         )
         MsgStatus.SENT -> Icon(
             Icons.Filled.Check,

@@ -13,6 +13,9 @@ data class ChatMessagesPage(
     val messages: List<ChatMessage>,
     val hasMore: Boolean,
     val nextCursor: Int?,
+    /** DM peer's current read watermark (null for groups) — lets the seen tick be accurate as
+     * soon as this page loads instead of waiting for the first live `MessagesRead` event. */
+    val peerLastReadMessageOrder: Int? = null,
 )
 
 /**
@@ -38,16 +41,29 @@ class ChatRepository @Inject constructor(
             messages = dto.messages.map { it.toDomain() },
             hasMore = dto.hasMore,
             nextCursor = dto.nextCursor,
+            peerLastReadMessageOrder = dto.peerLastReadMessageOrder,
         )
     }
 
+    /**
+     * Sends a message. [clientMessageId], when provided, is stable across the caller's own
+     * retries of the same logical send — the server uses it to recognize an ambiguous-timeout
+     * retry that already succeeded and return the original message instead of a duplicate.
+     * [silent] suppresses [com.trackmate.app.core.network.GlobalErrorInterceptor]'s snackbar —
+     * set by [ChatOutboxRepository]'s automatic background retries, never by a user-initiated
+     * send.
+     */
     suspend fun sendMessage(
         conversationId: String,
         text: String,
         replyToMessageId: String? = null,
-    ): ChatMessage =
-        chatApi.sendMessage(conversationId, SendMessageRequest(text = text, replyToMessageId = replyToMessageId))
-            .toDomain()
+        clientMessageId: String? = null,
+        silent: Boolean = false,
+    ): ChatMessage {
+        val request = SendMessageRequest(text = text, replyToMessageId = replyToMessageId, clientMessageId = clientMessageId)
+        val dto = if (silent) chatApi.sendMessageSilent(conversationId, request) else chatApi.sendMessage(conversationId, request)
+        return dto.toDomain()
+    }
 
     suspend fun markAsRead(conversationId: String) {
         chatApi.markAsRead(conversationId)
@@ -73,6 +89,7 @@ fun MessageDto.toDomainMessage(): ChatMessage = ChatMessage(
     replyToMessageId = replyToMessageId,
     replyToMessageContent = replyToMessageContent,
     deliveredTo = deliveredTo,
+    clientMessageId = clientMessageId,
 )
 
 private fun parseInstantOrNull(raw: String): Instant? = try {

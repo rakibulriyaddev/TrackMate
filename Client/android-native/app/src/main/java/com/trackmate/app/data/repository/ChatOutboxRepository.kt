@@ -6,6 +6,7 @@ import android.net.Network
 import com.trackmate.app.data.realtime.ChatHubClient
 import com.trackmate.app.domain.model.ChatMessage
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,6 +24,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import retrofit2.HttpException
 import java.io.File
 import java.util.UUID
 import javax.inject.Inject
@@ -35,6 +37,11 @@ data class PendingSend(
     @SerialName("conversationId") val conversationId: String,
     @SerialName("text") val text: String,
     @SerialName("replyToMessageId") val replyToMessageId: String? = null,
+    /** Stable across every retry of this same queued send — lets the server recognize a retry
+     * that already succeeded and the live `NewMessage` echo find-and-replace this exact
+     * placeholder. Defaults to a fresh id only so a queue file persisted before this field
+     * existed still decodes; a freshly [enqueue]d item always supplies its own. */
+    @SerialName("clientMessageId") val clientMessageId: String = UUID.randomUUID().toString(),
 )
 
 /**
@@ -68,6 +75,11 @@ class ChatOutboxRepository @Inject constructor(
     /** localId -> the real server message that replaced it. */
     val sentEvents: SharedFlow<Pair<String, ChatMessage>> = _sentEvents.asSharedFlow()
 
+    private val _sendFailed = MutableSharedFlow<String>(extraBufferCapacity = 16)
+    /** localId of a queued send that permanently failed (a 4xx that retrying won't fix) and has
+     * been dequeued — as opposed to a transient failure, which stays queued silently. */
+    val sendFailed: SharedFlow<String> = _sendFailed.asSharedFlow()
+
     init {
         chatHubClient.reconnected.onEach { flush() }.launchIn(scope)
         registerConnectivityCallback()
@@ -82,9 +94,9 @@ class ChatOutboxRepository @Inject constructor(
      * may already be back up by the time this is called (e.g. a one-off timeout rather than a
      * real outage), so this doesn't wait for the next connectivity/reconnect transition event.
      */
-    fun enqueue(localId: String, conversationId: String, text: String, replyToMessageId: String?) {
+    fun enqueue(localId: String, conversationId: String, text: String, replyToMessageId: String?, clientMessageId: String) {
         scope.launch {
-            mutex.withLock { queue.add(PendingSend(localId, conversationId, text, replyToMessageId)) }
+            mutex.withLock { queue.add(PendingSend(localId, conversationId, text, replyToMessageId, clientMessageId)) }
             persist()
             flush()
         }
@@ -106,10 +118,24 @@ class ChatOutboxRepository @Inject constructor(
                         conversationId = pending.conversationId,
                         text = pending.text,
                         replyToMessageId = pending.replyToMessageId,
+                        clientMessageId = pending.clientMessageId,
+                        silent = true,
                     )
                     mutex.withLock { queue.remove(pending) }
                     persist()
                     _sentEvents.emit(pending.localId to real)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: HttpException) {
+                    // A 4xx won't succeed on blind retry (bad request, conversation gone,
+                    // auth irrecoverable) — dequeue and surface it instead of retrying forever
+                    // indistinguishably from a transient outage. A 5xx is left queued below,
+                    // same as any other failure, since the server may recover.
+                    if (e.code() in 400..499) {
+                        mutex.withLock { queue.remove(pending) }
+                        persist()
+                        _sendFailed.emit(pending.localId)
+                    }
                 } catch (_: Exception) {
                     // Still offline (or the retry itself failed) — leave it queued for the next
                     // connectivity/reconnect trigger.

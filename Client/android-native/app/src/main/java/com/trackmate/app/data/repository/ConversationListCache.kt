@@ -54,6 +54,12 @@ class ConversationListCache @Inject constructor(
         // — mirrors the Dart client's home_screen.dart SignalR subscriptions.
         chatHubClient.newMessages.onEach { refresh() }.launchIn(scope)
         chatHubClient.messagesRead.onEach { refresh() }.launchIn(scope)
+
+        // A hub reconnect (after a drop) carries no backlog of its own — any NewMessage/
+        // MessagesRead broadcast during the outage was simply never received. Refresh on
+        // reconnect too, so unread counts/previews catch up instead of staying stale until the
+        // next unrelated live event or manual pull-to-refresh.
+        chatHubClient.reconnected.onEach { refresh() }.launchIn(scope)
     }
 
     fun refresh() {
