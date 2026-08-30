@@ -24,7 +24,7 @@ Client (`Client/android-native/app/src/main/java/com/trackmate/app/`) is layered
 | Feature | User Journey |
 |---------|-------------|
 | Startup | Native splash → Compose UI init → Hilt DI wiring |
-| Location Permission | Blocking again, app-lifetime: splash gates on it (after the update/auth check, before home/login), and `LocationStatusMonitor` re-prompts Android's native "Location Accuracy" dialog any time the OS service toggle goes off during the session (see "Location awareness" diagram under Shared Infrastructure). Gate hard-requires `LocationPermission.always` — `whileInUse` does not satisfy it, since the background foreground service must keep uploading while the app is minimized/closed; Android only shows the inline "Allow all the time" upgrade dialog once, so a `whileInUse` grant routes to `openAppSettings()` instead of re-prompting. Supersedes the prior "never blocks app entry" non-blocking design. |
+| Location Permission | Blocking again, app-lifetime: splash gates on it (after the update/auth check, before home/login), and `LocationResolutionViewModel`/`LocationResolutionPrompt` re-trigger Android's native "Turn on device location?" resolution dialog any time the OS location toggle is switched off during the session (see `LocationAvailabilityMonitor` under Shared Infrastructure). Gate hard-requires `ACCESS_BACKGROUND_LOCATION` (API 29+), not just foreground fine/coarse — the background foreground service must keep uploading while the app is minimized/closed; Android only shows the inline "Allow all the time" upgrade dialog once, so a foreground-only grant routes to app Settings instead of re-prompting. Supersedes the prior "never blocks app entry" non-blocking design. |
 | Entry (Google Sign-In) | OAuth-only auth; account auto-created on first sign-in; JWT + refresh token issued |
 | Home | Conversation list, friend management, groups |
 | Conversation (Chat) | Direct & group messaging; real-time delivery via SignalR |
@@ -110,13 +110,14 @@ Cross-cutting plumbing used by every feature — nothing here is specific to a s
 | Component | Purpose |
 |---|---|
 | `TrackMateApp` | `@HiltAndroidApp` `Application` — starts app-wide lifecycle managers before any screen renders |
-| `MainActivity` | Single Activity; hosts the Compose `NavHost` + `UpdateOverlay`/`GlobalErrorSnackbarHost` siblings |
+| `MainActivity` | Single Activity; hosts the Compose `NavHost` + `UpdateOverlay`/`GlobalErrorSnackbarHost`/`LocationResolutionPrompt` siblings |
 | `NetworkModule` | Hilt module — four qualified OkHttp/Retrofit clients: `@MainClient` (authenticated), `@RefreshClient` (sign-in/refresh/app endpoints, no auth), `@WebSocketClient` (raw SignalR socket), `@OsrmClient` (public routing server) |
 | `AuthInterceptor` / `TokenAuthenticator` | Add the Bearer header / handle 401 → refresh → retry (OkHttp `Authenticator`) |
 | `GlobalErrorInterceptor` / `GlobalErrorBus` / `GlobalErrorSnackbarHost` | Non-silent API errors surfaced as a global snackbar; opt out per-call with `SilentError` |
 | `TokenStore` | Encrypted token persistence (`androidx.security` + DataStore) |
 | `ChatHubClient` / `ChatHubLifecycleManager` | Raw WebSocket SignalR client + app-wide connect/disconnect lifecycle |
 | `LocationForegroundService` / `LocationLifecycleManager` | Background GPS upload foreground service + its app-wide start/stop lifecycle |
+| `LocationAvailabilityMonitor` / `LocationResolutionViewModel`+`LocationResolutionPrompt` | Tracks OS location toggle + permission state; re-triggers the native "turn on location" resolution dialog any time the toggle is switched off mid-session |
 | `PushTokenLifecycleManager` | Registers/unregisters the FCM device token as sign-in state changes |
 | `ChatOutboxRepository` | Disk-persisted offline send queue, retries on hub reconnect |
 | `AppRepository` / `AppUpdateRepository` / `AppUpdateDownloadRepository` | Cold-start auth check, version-compare, in-app APK download+install |
