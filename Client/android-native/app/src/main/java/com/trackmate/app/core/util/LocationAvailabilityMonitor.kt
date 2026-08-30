@@ -34,6 +34,13 @@ class LocationAvailabilityMonitor @Inject constructor(
     private val _available = MutableStateFlow(false)
     val available: StateFlow<Boolean> = _available.asStateFlow()
 
+    /** Just the OS toggle, not folded with permission state like [available] — a Play Services
+     * resolution dialog can fix "service is off" but not "permission revoked", so callers that
+     * want to react to the former specifically (see [com.trackmate.app.ui.location
+     * .LocationResolutionViewModel]) need this narrower signal. */
+    private val _serviceEnabled = MutableStateFlow(false)
+    val serviceEnabled: StateFlow<Boolean> = _serviceEnabled.asStateFlow()
+
     private var receiverRegistered = false
 
     private val receiver = object : BroadcastReceiver() {
@@ -73,6 +80,7 @@ class LocationAvailabilityMonitor @Inject constructor(
             true
         }
 
+        _serviceEnabled.value = serviceEnabled
         _available.value = serviceEnabled && fineOrCoarseGranted && backgroundGranted
     }
 }
