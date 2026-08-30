@@ -57,7 +57,7 @@ Native Splash
 
 ## Download
 
-[Download the latest release APK](https://trackmate.ttzs.live/downloads/trackmate-2.11.0.apk) (Android, arm64-v8a)
+[Download the latest release APK](https://trackmate.ttzs.live/downloads/trackmate-2.12.0.apk) (Android, arm64-v8a)
 
 ## Running Locally
 
