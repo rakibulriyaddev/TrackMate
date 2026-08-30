@@ -38,6 +38,7 @@ import com.trackmate.app.ui.auth.LoginScreen
 import com.trackmate.app.ui.conversation.ConversationScreen
 import com.trackmate.app.ui.groupmanage.GroupManageScreen
 import com.trackmate.app.ui.home.HomeScreen
+import com.trackmate.app.ui.profile.ProfileScreen
 import com.trackmate.app.ui.GlobalErrorSnackbarHost
 import com.trackmate.app.ui.splash.SplashRoute
 import com.trackmate.app.ui.splash.SplashScreen
@@ -52,6 +53,7 @@ private object Routes {
     const val SPLASH = "splash"
     const val LOGIN = "login"
     const val HOME = "home"
+    const val PROFILE = "profile"
     const val ADD_CONVERSATION = "addConversation"
     const val CONVERSATION = "conversation/{conversationId}?title={title}&isGroup={isGroup}&groupId={groupId}"
     const val GROUP_MANAGE = "group/{groupId}/manage?groupName={groupName}"
@@ -204,6 +206,19 @@ private fun TrackMateNavHost(openHomeSignal: Int) {
                 },
                 onAddConversation = {
                     navController.navigate(Routes.ADD_CONVERSATION)
+                },
+                onOpenProfile = {
+                    navController.navigate(Routes.PROFILE)
+                },
+            )
+        }
+        composable(Routes.PROFILE) {
+            ProfileScreen(
+                onBack = { navController.popBackStack() },
+                onLoggedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
                 },
             )
         }

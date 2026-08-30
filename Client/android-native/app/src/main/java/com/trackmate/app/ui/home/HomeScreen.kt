@@ -1,5 +1,6 @@
 package com.trackmate.app.ui.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -29,15 +30,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material.icons.outlined.GroupAdd
 import androidx.compose.material.icons.outlined.PersonAddAlt1
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
@@ -45,6 +46,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -55,6 +59,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -85,6 +90,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import coil.compose.SubcomposeAsyncImage
+import com.trackmate.app.domain.model.AuthUser
 import com.trackmate.app.domain.model.Conversation
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -125,6 +131,7 @@ fun HomeScreen(
     onLoggedOut: () -> Unit,
     onOpenConversation: (Conversation) -> Unit,
     onAddConversation: () -> Unit,
+    onOpenProfile: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val user by viewModel.user.collectAsState()
@@ -154,124 +161,128 @@ fun HomeScreen(
     var selectedTab by remember { mutableIntStateOf(0) }
     var showComposeSheet by remember { mutableStateOf(false) }
     var showCreateGroupSheet by remember { mutableStateOf(false) }
-    var showOverflowMenu by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
 
-    Scaffold(
-        containerColor = HomeColors.bg,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            Column {
-                TopAppBar(
-                    title = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .shadow(
-                                        elevation = 10.dp,
-                                        shape = RoundedCornerShape(10.dp),
-                                        ambientColor = HomeColors.accent.copy(alpha = 0.3f),
-                                        spotColor = HomeColors.accent.copy(alpha = 0.3f),
-                                    )
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Brush.linearGradient(listOf(HomeColors.accent, HomeColors.accentDeep))),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text("📍", fontSize = 17.sp)
-                            }
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                "TrackMate",
-                                fontSize = 19.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.5).sp,
-                                color = HomeColors.textPrimary,
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = HomeColors.bg,
-                        titleContentColor = HomeColors.textPrimary,
-                        actionIconContentColor = HomeColors.textSub,
-                    ),
-                    actions = {
-                        Box {
-                            IconButton(onClick = { showOverflowMenu = true }) {
-                                Icon(Icons.Default.MoreVert, contentDescription = "More options")
-                            }
-                            DropdownMenu(
-                                expanded = showOverflowMenu,
-                                onDismissRequest = { showOverflowMenu = false },
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Logout") },
-                                    leadingIcon = {
-                                        Icon(
-                                            Icons.AutoMirrored.Filled.Logout,
-                                            contentDescription = null,
-                                            tint = HomeColors.danger,
+    BackHandler(enabled = drawerState.isOpen) {
+        scope.launch { drawerState.close() }
+    }
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            HomeDrawerContent(
+                user = user,
+                onNewConversation = {
+                    scope.launch { drawerState.close() }
+                    onAddConversation()
+                },
+                onOpenProfile = {
+                    scope.launch { drawerState.close() }
+                    onOpenProfile()
+                },
+                onLogout = {
+                    scope.launch { drawerState.close() }
+                    viewModel.logout()
+                },
+            )
+        },
+    ) {
+        Scaffold(
+            containerColor = HomeColors.bg,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            topBar = {
+                Column {
+                    TopAppBar(
+                        title = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .shadow(
+                                            elevation = 10.dp,
+                                            shape = RoundedCornerShape(10.dp),
+                                            ambientColor = HomeColors.accent.copy(alpha = 0.3f),
+                                            spotColor = HomeColors.accent.copy(alpha = 0.3f),
                                         )
-                                    },
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        viewModel.logout()
-                                    },
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Brush.linearGradient(listOf(HomeColors.accent, HomeColors.accentDeep))),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text("📍", fontSize = 17.sp)
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    "TrackMate",
+                                    fontSize = 19.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.5).sp,
+                                    color = HomeColors.textPrimary,
                                 )
                             }
-                        }
-                    },
-                )
-                HorizontalDivider(color = HomeColors.border, thickness = 1.dp)
-            }
-        },
-        floatingActionButton = {
-            Box(
-                modifier = Modifier
-                    .shadow(
-                        elevation = 16.dp,
-                        shape = RoundedCornerShape(16.dp),
-                        ambientColor = HomeColors.accent.copy(alpha = 0.4f),
-                        spotColor = HomeColors.accent.copy(alpha = 0.4f),
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = HomeColors.bg,
+                            titleContentColor = HomeColors.textPrimary,
+                            actionIconContentColor = HomeColors.textSub,
+                        ),
+                        navigationIcon = {
+                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                Icon(Icons.Default.Menu, contentDescription = "Menu")
+                            }
+                        },
                     )
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Brush.linearGradient(listOf(HomeColors.accent, HomeColors.accentDeep))),
-            ) {
-                FloatingActionButton(
-                    onClick = { showComposeSheet = true },
-                    containerColor = Color.Transparent,
-                    contentColor = Color.White,
-                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
-                    shape = RoundedCornerShape(16.dp),
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(26.dp))
+                    HorizontalDivider(color = HomeColors.border, thickness = 1.dp)
                 }
-            }
-        },
-    ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            HomeTabBar(
-                selectedTab = selectedTab,
-                onSelect = { selectedTab = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp),
-            )
-
-            val section = uiState.conversations
-            when {
-                section.isLoading && section.data == null -> LoadingState()
-                section.error != null && section.data == null -> ErrorState(onRetry = viewModel::refresh)
-                else -> {
-                    val items = section.data.orEmpty()
-                    val filtered = if (selectedTab == 1) items.filter { it.hasUnread } else items
-                    PullToRefreshBox(
-                        isRefreshing = section.isLoading,
-                        onRefresh = viewModel::refresh,
-                        modifier = Modifier.fillMaxSize(),
+            },
+            floatingActionButton = {
+                Box(
+                    modifier = Modifier
+                        .shadow(
+                            elevation = 16.dp,
+                            shape = RoundedCornerShape(16.dp),
+                            ambientColor = HomeColors.accent.copy(alpha = 0.4f),
+                            spotColor = HomeColors.accent.copy(alpha = 0.4f),
+                        )
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Brush.linearGradient(listOf(HomeColors.accent, HomeColors.accentDeep))),
+                ) {
+                    FloatingActionButton(
+                        onClick = { showComposeSheet = true },
+                        containerColor = Color.Transparent,
+                        contentColor = Color.White,
+                        elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
+                        shape = RoundedCornerShape(16.dp),
                     ) {
-                        ConversationList(items = filtered, onTap = onOpenConversation)
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(26.dp))
+                    }
+                }
+            },
+        ) { padding ->
+            Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+                HomeTabBar(
+                    selectedTab = selectedTab,
+                    onSelect = { selectedTab = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp),
+                )
+
+                val section = uiState.conversations
+                when {
+                    section.isLoading && section.data == null -> LoadingState()
+                    section.error != null && section.data == null -> ErrorState(onRetry = viewModel::refresh)
+                    else -> {
+                        val items = section.data.orEmpty()
+                        val filtered = if (selectedTab == 1) items.filter { it.hasUnread } else items
+                        PullToRefreshBox(
+                            isRefreshing = section.isLoading,
+                            onRefresh = viewModel::refresh,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            ConversationList(items = filtered, onTap = onOpenConversation)
+                        }
                     }
                 }
             }
@@ -304,6 +315,76 @@ fun HomeScreen(
                 }
             },
         )
+    }
+}
+
+/** Home's side navigation drawer — user header, a shortcut into the same "new conversation" flow
+ * the FAB opens, a link to the Profile screen, and Logout (moved here from the old `⋮` overflow
+ * menu, which is now gone). */
+@Composable
+private fun HomeDrawerContent(
+    user: AuthUser?,
+    onNewConversation: () -> Unit,
+    onOpenProfile: () -> Unit,
+    onLogout: () -> Unit,
+) {
+    ModalDrawerSheet(drawerContainerColor = HomeColors.surface) {
+        Column(modifier = Modifier.fillMaxSize().padding(vertical = 12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(HomeColors.accent.copy(alpha = 0.1f))
+                        .border(1.dp, HomeColors.accent.copy(alpha = 0.2f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = user?.displayName?.trim()?.firstOrNull()?.uppercaseChar()?.toString() ?: "?",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = HomeColors.accent,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = user?.displayName.orEmpty(),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = HomeColors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            HorizontalDivider(color = HomeColors.border, thickness = 1.dp)
+            Spacer(Modifier.height(8.dp))
+            NavigationDrawerItem(
+                label = { Text("New Conversation") },
+                icon = { Icon(Icons.Outlined.PersonAddAlt1, contentDescription = null) },
+                selected = false,
+                onClick = onNewConversation,
+                modifier = Modifier.padding(horizontal = 12.dp),
+            )
+            NavigationDrawerItem(
+                label = { Text("Profile") },
+                icon = { Icon(Icons.Default.Person, contentDescription = null) },
+                selected = false,
+                onClick = onOpenProfile,
+                modifier = Modifier.padding(horizontal = 12.dp),
+            )
+            Spacer(Modifier.weight(1f))
+            HorizontalDivider(color = HomeColors.border, thickness = 1.dp)
+            NavigationDrawerItem(
+                label = { Text("Logout", color = HomeColors.danger) },
+                icon = { Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = HomeColors.danger) },
+                selected = false,
+                onClick = onLogout,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+        }
     }
 }
 
