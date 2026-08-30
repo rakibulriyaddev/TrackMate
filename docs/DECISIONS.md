@@ -4,6 +4,21 @@ Why things are the way they are — architecture/process choices that aren't obv
 
 ---
 
+### 2026-08-30 — Chat message-status races closed; `GET /messages` authorization gap closed
+**Decision**: `Conversation.MessageCnt` increments and `MessageModel.DeliveredTo` appends now go through new atomic `IncrementAsync`/`AddToSetAsync` primitives on `IDatabaseContext` (`ChatController`, `ChatHub.AckDelivered`, `SocialController`'s two system-message paths) instead of a read-modify-write `ReplaceOneAsync` on the whole document. `GET /api/chat/{id}/messages` now requires `[Authorize]` plus a conversation-membership check. Sends also carry a client-generated `ClientMessageId` end-to-end (request → `MessageModel` → broadcast) so an ambiguous-timeout retry is recognized server-side instead of creating a duplicate message; the same response now surfaces the DM peer's read watermark and registers a REST-fetching recipient as delivered, not just a live-push one.
+**Why**: Two concurrent writers computing the same deterministic message ID (or two concurrent delivery acks) could silently overwrite each other under the old full-document replace. Separately, `GET /messages` had no auth check at all, and DM conversation IDs are deterministic MD5s computable offline from two user IDs — anyone who knew a pair of user IDs could read that DM's full history with no token.
+**Commit**: `9c39170`.
+
+### 2026-08-30 — Chat client now actually resyncs on reconnect; outbox sends made idempotent
+**Decision**: `ConversationViewModel`/`ConversationListCache` subscribe to `ChatHubClient.reconnected` and re-fetch the newest page, instead of relying purely on live SignalR events. Outbox retries now reuse a single `clientMessageId` across attempts, resolved against the same placeholder bubble by both the HTTP response and the live `NewMessage` echo; permanent (4xx) failures surface a terminal FAILED status with tap-to-retry instead of retrying forever.
+**Why**: The hub carries no backlog — any broadcast missed during a disconnect was gone until the conversation screen was torn down and rebuilt, which contradicts the 2026-07-26 "delivered/seen state made durable" entry below (see its Superseded note). Ambiguous-timeout retries with no idempotency key could also produce two or three duplicate message bubbles once a send that looked like it failed had actually succeeded.
+**Commit**: `3619f68`.
+
+### 2026-08-30 — SignalR hub reconnect made indefinite and self-healing
+**Decision**: `ChatHubClient`'s reconnect loop no longer caps at 3 attempts with a flat 5s delay and then permanently giving up; it now backs off 5s → 10s → 20s → 40s → 60s and holds at 60s indefinitely. Foreground-resume and connectivity-regain still force an immediate reconnect on top of that (for cases like Doze suspending the wait that the internal loop alone can't cover). Previously-silent failure paths (connect failures, malformed hub frames) now log.
+**Why**: A hub that died while the app stayed foregrounded with good connectivity (e.g. a server restart) never recovered on its own — messages stopped arriving live until the conversation screen was left and re-entered, forcing a REST refetch.
+**Commit**: `3c40aad`.
+
 ### 2026-08-28 — Map tab switched from CartoDB Voyager tiles to osmdroid's built-in Mapnik
 **Decision**: `MapTab.kt`'s `MapView` now calls `setTileSource(TileSourceFactory.MAPNIK)` instead of a custom `XYTileSource` pointed at CartoDB's Voyager raster tiles (`basemaps.cartocdn.com`).
 **Why**: CARTO started gating that endpoint behind an API key; unauthenticated requests came back as a "API KEY REQUIRED" watermark tile instead of imagery, tiled across the whole map. Mapnik (standard OSM) is osmdroid's built-in default, free and keyless, so it sidesteps needing any provider account at all.
@@ -31,6 +46,7 @@ Why things are the way they are — architecture/process choices that aren't obv
 **Decision**: `ChatHub.AckDelivered` now persists onto `MessageModel.DeliveredTo` instead of just relaying a fire-and-forget SignalR event; the client also refetches messages/conversation-list on SignalR reconnect.
 **Why**: A dropped connection previously left a sender's message tick stuck at "sent" forever — the delivered/seen ack only ever reached currently-connected clients live, with no way to recover missed state after a reconnect.
 **Commit**: `d2aec61`.
+**Superseded (partially)**: the client-side half of "recover missed state after a reconnect" didn't actually hold — the client never subscribed to a reconnect-resync signal, so anything missed during an outage was gone until the screen was torn down and rebuilt. Closed by the 2026-08-30 "Chat client now actually resyncs on reconnect" entry above; the server-side `AckDelivered`→`DeliveredTo` persistence described here still stands (and was itself hardened for concurrency the same day — see the 2026-08-30 races entry above).
 
 ### 2026-07-26 — Background location upload moved to an Android foreground service
 **Decision**: `LocationUploadService` no longer runs a plain `Timer.periodic` in the main isolate; it starts/stops an Android foreground service (`flutter_foreground_task`) whose own isolate (`LocationTaskHandler`) performs the GPS-fetch/upload tick.
