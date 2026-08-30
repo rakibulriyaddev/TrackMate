@@ -79,5 +79,34 @@ namespace TrackMate.Infrastructure.MongoDB
             find = sortDescending ? find.SortByDescending(sortBy) : find.SortBy(sortBy);
             return await find.Limit(limit).ToListAsync();
         }
+
+        public async Task<int> IncrementAsync<T>(string id, Expression<Func<T, int>> field, int amount = 1) where T : RepositoryItem
+        {
+            var collection = GetCollection<T>();
+            var filter = Builders<T>.Filter.Eq(x => x.Id, id);
+            var update = Builders<T>.Update.Inc(field, amount);
+            var options = new FindOneAndUpdateOptions<T> { ReturnDocument = ReturnDocument.After };
+
+            var updated = await collection.FindOneAndUpdateAsync(filter, update, options);
+            return field.Compile()(updated);
+        }
+
+        public async Task<bool> AddToSetAsync<T>(string id, Expression<Func<T, IEnumerable<string>>> field, string value) where T : RepositoryItem
+        {
+            var collection = GetCollection<T>();
+            var filter = Builders<T>.Filter.Eq(x => x.Id, id);
+            var update = Builders<T>.Update.AddToSet(field, value);
+
+            var result = await collection.UpdateOneAsync(filter, update);
+            return result.ModifiedCount > 0;
+        }
+
+        public async Task SetFieldAsync<T, TField>(string id, Expression<Func<T, TField>> field, TField value) where T : RepositoryItem
+        {
+            var collection = GetCollection<T>();
+            var filter = Builders<T>.Filter.Eq(x => x.Id, id);
+            var update = Builders<T>.Update.Set(field, value);
+            await collection.UpdateOneAsync(filter, update);
+        }
     }
 }

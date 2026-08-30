@@ -12,6 +12,7 @@ namespace TrackMate.Domain.DTOs
         public string? ReplyToMessageContent { get; set; }
         public DateTime SentAt { get; set; }
         public List<string> DeliveredTo { get; set; } = new();
+        public string? ClientMessageId { get; set; }
     }
 }
 

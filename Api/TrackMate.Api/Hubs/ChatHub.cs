@@ -42,12 +42,9 @@ public class ChatHub : Hub
         var recipientId = Context.User?.FindFirst("UserId")?.Value;
         if (!string.IsNullOrEmpty(recipientId))
         {
-            var message = await _databaseContext.GetItemByIdAsync<MessageModel>(messageId);
-            if (message != null && !message.DeliveredTo.Contains(recipientId))
-            {
-                message.DeliveredTo.Add(recipientId);
-                await _databaseContext.SaveItemAsync(message);
-            }
+            // Atomic $addToSet — a read-modify-write full-document save here would lose
+            // whichever recipient's ack loses the race when two ack concurrently.
+            await _databaseContext.AddToSetAsync<MessageModel>(messageId, m => m.DeliveredTo, recipientId);
         }
 
         await Clients.Group(senderId).SendAsync("MessageDelivered", new { conversationId, messageId });

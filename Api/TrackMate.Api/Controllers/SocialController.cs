@@ -587,6 +587,11 @@ public class SocialController : ControllerBase
                 SentAt = createdSystemMessage.SentAt
             });
 
+        // Without this the creator would see their own "You created this group." system
+        // message as unread (UnreadCount = MessageCnt(1) - LastReadMessageOrder(0) = 1).
+        var creatorUcId = $"{userId}/{group.Id}".ChecksumId();
+        await _databaseContext.SetFieldAsync<UserConversation, int>(creatorUcId, uc => uc.LastReadMessageOrder, 1);
+
         var createNameMap = await GetNameMapAsync(group.Members.Select(m => m.UserId));
         var createPhotoMap = await GetPhotoMapAsync(group.Members.Select(m => m.UserId));
         return Ok(ToGroupDto(group, nameMap: createNameMap, photoMap: createPhotoMap));
@@ -680,17 +685,18 @@ public class SocialController : ControllerBase
             var conv = await _databaseContext.GetItemByIdAsync<Conversation>(group.Id);
             if (conv != null)
             {
-                conv.MessageCnt++;
-                conv.LastMessagePreview = preview;
-                conv.UpdatedAt = DateTime.UtcNow;
-                await _databaseContext.SaveItemAsync(conv);
+                // Atomic $inc, same reasoning as ChatController.SendMessage — a concurrent text
+                // message landing at the same time must not collide on Order/deterministic ID.
+                var order = await _databaseContext.IncrementAsync<Conversation>(group.Id, c => c.MessageCnt);
+                await _databaseContext.SetFieldAsync<Conversation, string?>(group.Id, c => c.LastMessagePreview, preview);
+                await _databaseContext.SetFieldAsync<Conversation, DateTime>(group.Id, c => c.UpdatedAt, DateTime.UtcNow);
 
                 var addedSystemMessage = new MessageModel
                 {
                     ConversationId = conv.Id,
                     SenderId = "system",
                     Type = MessageType.Text,
-                    Order = conv.MessageCnt,
+                    Order = order,
                     TextContent = preview
                 };
                 await _databaseContext.SaveItemAsync(addedSystemMessage);
@@ -706,6 +712,11 @@ public class SocialController : ControllerBase
                         Text = addedSystemMessage.TextContent,
                         SentAt = addedSystemMessage.SentAt
                     });
+
+                // Without this the caller (who triggered this system message by adding
+                // members) would see their own group's new message as unread.
+                var callerUcId = $"{callerId}/{group.Id}".ChecksumId();
+                await _databaseContext.SetFieldAsync<UserConversation, int>(callerUcId, uc => uc.LastReadMessageOrder, order);
             }
         }
 

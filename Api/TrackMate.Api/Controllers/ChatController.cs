@@ -33,6 +33,7 @@ public class ChatController : ControllerBase
     /// Pass <paramref name="beforeOrder"/> (the previous page's NextCursor) to fetch
     /// the next older page. Response messages are ascending (oldest first).
     /// </summary>
+    [Authorize]
     [HttpGet("{conversationId}/messages")]
     public async Task<ActionResult<MessagesPageDto>> GetMessages(
         string conversationId,
@@ -41,6 +42,15 @@ public class ChatController : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(conversationId))
             return BadRequest("ConversationId is required.");
+
+        var callerId = TellMe.UserId;
+        if (string.IsNullOrWhiteSpace(callerId))
+            return Unauthorized();
+
+        var callerUcId = $"{callerId}/{conversationId}".ChecksumId();
+        var callerUc = await _databaseContext.GetItemByIdAsync<UserConversation>(callerUcId);
+        if (callerUc == null)
+            return NotFound("Conversation not found.");
 
         limit = limit <= 0 ? 30 : Math.Min(limit, 100);
 
@@ -69,14 +79,33 @@ public class ChatController : ControllerBase
             ReplyToMessageId = m.ReplyToMessageId,
             ReplyToMessageContent = m.ReplyToMessageContent,
             SentAt = m.SentAt,
-            DeliveredTo = m.DeliveredTo
+            DeliveredTo = m.DeliveredTo,
+            ClientMessageId = m.ClientMessageId
         }).ToList();
+
+        // Catch-up delivered ack: a recipient who only ever loads via REST (never connected
+        // live when SendMessage broadcast NewMessage) would otherwise never register as
+        // delivered — ack every fetched message not already credited to this caller.
+        foreach (var m in page)
+        {
+            if (m.SenderId != callerId && !m.DeliveredTo.Contains(callerId))
+                await _databaseContext.AddToSetAsync<MessageModel>(m.Id, mm => mm.DeliveredTo, callerId);
+        }
+
+        int? peerLastReadMessageOrder = null;
+        if (!callerUc.IsGroup)
+        {
+            var allUcs = await _databaseContext.GetItemsAsync<UserConversation>();
+            var peerUc = allUcs.FirstOrDefault(uc => uc.ConversationId == conversationId && uc.UserId != callerId);
+            peerLastReadMessageOrder = peerUc?.LastReadMessageOrder;
+        }
 
         return Ok(new MessagesPageDto
         {
             Messages = messages,
             HasMore = hasMore,
-            NextCursor = messages.Count > 0 ? messages[0].Order : null
+            NextCursor = messages.Count > 0 ? messages[0].Order : null,
+            PeerLastReadMessageOrder = peerLastReadMessageOrder
         });
     }
 
@@ -104,11 +133,26 @@ public class ChatController : ControllerBase
         if (conversation == null)
             return NotFound("Conversation not found.");
 
-        conversation.MessageCnt++;
-        conversation.LastMessagePreview = request.Text.Length > 100
+        // Idempotent retry: a client that timed out on a send it doesn't know succeeded will
+        // retry with the same ClientMessageId — recognize it and return the original message
+        // instead of assigning a new Order/creating a duplicate.
+        if (!string.IsNullOrWhiteSpace(request.ClientMessageId))
+        {
+            var existing = await _databaseContext.GetItemsAsync<MessageModel>(
+                m => m.ConversationId == conversationId && m.ClientMessageId == request.ClientMessageId,
+                m => m.Order,
+                sortDescending: false,
+                limit: 1);
+            if (existing.Count > 0)
+            {
+                var dupNameMap = await GetNameMapAsync(new[] { existing[0].SenderId });
+                return Ok(ToMessageDto(existing[0], dupNameMap));
+            }
+        }
+
+        var preview = request.Text.Length > 100
             ? string.Concat(request.Text.AsSpan(0, 100), "…")
             : request.Text;
-        conversation.UpdatedAt = DateTime.UtcNow;
 
         string? replyToMessageContent = null;
         if (!string.IsNullOrWhiteSpace(request.ReplyToMessageId))
@@ -122,41 +166,39 @@ public class ChatController : ControllerBase
             }
         }
 
+        // Atomic $inc — a read-modify-write on Conversation.MessageCnt here would let two
+        // concurrent sends compute the same Order (and therefore the same deterministic
+        // message ID), the second silently overwriting the first's document.
+        var order = await _databaseContext.IncrementAsync<Conversation>(conversationId, c => c.MessageCnt);
+
         var message = new MessageModel
         {
             ConversationId = conversationId,
             SenderId = senderId,
             Type = MessageType.Text,
-            Order = conversation.MessageCnt,
+            Order = order,
             TextContent = request.Text,
+            ClientMessageId = request.ClientMessageId,
             ReplyToMessageId = replyToMessageContent != null ? request.ReplyToMessageId : null,
             ReplyToMessageContent = replyToMessageContent
         };
 
         await _databaseContext.SaveItemAsync(message);
-        await _databaseContext.SaveItemAsync(conversation);
+        // $set only — must not touch MessageCnt via a full-document replace, which would
+        // clobber the atomic increment above under concurrent sends.
+        await _databaseContext.SetFieldAsync<Conversation, string?>(conversationId, c => c.LastMessagePreview, preview);
+        await _databaseContext.SetFieldAsync<Conversation, DateTime>(conversationId, c => c.UpdatedAt, DateTime.UtcNow);
 
         var senderUcId = $"{senderId}/{conversationId}".ChecksumId();
         var senderUc = await _databaseContext.GetItemByIdAsync<UserConversation>(senderUcId);
         if (senderUc != null)
         {
-            senderUc.LastReadMessageOrder = conversation.MessageCnt;
+            senderUc.LastReadMessageOrder = order;
             await _databaseContext.SaveItemAsync(senderUc);
         }
 
         var nameMap = await GetNameMapAsync(new[] { senderId });
-        var dto = new MessageDto
-        {
-            Id = message.Id,
-            ConversationId = message.ConversationId,
-            SenderId = message.SenderId,
-            SenderName = nameMap.GetValueOrDefault(senderId, senderId),
-            Order = message.Order,
-            Text = message.TextContent,
-            ReplyToMessageId = message.ReplyToMessageId,
-            ReplyToMessageContent = message.ReplyToMessageContent,
-            SentAt = message.SentAt
-        };
+        var dto = ToMessageDto(message, nameMap);
 
         var memberIds = await GetConversationMemberIdsAsync(conversationId);
         await _hubContext.Clients.Groups(memberIds).SendAsync("NewMessage", dto);
@@ -176,7 +218,7 @@ public class ChatController : ControllerBase
                     conversationId,
                     conversationTitle: recipientUc?.Title ?? dto.SenderName,
                     senderName: dto.SenderName,
-                    preview: conversation.LastMessagePreview ?? dto.Text,
+                    preview: preview ?? dto.Text,
                     isGroup: recipientUc?.IsGroup ?? false);
             }
         }
@@ -187,6 +229,21 @@ public class ChatController : ControllerBase
 
         return Ok(dto);
     }
+
+    private static MessageDto ToMessageDto(MessageModel message, Dictionary<string, string> nameMap) => new()
+    {
+        Id = message.Id,
+        ConversationId = message.ConversationId,
+        SenderId = message.SenderId,
+        SenderName = nameMap.GetValueOrDefault(message.SenderId, message.SenderId),
+        Order = message.Order,
+        Text = message.TextContent,
+        ReplyToMessageId = message.ReplyToMessageId,
+        ReplyToMessageContent = message.ReplyToMessageContent,
+        SentAt = message.SentAt,
+        DeliveredTo = message.DeliveredTo,
+        ClientMessageId = message.ClientMessageId
+    };
 
     /// <summary>Every user (by UserId) who has this conversation in their list —
     /// used as the SignalR broadcast target, since each connection's own group
