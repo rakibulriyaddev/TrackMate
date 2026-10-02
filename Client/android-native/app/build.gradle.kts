@@ -29,8 +29,8 @@ android {
         applicationId = "com.trackmate.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "2.13.0"
+        versionCode = 18
+        versionName = "2.14.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
