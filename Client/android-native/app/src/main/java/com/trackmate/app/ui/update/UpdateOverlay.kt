@@ -1,43 +1,45 @@
 package com.trackmate.app.ui.update
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.trackmate.app.R
 import com.trackmate.app.core.util.UpdateSeverity
 import com.trackmate.app.data.repository.AppUpdateDownloadRepository
 import com.trackmate.app.data.repository.DownloadStatus
+import com.trackmate.app.ui.components.TmIconTile
+import com.trackmate.app.ui.components.TmPrimaryButton
+import com.trackmate.app.ui.theme.TmSpacing
+import com.trackmate.app.ui.theme.TrackMateTheme
 import kotlin.math.roundToInt
 
 /**
  * Root-level overlay — rendered as a Compose sibling of the NavHost in [com.trackmate.app
- * .MainActivity], not as a pushed/navigated screen — so it survives the Splash -> Login/Home
- * transition and stays on top regardless of the current route. Mirrors the Dart client's
- * `UpdateOverlay` (update_dialog.dart), including its rationale: a screen-level dialog would get
- * dismissed by navigation before the user ever saw it, so this renders unconditionally on top
- * instead.
+ * .MainActivity], not as a navigated screen — so it survives the Splash -> Login/Home transition
+ * and stays on top regardless of the current route (a screen-level dialog would get dismissed by
+ * navigation before the user ever saw it).
  *
  * Both severities are forced: the overlay blocks the screen underneath until an update is
  * actually installed. Tapping Update swaps the prompt for a progress view (Updating ->
@@ -49,6 +51,7 @@ import kotlin.math.roundToInt
 fun UpdateOverlay(viewModel: UpdateViewModel = hiltViewModel()) {
     val severity by viewModel.severity.collectAsState()
     val download by viewModel.downloadState.collectAsState()
+    val colors = TrackMateTheme.colors
 
     if (severity == null || severity == UpdateSeverity.NONE) return
 
@@ -58,72 +61,93 @@ fun UpdateOverlay(viewModel: UpdateViewModel = hiltViewModel()) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.54f)),
+            .background(colors.scrim)
+            // Swallow touches so nothing underneath is reachable.
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            modifier = Modifier.padding(horizontal = 40.dp, vertical = 24.dp),
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
+            modifier = Modifier.padding(horizontal = TmSpacing.xxl, vertical = TmSpacing.xl),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = colors.surface,
+            contentColor = colors.textPrimary,
         ) {
-            Column(modifier = Modifier.padding(24.dp).fillMaxWidth()) {
+            Column(modifier = Modifier.padding(TmSpacing.xl).fillMaxWidth()) {
+                TmIconTile(Icons.Outlined.SystemUpdate)
+                Spacer(Modifier.height(TmSpacing.lg))
+                val title = when (download.status) {
+                    DownloadStatus.DOWNLOADING -> R.string.update_title_updating
+                    DownloadStatus.INSTALLING, DownloadStatus.DONE -> R.string.update_title_installing
+                    DownloadStatus.IDLE, DownloadStatus.ERROR -> R.string.update_title_available
+                }
+                Text(stringResource(title), style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(TmSpacing.md))
                 when (download.status) {
                     DownloadStatus.DOWNLOADING -> {
-                        Text("Updating", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(20.dp))
+                        Spacer(Modifier.height(TmSpacing.sm))
                         LinearProgressIndicator(
                             progress = { if (download.progress > 0f) download.progress else 0f },
                             modifier = Modifier.fillMaxWidth(),
+                            color = colors.primary,
+                            trackColor = colors.surface2,
                         )
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(TmSpacing.sm))
                         Text(
-                            "${(download.progress * 100).roundToInt()}%",
+                            stringResource(R.string.update_progress, (download.progress * 100).roundToInt()),
                             style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary,
                         )
                     }
 
                     DownloadStatus.INSTALLING -> {
-                        Text("Installing", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(20.dp))
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(TmSpacing.sm))
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = colors.primary, trackColor = colors.surface2)
                     }
 
                     DownloadStatus.DONE -> {
-                        Text("Installing", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(20.dp))
-                        LinearProgressIndicator(progress = { 1f }, modifier = Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(TmSpacing.sm))
+                        LinearProgressIndicator(
+                            progress = { 1f },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = colors.primary,
+                            trackColor = colors.surface2,
+                        )
                     }
 
                     DownloadStatus.IDLE, DownloadStatus.ERROR -> {
-                        Text("Update available", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(16.dp))
-                        Text("A required update is available. Please update TrackMate to continue.")
+                        Text(
+                            stringResource(R.string.update_body),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary,
+                        )
                         if (download.status == DownloadStatus.ERROR) {
-                            Spacer(Modifier.height(12.dp))
+                            Spacer(Modifier.height(TmSpacing.md))
                             Text(
                                 if (exhausted) {
-                                    "Download failed after " +
-                                        "${AppUpdateDownloadRepository.MAX_DOWNLOAD_RETRIES} attempts. " +
-                                        "Please check your connection and restart the app."
+                                    stringResource(
+                                        R.string.update_failed_exhausted,
+                                        AppUpdateDownloadRepository.MAX_DOWNLOAD_RETRIES,
+                                    )
                                 } else {
-                                    "Download failed. Please try again."
+                                    stringResource(R.string.update_failed_retry)
                                 },
-                                color = Color(0xFFF44336),
-                                fontSize = 13.sp,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.danger,
                             )
                         }
-                        Spacer(Modifier.height(24.dp))
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            if (!exhausted) {
-                                TextButton(onClick = { viewModel.downloadAndInstall() }) {
-                                    Text(if (download.status == DownloadStatus.ERROR) "Retry" else "Update")
-                                }
-                            }
+                        if (!exhausted) {
+                            Spacer(Modifier.height(TmSpacing.xl))
+                            TmPrimaryButton(
+                                text = stringResource(
+                                    if (download.status == DownloadStatus.ERROR) R.string.action_retry else R.string.update_action_update,
+                                ),
+                                onClick = { viewModel.downloadAndInstall() },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
                     }
                 }
+                Spacer(Modifier.height(TmSpacing.xs))
             }
         }
     }

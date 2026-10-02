@@ -1,0 +1,10 @@
+<resources>
+    <string name="update_title_available">Update available</string>
+    <string name="update_title_updating">Updating</string>
+    <string name="update_title_installing">Installing</string>
+    <string name="update_body">A required update is available. Please update TrackMate to continue.</string>
+    <string name="update_failed_retry">Download failed. Please try again.</string>
+    <string name="update_failed_exhausted">Download failed after %1$d attempts. Check your connection and restart the app.</string>
+    <string name="update_action_update">Update</string>
+    <string name="update_progress">%1$d%%</string>
+</resources>
