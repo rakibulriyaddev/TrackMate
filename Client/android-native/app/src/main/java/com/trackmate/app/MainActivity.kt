@@ -8,6 +8,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -97,10 +98,15 @@ class MainActivity : ComponentActivity() {
     private var openHomeSignal = mutableStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Draw behind the system bars (forced on API 35 anyway); bar icon contrast follows the
+        // system light/dark setting, which is also what TrackMateTheme follows. Screens pad for
+        // the insets themselves via TmTopBar / navigationBarsPadding.
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         consumeOpenHomeExtra(intent)
         setContent {
-            TrackMateTheme {
+            // Light-only until every screen is migrated onto TrackMateTheme.colors.
+            TrackMateTheme(darkTheme = false) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     // UpdateOverlay is a Box sibling of the NavHost (not a NavHost destination) so
                     // it renders on top regardless of the current route and survives Splash ->

@@ -1,0 +1,6 @@
+<resources>
+    <!-- Dark counterpart of values/themes.xml — window background = TrackMateTheme dark `bg`. -->
+    <style name="Theme.TrackMate" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
+</resources>

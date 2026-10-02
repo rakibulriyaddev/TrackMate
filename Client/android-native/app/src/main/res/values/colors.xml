@@ -4,4 +4,6 @@
          android_12.color: "#0A1628") — the dark-navy splash background shown before the
          first Compose frame draws. -->
     <color name="splash_background">#0A1628</color>
+    <!-- TrackMateTheme light `bg` token (values-night overrides with the dark one). -->
+    <color name="window_background">#F0F2F5</color>
 </resources>

@@ -1,13 +1,11 @@
 <resources>
-    <!-- Android 12+ (API 31) SplashScreen API — mirrors the Dart client's
-         flutter_native_splash `android_12` config (pubspec.yaml: color "#0A1628"). Pre-31
-         devices fall back to the plain Theme.TrackMate in values/themes.xml (the OS still shows
-         its own default cold-start window there; Compose's own SplashScreen composable is what
-         actually matches Dart pixel-for-pixel once the first frame draws). -->
+    <!-- Android 12+ (API 31) SplashScreen API — dark-navy brand splash (`splash_background`)
+         with the launcher foreground as the icon, shown until Compose's own SplashScreen
+         composable draws. Pre-31 devices use values/themes.xml. -->
     <style name="Theme.TrackMate" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
         <item name="android:windowSplashScreenBackground">@color/splash_background</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_background</item>
-        <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>

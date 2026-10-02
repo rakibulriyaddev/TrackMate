@@ -1,8 +1,8 @@
 <resources>
+    <!-- Window background matches TrackMateTheme's light `bg` token so there's no white flash
+         before the first Compose frame. Status/nav bar styling is handled at runtime by
+         enableEdgeToEdge() in MainActivity. -->
     <style name="Theme.TrackMate" parent="android:Theme.Material.Light.NoActionBar">
-        <!-- Every screen has a light background (mirrors the Dart client's per-screen
-             SystemChrome.setSystemUIOverlayStyle(statusBarIconBrightness: dark) calls) — dark
-             status-bar icons app-wide instead of the OS default light/white icons. -->
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">@color/window_background</item>
     </style>
 </resources>
