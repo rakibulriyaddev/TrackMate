@@ -1,0 +1,18 @@
+<resources>
+    <string name="addconv_title">New message</string>
+    <string name="addconv_search_hint">Search by name…</string>
+    <string name="addconv_open_failed">Couldn\'t open the conversation. Try again.</string>
+    <string name="addconv_search_failed">Search failed. Check your connection and try again.</string>
+    <string name="addconv_hint_title">Find someone to chat with</string>
+    <string name="addconv_hint_body">Type a name to search.</string>
+    <string name="addconv_no_results_title">No users found</string>
+    <string name="addconv_no_results_body">Try a different name or username.</string>
+    <string name="addconv_location_prompt">Allow location \"all the time\" to see who\'s nearby</string>
+    <string name="addconv_location_enable">Enable</string>
+    <string name="addconv_nearby_closest">Closest: %1$s · %2$s</string>
+    <string name="addconv_cd_show_nearby">Show people near you</string>
+    <plurals name="addconv_nearby_count">
+        <item quantity="one">%d person near you</item>
+        <item quantity="other">%d people near you</item>
+    </plurals>
+</resources>

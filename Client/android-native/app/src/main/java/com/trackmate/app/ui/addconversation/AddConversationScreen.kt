@@ -4,44 +4,35 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.NavigateNext
 import androidx.compose.material.icons.filled.LocationOff
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.PersonSearch
+import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -52,40 +43,37 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import coil.compose.AsyncImagePainter
-import coil.compose.SubcomposeAsyncImage
-import coil.compose.SubcomposeAsyncImageContent
+import com.trackmate.app.R
 import com.trackmate.app.domain.model.Conversation
 import com.trackmate.app.domain.model.NearbyUser
+import com.trackmate.app.ui.components.TmAvatar
+import com.trackmate.app.ui.components.TmEmpty
+import com.trackmate.app.ui.components.TmError
+import com.trackmate.app.ui.components.TmIconTile
+import com.trackmate.app.ui.components.TmListRow
+import com.trackmate.app.ui.components.TmLoading
+import com.trackmate.app.ui.components.TmSearchField
+import com.trackmate.app.ui.components.TmSnackbarHost
+import com.trackmate.app.ui.components.TmTextButton
+import com.trackmate.app.ui.components.TmTopBar
+import com.trackmate.app.ui.theme.TmSize
+import com.trackmate.app.ui.theme.TmSpacing
+import com.trackmate.app.ui.theme.TrackMateTheme
 import kotlinx.coroutines.launch
 
-// ─────────────────────────────────────────────
-//  Design tokens — mirrors add_conversation_screen.dart's `_C`
-// ─────────────────────────────────────────────
-private object AddConversationColors {
-    val bg = Color(0xFFF0F2F5)
-    val surface = Color(0xFFFFFFFF)
-    val surface2 = Color(0xFFE8ECF2)
-    val border = Color(0xFFD4DAE6)
-    val accent = Color(0xFF2C4A8F)
-    val textPrimary = Color(0xFF0F1F3D)
-    val textSub = Color(0xFF5A6A85)
-    val textMuted = Color(0xFFAAB4C8)
-}
-
 /**
- * Ports `add_conversation_screen.dart` — a search field for starting a DM by username, plus a
- * "nearby" banner/sheet fed by 30s-polled `GET /api/social/users/nearby`, gated on
- * [AddConversationViewModel.locationAvailable] (mirrors `locationAvailableNotifier`) with an
- * "enable location" prompt shown in its place when location is off. No group-creation UI here —
- * that's not part of the Dart screen (see `AddConversationViewModel` doc comment).
+ * New message: a debounced username search for starting a DM, plus a "nearby" banner/sheet fed
+ * by the 30s-polled nearby-users endpoint. The banner is gated on
+ * [AddConversationViewModel.locationAvailable]; when location is off an "enable location" prompt
+ * takes its place. Group creation lives on Home's compose sheet, not here.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddConversationScreen(
     onBack: () -> Unit,
@@ -94,6 +82,8 @@ fun AddConversationScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val locationAvailable by viewModel.locationAvailable.collectAsState()
+    val colors = TrackMateTheme.colors
+    val context = LocalContext.current
     var showNearbySheet by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -106,61 +96,24 @@ fun AddConversationScreen(
         viewModel.startDm(userId) { result ->
             result.onSuccess(onDmStarted)
             result.onFailure {
-                scope.launch { snackbarHostState.showSnackbar("Could not open conversation") }
+                scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.addconv_open_failed)) }
             }
         }
     }
 
     Scaffold(
-        containerColor = AddConversationColors.bg,
-        snackbarHost = { SnackbarHost(snackbarHostState, modifier = Modifier.padding(16.dp)) },
-        topBar = {
-            Column {
-                TopAppBar(
-                    title = {
-                        Text(
-                            "New Message",
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.3).sp,
-                            color = AddConversationColors.textPrimary,
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
-                                tint = AddConversationColors.textPrimary,
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = AddConversationColors.bg,
-                        titleContentColor = AddConversationColors.textPrimary,
-                    ),
-                )
-                HorizontalDivider(color = AddConversationColors.border, thickness = 1.dp)
-            }
-        },
+        containerColor = colors.bg,
+        snackbarHost = { TmSnackbarHost(snackbarHostState) },
+        topBar = { TmTopBar(title = stringResource(R.string.addconv_title), onBack = onBack) },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            OutlinedTextField(
+            TmSearchField(
                 value = uiState.query,
                 onValueChange = viewModel::onQueryChanged,
-                modifier = Modifier.fillMaxWidth().padding(16.dp, 14.dp, 16.dp, 0.dp),
-                placeholder = { Text("Search by name...", color = AddConversationColors.textMuted, fontSize = 14.sp) },
-                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, color = AddConversationColors.textPrimary),
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = AddConversationColors.textMuted, modifier = Modifier.size(20.dp)) },
-                singleLine = true,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = AddConversationColors.surface,
-                    unfocusedContainerColor = AddConversationColors.surface,
-                    focusedBorderColor = AddConversationColors.accent.copy(alpha = 0.5f),
-                    unfocusedBorderColor = AddConversationColors.border,
-                    cursorColor = AddConversationColors.accent,
-                ),
+                placeholder = stringResource(R.string.addconv_search_hint),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = TmSpacing.gutter, top = TmSpacing.md, end = TmSpacing.gutter),
             )
 
             if (!locationAvailable) {
@@ -173,14 +126,39 @@ fun AddConversationScreen(
                 NearbyBanner(nearby = uiState.nearbyUsers, onClick = { showNearbySheet = true })
             }
 
-            Box(modifier = Modifier.fillMaxSize().padding(top = 8.dp)) {
-                when {
-                    uiState.isSearching -> CenteredProgress()
-                    uiState.searchError != null -> CenteredMessage(uiState.searchError!!)
-                    uiState.results.isEmpty() -> CenteredMessage(
-                        if (uiState.query.isBlank()) "Type a name to search" else "No users found",
+            val phase = when {
+                uiState.isSearching -> SearchPhase.Searching
+                uiState.searchError != null -> SearchPhase.Error
+                uiState.results.isEmpty() && uiState.query.isBlank() -> SearchPhase.Hint
+                uiState.results.isEmpty() -> SearchPhase.NoResults
+                else -> SearchPhase.Results
+            }
+            AnimatedContent(
+                targetState = phase,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "addConversationState",
+                modifier = Modifier.fillMaxSize().padding(top = TmSpacing.sm),
+            ) { state ->
+                when (state) {
+                    SearchPhase.Searching -> TmLoading()
+                    SearchPhase.Error -> TmError(
+                        onRetry = { viewModel.onQueryChanged(uiState.query) },
+                        message = stringResource(R.string.addconv_search_failed),
                     )
-                    else -> LazyColumn(contentPadding = PaddingValues(vertical = 0.dp)) {
+                    SearchPhase.Hint -> TmEmpty(
+                        icon = Icons.Outlined.PersonSearch,
+                        title = stringResource(R.string.addconv_hint_title),
+                        body = stringResource(R.string.addconv_hint_body),
+                    )
+                    SearchPhase.NoResults -> TmEmpty(
+                        icon = Icons.Outlined.SearchOff,
+                        title = stringResource(R.string.addconv_no_results_title),
+                        body = stringResource(R.string.addconv_no_results_body),
+                    )
+                    SearchPhase.Results -> LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = TmSpacing.lg),
+                    ) {
                         items(uiState.results, key = { it.id }) { user ->
                             PersonRow(
                                 photoUrl = user.photoUrl,
@@ -189,6 +167,7 @@ fun AddConversationScreen(
                                 subtitle = user.fullName,
                                 isBusy = uiState.startingDmForUserId == user.id,
                                 onClick = { startDm(user.id) },
+                                modifier = Modifier.animateItem(),
                             )
                         }
                     }
@@ -198,152 +177,92 @@ fun AddConversationScreen(
     }
 
     if (showNearbySheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showNearbySheet = false },
-            sheetState = rememberModalBottomSheetState(),
-            containerColor = AddConversationColors.surface,
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
-            dragHandle = {
-                Box(
-                    modifier = Modifier
-                        .padding(vertical = 12.dp)
-                        .size(width = 36.dp, height = 4.dp)
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
-                        .background(AddConversationColors.border),
-                )
+        NearbySheet(
+            nearby = uiState.nearbyUsers,
+            startingDmForUserId = uiState.startingDmForUserId,
+            onSelect = { user ->
+                showNearbySheet = false
+                startDm(user.id)
             },
-        ) {
-            Text(
-                text = nearbyCountLabel(uiState.nearbyUsers.size),
-                modifier = Modifier.padding(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 8.dp),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = AddConversationColors.textPrimary,
-            )
-            LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
-                items(uiState.nearbyUsers, key = { it.id }) { user ->
-                    PersonRow(
-                        photoUrl = user.photoUrl,
-                        initial = user.avatarInitial,
-                        title = user.displayName,
-                        subtitle = user.distanceLabel,
-                        isBusy = uiState.startingDmForUserId == user.id,
-                        trailing = { DistancePill(user.distanceLabel) },
-                        onClick = {
-                            showNearbySheet = false
-                            startDm(user.id)
-                        },
-                    )
-                }
-            }
-        }
+            onDismiss = { showNearbySheet = false },
+        )
     }
 }
 
-private fun nearbyCountLabel(count: Int): String =
-    if (count == 1) "1 person near you" else "$count people near you"
+private enum class SearchPhase { Searching, Error, Hint, NoResults, Results }
 
+/** Shown in place of the nearby banner while location is unavailable. */
 @Composable
 private fun LocationPrompt(onEnable: () -> Unit) {
+    val colors = TrackMateTheme.colors
+    val shape = MaterialTheme.shapes.medium
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp, 12.dp, 16.dp, 0.dp)
-            .border(1.dp, AddConversationColors.border, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(start = TmSpacing.gutter, top = TmSpacing.md, end = TmSpacing.gutter)
+            .clip(shape)
+            .background(colors.surface)
+            .border(TmSize.hairline, colors.border, shape)
+            .padding(start = TmSpacing.md, top = TmSpacing.sm, bottom = TmSpacing.sm, end = TmSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
-                .background(AddConversationColors.surface2),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Filled.LocationOff, contentDescription = null, tint = AddConversationColors.textMuted, modifier = Modifier.size(16.dp))
-        }
+        TmIconTile(Icons.Filled.LocationOff, tint = colors.textMuted, container = colors.surface2)
         Text(
-            "Allow location \"all the time\" to see who's nearby",
-            modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = AddConversationColors.textSub,
+            text = stringResource(R.string.addconv_location_prompt),
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.textSecondary,
+            modifier = Modifier.weight(1f).padding(horizontal = TmSpacing.md),
         )
-        TextButton(onClick = onEnable) {
-            Text("Enable", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = AddConversationColors.accent)
-        }
+        TmTextButton(text = stringResource(R.string.addconv_location_enable), onClick = onEnable)
     }
 }
 
-@Composable
-private fun CenteredProgress() {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(color = AddConversationColors.accent, strokeWidth = 2.dp)
-    }
-}
-
-@Composable
-private fun CenteredMessage(text: String) {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(text, color = AddConversationColors.textMuted, fontSize = 14.sp)
-    }
-}
-
+/** Tappable summary of nearby users (count + closest) that opens [NearbySheet]. */
 @Composable
 private fun NearbyBanner(nearby: List<NearbyUser>, onClick: () -> Unit) {
+    val colors = TrackMateTheme.colors
+    val shape = MaterialTheme.shapes.medium
     val closest = nearby.first()
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp, 12.dp, 16.dp, 0.dp)
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-            .background(AddConversationColors.accent.copy(alpha = 0.08f))
-            .border(1.dp, AddConversationColors.accent.copy(alpha = 0.25f), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 11.dp),
+            .padding(start = TmSpacing.gutter, top = TmSpacing.md, end = TmSpacing.gutter)
+            .clip(shape)
+            .background(colors.primarySoft)
+            .clickable(
+                role = Role.Button,
+                onClickLabel = stringResource(R.string.addconv_cd_show_nearby),
+                onClick = onClick,
+            )
+            .padding(horizontal = TmSpacing.md, vertical = TmSpacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(AddConversationColors.accent),
-        )
-        Column(modifier = Modifier.weight(1f).padding(horizontal = 10.dp)) {
+        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(colors.primary))
+        Column(modifier = Modifier.weight(1f).padding(horizontal = TmSpacing.md)) {
             Text(
-                nearbyCountLabel(nearby.size),
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = AddConversationColors.accent,
+                text = pluralStringResource(R.plurals.addconv_nearby_count, nearby.size, nearby.size),
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.onPrimarySoft,
             )
             Text(
-                "Closest: ${closest.displayName} · ${closest.distanceLabel}",
-                fontSize = 11.sp,
-                color = AddConversationColors.textSub,
+                text = stringResource(R.string.addconv_nearby_closest, closest.displayName, closest.distanceLabel),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
             )
         }
         Icon(
             Icons.AutoMirrored.Filled.NavigateNext,
             contentDescription = null,
-            tint = AddConversationColors.accent,
-            modifier = Modifier.size(18.dp),
+            tint = colors.onPrimarySoft,
+            modifier = Modifier.size(TmSize.iconSm),
         )
     }
 }
 
-@Composable
-private fun DistancePill(label: String) {
-    Box(
-        modifier = Modifier
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(999.dp))
-            .background(AddConversationColors.accent.copy(alpha = 0.1f))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-    ) {
-        Text(label, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = AddConversationColors.accent)
-    }
-}
-
-/** Shared row for a person entry — used by search results and the nearby-users sheet. */
+/**
+ * Shared row for a person entry — search results and the nearby-users sheet. Shows a spinner
+ * while a DM with this person is being opened ([isBusy]), otherwise [trailing] or a chevron.
+ */
 @Composable
 fun PersonRow(
     photoUrl: String?,
@@ -352,59 +271,32 @@ fun PersonRow(
     subtitle: String?,
     isBusy: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    Column {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(enabled = !isBusy, onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
-                    .background(AddConversationColors.accent.copy(alpha = 0.1f))
-                    .border(1.dp, AddConversationColors.accent.copy(alpha = 0.2f), androidx.compose.foundation.shape.RoundedCornerShape(14.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (!photoUrl.isNullOrEmpty()) {
-                    SubcomposeAsyncImage(
-                        model = photoUrl,
-                        contentDescription = null,
-                        modifier = Modifier.size(46.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.5.dp)),
-                    ) {
-                        if (painter.state is AsyncImagePainter.State.Error) {
-                            Text(initial, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = AddConversationColors.accent)
-                        } else {
-                            SubcomposeAsyncImageContent()
-                        }
-                    }
-                } else {
-                    Text(initial, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = AddConversationColors.accent)
-                }
+    val colors = TrackMateTheme.colors
+    TmListRow(
+        modifier = modifier,
+        title = title,
+        subtitle = subtitle?.takeIf { it.isNotEmpty() },
+        onClick = if (isBusy) null else onClick,
+        divider = true,
+        leading = { TmAvatar(name = title, photoUrl = photoUrl, initial = initial) },
+        trailing = {
+            when {
+                isBusy -> CircularProgressIndicator(
+                    color = colors.primary,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(TmSize.iconSm),
+                )
+                trailing != null -> trailing()
+                else -> Icon(
+                    Icons.AutoMirrored.Filled.NavigateNext,
+                    contentDescription = null,
+                    tint = colors.textMuted,
+                    modifier = Modifier.size(TmSize.iconSm),
+                )
             }
-
-            Column(
-                modifier = Modifier.weight(1f).padding(horizontal = 14.dp),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = AddConversationColors.textPrimary)
-                if (!subtitle.isNullOrEmpty()) {
-                    Text(subtitle, fontSize = 12.sp, color = AddConversationColors.textSub)
-                }
-            }
-
-            if (isBusy) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp), color = AddConversationColors.accent, strokeWidth = 2.dp)
-            } else if (trailing != null) {
-                trailing()
-            } else {
-                Icon(Icons.AutoMirrored.Filled.NavigateNext, contentDescription = null, tint = AddConversationColors.textMuted, modifier = Modifier.size(18.dp))
-            }
-        }
-        HorizontalDivider(color = AddConversationColors.border, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
-    }
+        },
+    )
 }
