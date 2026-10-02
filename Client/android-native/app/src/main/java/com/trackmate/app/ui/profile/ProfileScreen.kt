@@ -1,64 +1,43 @@
 package com.trackmate.app.ui.profile
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.navigation.compose.hiltViewModel
-
-// ─────────────────────────────────────────────
-//  Design tokens — mirrors HomeColors/AddConversationColors (same palette, per-file convention)
-// ─────────────────────────────────────────────
-private object ProfileColors {
-    val bg = Color(0xFFF0F2F5)
-    val border = Color(0xFFD4DAE6)
-    val accent = Color(0xFF2C4A8F)
-    val textPrimary = Color(0xFF0F1F3D)
-    val textSub = Color(0xFF5A6A85)
-    val danger = Color(0xFFC0392B)
-}
+import com.trackmate.app.R
+import com.trackmate.app.ui.components.TmAvatar
+import com.trackmate.app.ui.components.TmLogoutDialog
+import com.trackmate.app.ui.components.TmPrimaryButton
+import com.trackmate.app.ui.components.TmTopBar
+import com.trackmate.app.ui.theme.TmSize
+import com.trackmate.app.ui.theme.TmSpacing
+import com.trackmate.app.ui.theme.TrackMateTheme
 
 /**
- * Bare-bones profile screen reachable from the Home drawer — shows the signed-in user's initial
- * avatar, display name, user id, and a Logout button. Reacts to logout itself (rather than relying
- * on HomeScreen's own [LaunchedEffect]) since Navigation Compose disposes Home's composition while
- * this screen is on top of it.
+ * Profile, reachable from the Home drawer: the signed-in user's avatar and display name, plus a
+ * confirmed Log out. Reacts to logout itself (rather than relying on HomeScreen's own
+ * [LaunchedEffect]) since Navigation Compose disposes Home's composition while this screen is on
+ * top of it.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(
     onBack: () -> Unit,
@@ -66,83 +45,53 @@ fun ProfileScreen(
     viewModel: ProfileViewModel = hiltViewModel(),
 ) {
     val user by viewModel.user.collectAsState()
+    val colors = TrackMateTheme.colors
+    var showLogoutConfirm by remember { mutableStateOf(false) }
 
     LaunchedEffect(user) {
         if (user == null) onLoggedOut()
     }
 
     Scaffold(
-        containerColor = ProfileColors.bg,
-        topBar = {
-            Column {
-                TopAppBar(
-                    title = {
-                        Text(
-                            "Profile",
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = ProfileColors.textPrimary,
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
-                                tint = ProfileColors.textPrimary,
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = ProfileColors.bg,
-                        titleContentColor = ProfileColors.textPrimary,
-                    ),
-                )
-                HorizontalDivider(color = ProfileColors.border, thickness = 1.dp)
-            }
-        },
+        containerColor = colors.bg,
+        topBar = { TmTopBar(title = stringResource(R.string.profile_title), onBack = onBack) },
     ) { padding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = TmSpacing.xl),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(24.dp))
-            Box(
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(CircleShape)
-                    .background(ProfileColors.accent.copy(alpha = 0.1f))
-                    .border(1.dp, ProfileColors.accent.copy(alpha = 0.2f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = user?.displayName?.trim()?.firstOrNull()?.uppercaseChar()?.toString() ?: "?",
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = ProfileColors.accent,
-                )
-            }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(TmSpacing.xxl))
+            TmAvatar(name = user?.displayName, photoUrl = null, size = TmSize.avatarXl)
+            Spacer(Modifier.height(TmSpacing.lg))
             Text(
-                user?.displayName.orEmpty(),
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = ProfileColors.textPrimary,
+                text = user?.displayName.orEmpty(),
+                style = MaterialTheme.typography.headlineSmall,
+                color = colors.textPrimary,
+                textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(4.dp))
-            Text(user?.userId.orEmpty(), fontSize = 12.sp, color = ProfileColors.textSub)
-            Spacer(Modifier.height(32.dp))
-            OutlinedButton(
-                onClick = viewModel::logout,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = ProfileColors.danger),
-                border = BorderStroke(1.dp, ProfileColors.danger),
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
-            ) {
-                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Logout", fontWeight = FontWeight.Bold)
-            }
+            Spacer(Modifier.weight(1f))
+            TmPrimaryButton(
+                text = stringResource(R.string.action_logout),
+                onClick = { showLogoutConfirm = true },
+                destructive = true,
+                leadingIcon = Icons.AutoMirrored.Filled.Logout,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = TmSpacing.xl),
+            )
         }
+    }
+
+    if (showLogoutConfirm) {
+        TmLogoutDialog(
+            onConfirm = {
+                showLogoutConfirm = false
+                viewModel.logout()
+            },
+            onDismiss = { showLogoutConfirm = false },
+        )
     }
 }
