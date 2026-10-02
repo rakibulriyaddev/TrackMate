@@ -1,0 +1,30 @@
+<resources>
+    <!-- Chrome -->
+    <string name="map_count_on_map">%1$d / %2$d on map</string>
+    <string name="map_empty_no_locations">No locations shared yet</string>
+    <string name="map_error_refresh">Couldn\'t refresh locations</string>
+    <string name="map_cd_recenter">Re-center on me</string>
+    <string name="map_cd_fit_everyone">Show everyone</string>
+    <string name="map_cd_show_on_map">Show on map</string>
+    <string name="map_you">You</string>
+
+    <!-- Navigation -->
+    <string name="map_nav_to">To %1$s</string>
+    <string name="map_nav_finding_route">Finding route…</string>
+    <string name="map_nav_route_unavailable">Route unavailable</string>
+    <string name="map_cd_stop_navigation">Stop navigation</string>
+    <string name="map_action_navigate">Navigate</string>
+    <string name="map_action_stop">Stop</string>
+    <string name="map_route_summary">%1$s · %2$s</string>
+    <string name="map_distance_m">%1$d m</string>
+    <string name="map_distance_km">%1$.1f km</string>
+    <string name="map_duration_min">%1$d min</string>
+    <string name="map_duration_hr_min">%1$d hr %2$d min</string>
+
+    <!-- Transient messages -->
+    <string name="map_toast_me_no_location">You haven\'t shared your location yet</string>
+    <string name="map_toast_member_no_location">%1$s hasn\'t shared their location yet</string>
+    <string name="map_toast_member_stopped_sharing">%1$s is no longer sharing their location</string>
+    <string name="map_toast_route_failed">Could not calculate a route</string>
+    <string name="map_toast_my_location_unknown">Your location isn\'t available yet</string>
+</resources>

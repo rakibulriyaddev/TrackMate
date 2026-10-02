@@ -9,6 +9,7 @@ import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import com.trackmate.app.R
 import com.trackmate.app.core.util.GeoUtils
 import com.trackmate.app.data.repository.RouteRepository
 import com.trackmate.app.data.repository.SocialRepository
@@ -18,6 +19,7 @@ import com.trackmate.app.ui.auth.AuthStateHolder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -39,37 +41,38 @@ import kotlin.coroutines.resumeWithException
 /** One-shot camera commands the Composable side consumes to drive the underlying `MapView`. */
 sealed class MapCameraEvent {
     data class MoveTo(val point: GeoPoint, val zoom: Double) : MapCameraEvent()
-    data class FitPoints(val points: List<GeoPoint>) : MapCameraEvent()
+
+    /** Fit [points] inside the area not covered by the map chrome, never zooming past [maxZoom]. */
+    data class FitPoints(val points: List<GeoPoint>, val maxZoom: Double = MapCameraEvent.MAX_FIT_ZOOM) : MapCameraEvent()
+
+    companion object {
+        const val MAX_FIT_ZOOM = 17.0
+    }
 }
 
 data class MapUiState(
     val group: Group = Group(id = "", name = ""),
+    /** True until the first member fetch has finished (successfully or not). */
+    val isLoading: Boolean = true,
+    /** Set when the latest fetch failed; the last good [group] stays visible underneath. */
+    val error: String? = null,
     val selected: GroupMember? = null,
     val navTarget: GroupMember? = null,
     val routePoints: List<GeoPoint> = emptyList(),
     val routeDistanceM: Double? = null,
     val routeDurationS: Double? = null,
     val routeLoading: Boolean = false,
-    val toastMessage: String? = null,
-    val toastVisible: Boolean = false,
 ) {
     val membersWithLocation: List<GroupMember> get() = group.membersWithLocation
 }
 
 /**
- * Ports `map_tab.dart`'s `_MapTabState` — member-location polling, member selection, toasts, and
- * OSRM in-app navigation routing. `conversationId`/`groupId`/`isGroup` are read from the same
- * nav-arg `SavedStateHandle` as [com.trackmate.app.ui.conversation.ConversationViewModel] (both
- * are `hiltViewModel()`-scoped to the same nav back-stack entry).
+ * Map tab state: member-location polling (30s), selection, transient messages, camera commands,
+ * and OSRM in-app navigation routing. `conversationId`/`groupId`/`isGroup` come from the same
+ * nav-arg `SavedStateHandle` as [com.trackmate.app.ui.conversation.ConversationViewModel].
  *
- * Deviation from the Dart source (documented, not a bug): in `map_tab.dart`, only *group*
- * conversations are polled by this widget — a DM's location is polled by the surrounding
- * `ConversationScreen` (`_fetchDmLocation`, every 30s) and pushed down via `didUpdateWidget`,
- * shared with the app-bar distance subtitle. The native `ConversationScreen.kt` doesn't yet own
- * that shared poll (no app-bar distance subtitle has been ported), so this view model polls
- * `getDmLocation` itself every 30s for DM conversations too — otherwise the map would show a
- * single static snapshot with no live updates. Revisit once/if the app-bar subtitle is ported,
- * to avoid two independent 30s pollers hitting the same endpoint.
+ * DMs are polled here too (`getDmLocation`), since `ConversationScreen` doesn't own a shared
+ * location poll — if it ever does, drop this one to avoid two 30s pollers on the same endpoint.
  */
 @HiltViewModel
 class MapViewModel @Inject constructor(
@@ -95,15 +98,26 @@ class MapViewModel @Inject constructor(
     )
     val cameraEvents: SharedFlow<MapCameraEvent> = _cameraEvents.asSharedFlow()
 
+    private val _messages = MutableSharedFlow<String>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+
+    /** Transient snackbar messages ("X hasn't shared their location yet", route failures…). */
+    val messages: SharedFlow<String> = _messages.asSharedFlow()
+
     private val fusedLocationClient: FusedLocationProviderClient by lazy {
         LocationServices.getFusedLocationProviderClient(appContext)
     }
 
     val myUserId: String? get() = authStateHolder.user.value?.userId
 
-    private var toastJob: kotlinx.coroutines.Job? = null
+    private var pollJob: Job? = null
 
-    /** The Dhaka fallback used by `map_tab.dart::_initialCenter` when nobody has a location yet. */
+    /** Whether the camera has been framed on the members once — done after the first fetch with locations. */
+    private var framedInitial = false
+
+    /** Camera start point before any data arrives: first member with a location, else Dhaka. */
     val initialCenter: GeoPoint
         get() {
             val withLoc = _uiState.value.group.members.firstOrNull { it.hasLocation }
@@ -112,15 +126,25 @@ class MapViewModel @Inject constructor(
         }
 
     init {
-        viewModelScope.launch {
+        startPolling()
+    }
+
+    /** Fetch now, then every [POLL_INTERVAL_MS]. Restarting resets the cadence. */
+    private fun startPolling() {
+        pollJob?.cancel()
+        pollJob = viewModelScope.launch {
             refreshMembers()
-            // Mirrors Timer.periodic — the first tick fires 30s *after* the initial fetch above,
-            // not immediately.
             while (isActive) {
                 delay(POLL_INTERVAL_MS)
                 refreshMembers()
             }
         }
+    }
+
+    /** Re-fetch immediately after a failure (the error banner's Retry). */
+    fun retry() {
+        _uiState.update { it.copy(error = null) }
+        startPolling()
     }
 
     private suspend fun refreshMembers() {
@@ -131,12 +155,23 @@ class MapViewModel @Inject constructor(
                     val members = socialRepository.getDmLocation(conversationId)
                     Group(id = conversationId, name = _uiState.value.group.name, members = members)
                 }
-                else -> return
+                else -> {
+                    _uiState.update { it.copy(isLoading = false) }
+                    return
+                }
             }
-            _uiState.update { it.copy(group = fresh) }
+            _uiState.update { it.copy(group = fresh, isLoading = false, error = null) }
             syncNavTarget()
+            if (!framedInitial && fresh.membersWithLocation.isNotEmpty()) {
+                framedInitial = true
+                frameMembers(fresh.membersWithLocation)
+            }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
-            // Silently ignore polling errors, matching map_tab.dart::_pollLocations.
+            _uiState.update {
+                it.copy(isLoading = false, error = appContext.getString(R.string.map_error_refresh))
+            }
         }
     }
 
@@ -150,11 +185,11 @@ class MapViewModel @Inject constructor(
                 _cameraEvents.emit(MapCameraEvent.MoveTo(GeoPoint(location.latitude, location.longitude), 15.5))
             }
         } else {
-            showToast(
+            showMessage(
                 if (isMe(member)) {
-                    "You haven't shared your location yet"
+                    appContext.getString(R.string.map_toast_me_no_location)
                 } else {
-                    "${member.name} hasn't shared their location yet"
+                    appContext.getString(R.string.map_toast_member_no_location, member.name)
                 },
             )
         }
@@ -162,6 +197,40 @@ class MapViewModel @Inject constructor(
 
     fun clearSelection() {
         _uiState.update { it.copy(selected = null) }
+    }
+
+    /** Animate to my last uploaded location, or explain why there's nothing to center on. */
+    fun recenterOnMe() {
+        val mine = _uiState.value.group.members.firstOrNull { it.userId == myUserId }?.location
+        if (mine == null) {
+            showMessage(appContext.getString(R.string.map_toast_my_location_unknown))
+            return
+        }
+        viewModelScope.launch {
+            _cameraEvents.emit(MapCameraEvent.MoveTo(GeoPoint(mine.latitude, mine.longitude), 16.0))
+        }
+    }
+
+    /** Fit every member with a location on screen (just centers when there's only one). */
+    fun fitEveryone() {
+        val withLocation = _uiState.value.membersWithLocation
+        if (withLocation.isEmpty()) {
+            showMessage(appContext.getString(R.string.map_empty_no_locations))
+            return
+        }
+        frameMembers(withLocation)
+    }
+
+    private fun frameMembers(members: List<GroupMember>) {
+        val points = members.mapNotNull { m -> m.location?.let { GeoPoint(it.latitude, it.longitude) } }
+        val distinct = points.distinctBy { it.latitude to it.longitude }
+        viewModelScope.launch {
+            when {
+                distinct.isEmpty() -> Unit
+                distinct.size == 1 -> _cameraEvents.emit(MapCameraEvent.MoveTo(distinct.first(), 15.5))
+                else -> _cameraEvents.emit(MapCameraEvent.FitPoints(distinct))
+            }
+        }
     }
 
     fun distanceLabelFor(member: GroupMember): String? {
@@ -207,7 +276,7 @@ class MapViewModel @Inject constructor(
         if (fresh == null || !fresh.hasLocation) {
             val name = target.name
             stopNavigation()
-            showToast("$name is no longer sharing their location")
+            showMessage(appContext.getString(R.string.map_toast_member_stopped_sharing, name))
             return
         }
         _uiState.update { it.copy(navTarget = fresh) }
@@ -271,23 +340,16 @@ class MapViewModel @Inject constructor(
             if (_uiState.value.navTarget?.userId != target.userId) return
             _uiState.update { it.copy(routeLoading = false) }
             // Only surface the error on the initial tap — silent on background refreshes so a
-            // flaky network doesn't spam toasts every 30s.
+            // flaky network doesn't spam a message every 30s.
             if (fitCamera) {
                 stopNavigation()
-                showToast("Could not calculate a route")
+                showMessage(appContext.getString(R.string.map_toast_route_failed))
             }
         }
     }
 
-    // ── Toast ──────────────────────────────────────
-
-    private fun showToast(message: String) {
-        toastJob?.cancel()
-        _uiState.update { it.copy(toastMessage = message, toastVisible = true) }
-        toastJob = viewModelScope.launch {
-            delay(2_200)
-            _uiState.update { it.copy(toastVisible = false) }
-        }
+    private fun showMessage(message: String) {
+        _messages.tryEmit(message)
     }
 
     companion object {
