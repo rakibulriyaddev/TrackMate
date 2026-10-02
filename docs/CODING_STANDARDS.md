@@ -47,13 +47,21 @@ catch (Exception) { return BadRequest(...); }
 
 **Navigation** — Navigation Compose (`androidx.navigation.compose.NavHost`), routes as string constants in a private `Routes` object in `MainActivity.kt`, not GoRouter. No auth-redirect-on-every-navigation guard — the initial destination is decided once by `SplashViewModel`, not re-evaluated per navigation event.
 
-**Widgets/UI** — Jetpack Compose `@Composable` functions, one screen per file under `ui/<feature>/`, `ViewModel` injected via `hiltViewModel()`.
+**Widgets/UI** — Jetpack Compose `@Composable` functions under `ui/<feature>/`, `ViewModel` injected via `hiltViewModel()`. The screen composable keeps the feature's name (`HomeScreen.kt`). When a screen file grows past ~500 lines, split its sub-composables into sibling files in the same package (`HomeDrawer.kt`, `MessageRow.kt`, `MapBottomSheet.kt`) as `internal`/`private` composables. Design-system rules (see [ARCHITECTURE.md](ARCHITECTURE.md#ui-design-system)):
+- **Colors**: take every color from `TrackMateTheme.colors` and never declare a `Color(0x…)` or private `*Colors` object in a screen. The one exception is third-party brand colors, such as the Google sign-in button. Text on `primary` uses `onPrimary`. Check both light and dark.
+- **Type**: use a `MaterialTheme.typography` role and never a literal `fontSize`/`.sp`. Adjust weight or color with `.copy(...)` at the call site.
+- **Spacing and shapes**: prefer `TmSpacing`/`TmSize` over literal dp, and `MaterialTheme.shapes`/`TmShapes` over inline `RoundedCornerShape`.
+- **Components**: reach for `ui/components/` first: `TmTopBar`, `TmAvatar`, `TmPrimaryButton`, `TmLoading`/`TmError`/`TmEmpty`, `TmModalSheet`, `TmListRow`, `TmConfirmDialog`, `TmSnackbarHost`. If one doesn't fit, extend it or add a private helper in the feature package; don't fork a new look.
+- **Insets**: the app is edge-to-edge. Top bars handle the status bar (`TmTopBar` does it for you). Bottom-anchored content adds `navigationBarsPadding()` (plus `imePadding()` near inputs). Don't double-pad content inside a `Scaffold`, which already applies its own insets.
+- **Strings**: every user-visible string goes through `stringResource`, kept in `res/values/strings_<screen>.xml` with a screen prefix (`home_`, `chat_`, `map_`). Shared labels (`action_retry`, `cd_back`, …) live in `strings.xml`. A ViewModel that needs a message resolves it through an injected `@ApplicationContext` (`MapViewModel`, `GroupManageViewModel`).
+- **Accessibility**: every interactive icon gets a `contentDescription`. Custom clickables pass `role = Role.Button` (or `Role.Tab` for segmented toggles). Touch targets are at least 48dp.
+- **State changes**: loading, error and content states crossfade with `AnimatedContent`, and list items use `Modifier.animateItem()`.
 
 **Maps** — `osmdroid`, not Google Maps and not the old `flutter_map`. Don't assume a Google Maps API key is involved. Tile source is osmdroid's built-in `TileSourceFactory.MAPNIK` (standard OSM, free and keyless) — don't reintroduce the CartoDB Voyager raster tiles (`basemaps.cartocdn.com`) tried early on; CARTO now gates that endpoint behind an API key and unauthenticated requests come back as a rejection-watermark tile instead of imagery (see [DECISIONS.md](DECISIONS.md)).
 
-**Linting** — no ktlint/detekt configured. `./gradlew assembleDebug` (compile only) is the current bar for "frontend work done" and what CI/the pre-commit hook run — there's no lint-level gate yet, unlike the old `flutter analyze`.
+**Linting** — no ktlint/detekt configured. `./gradlew assembleDebug` (compile only) is the current bar for "frontend work done" and what CI/the pre-commit hook run — there's no lint-level gate yet, unlike the old `flutter analyze`. Android Lint (`./gradlew :app:lintDebug`) can be run by hand but currently fails on a pre-existing `NewApi` error (`LocationAvailabilityMonitor.isLocationEnabled`, API 28 vs minSdk 26) — fix that before making lint a gate.
 
-**Tests** — `build.gradle.kts` has JUnit4/Espresso/Compose-UI-test dependencies declared, but no `src/test`/`src/androidTest` files exist yet. Don't assume test coverage exists when reasoning about safety of a change (same caution as the backend, above).
+**Tests** — `build.gradle.kts` has JUnit4/Espresso/Compose-UI-test dependencies declared. The only tests so far are JVM unit tests under `src/test/` (`RelativeTimeTest`, run with `./gradlew :app:testDebugUnitTest`), and there are no `src/androidTest` files. Pure formatting/logic helpers should get a unit test alongside them. Coverage is otherwise near zero, so don't assume tests protect a change (same caution as the backend, above).
 
 ## Cross-cutting
 

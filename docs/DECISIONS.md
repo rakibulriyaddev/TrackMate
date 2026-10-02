@@ -4,6 +4,22 @@ Why things are the way they are — architecture/process choices that aren't obv
 
 ---
 
+### 2026-10-02 — UI unified on one navy design system; dark mode enabled; Inter bundled
+**Decision**:
+- **Design system**: replaced the nine per-screen private color objects with a single token layer (`ui/theme/` — `TrackMateColors` light + dark, Inter type scale, shapes, spacing) and a shared component library (`ui/components/`). Every screen was migrated onto both.
+- **Brand color**: the brand is the navy/indigo family (`#2C4A8F`) that Home, Groups, Add Conversation, Profile and Login already used. Chat's olive-green palette with its serif title and Splash's cyan accents were dropped. Splash keeps its dark-navy look in both themes, now tinted with navy "glow" tokens.
+- **Dark mode**: `TrackMateTheme` follows the system light/dark setting.
+- **Font**: Inter (SIL OFL, rsms/inter v4.1) is bundled as four static TTFs in `res/font/`. It is not loaded through the downloadable Google Fonts provider.
+- **Text and layout**: UI text moved into `strings_<screen>.xml`, and the activity runs edge-to-edge.
+
+**Why**:
+- **Consistency**: three unrelated palettes made the app read as three different products, and every screen re-implemented the same avatar, buttons and state views slightly differently. One token layer plus shared components makes visual changes one-place edits.
+- **Dark mode was safe to reverse**: the app had been deliberately light-only, per the old `AppTheme.kt` header comment. The reason was that screens hardcoded light palettes, so only stock-themed widgets flipped dark — a half-dark, half-light app. With every screen on `TrackMateTheme.colors`, both themes render consistently, so that reason no longer applies.
+- **Bundled font**: a bundled font renders on the first frame with no Play Services dependency or Roboto flash, for about 1.6MB of APK.
+- **Edge-to-edge**: targetSdk 35 forces edge-to-edge on Android 15 anyway, so handling the insets explicitly was required regardless.
+
+**Commit**: `61ec58e` (foundation) through `cf95ac0` (dark mode enabled).
+
 ### 2026-08-31 — Native port's location re-prompt gap closed
 **Decision**: Added `LocationAvailabilityMonitor.serviceEnabled` (a standalone `StateFlow`, separate from the existing permission-folded `available`) plus two new classes — `LocationResolutionViewModel` and `LocationResolutionPrompt` (`ui/location/`), mounted as a fourth root-level sibling in `MainActivity` alongside `UpdateOverlay`/`GlobalErrorSnackbarHost`. Together they re-trigger Play Services' native "Turn on device location?" resolution dialog (the same one Google Maps shows) any time the OS location toggle is switched off during an already-running session, not just at the one-time Splash gate. Two guard flags (`hasEverBeenEnabled`, `promptedForCurrentOutage`) prevent double-prompting alongside Splash's own gate and cap re-prompting to once per continuous off-stretch. The trigger fires on two paths: a foreground true→false edge on `serviceEnabled`, and a `ProcessLifecycleOwner` foreground-resume check (same idiom as `ChatHubLifecycleManager`'s existing force-reconnect-on-resume) for the case where location was switched off while the app was minimized — a resolution dialog cannot appear over a backgrounded app at all, so resume is the earliest point it validly can.
 **Why**: The 2026-07-25 entry below documented this re-prompt behavior for the Flutter client, but the native Kotlin rewrite only ever ported the one-time Splash gate — toggling location off mid-session silently stopped `LocationForegroundService` with zero user-facing prompt. Closing this restores the original "location must stay on for the app's entire session" intent for the native app, not just at cold start.

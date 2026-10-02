@@ -18,6 +18,7 @@ A real-time location-sharing and group chat mobile app.
 - **Real-Time Chat** — messages delivered instantly via SignalR WebSocket push (no polling); swipe a message to reply inline
 - **Push Notifications** — FCM push for new chat messages when the app isn't in the foreground on that conversation
 - **Live Location Sharing** — background GPS upload every 30 s; group member positions visible on an in-app map
+- **Light & Dark Theme** — one navy design system (Inter type, shared components) that follows the system light/dark setting
 
 ## Architecture
 
@@ -38,7 +39,7 @@ MongoDB (upsert-first, deterministic MD5 IDs)
 |---------|--------|
 | Deterministic IDs | MD5 checksums on composite keys eliminate secondary indexes |
 | Ambient Request Context | `TellMe` static accessor provides caller identity anywhere in the request pipeline |
-| Shared Dio Instance | All API clients inherit JWT headers and 401 auto-refresh from `auth_api_client` |
+| Shared Auth Plumbing | All authenticated Retrofit APIs share one OkHttp client — `AuthInterceptor` adds the Bearer header, `TokenAuthenticator` handles 401 → refresh → retry |
 | Upsert-First Persistence | All MongoDB writes use `ReplaceOne(IsUpsert=true)` — no separate insert/update path |
 | Real-Time Messaging | `ChatHub` auto-joins clients to their conversation groups; the native client appends incoming `NewMessage` events without re-fetching |
 | Centralised Location Upload | A single `LocationUploadService` (started by `HomeScreen`) uploads GPS every 30 s for the lifetime of the session |

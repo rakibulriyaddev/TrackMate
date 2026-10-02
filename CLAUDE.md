@@ -25,7 +25,7 @@ run-client.bat    :: frontend: adb reverse tcp:8080 tcp:80, then gradlew install
 
 ## Sub-project guidance
 - `Api/CLAUDE.md` — backend-specific conventions and quick reference (loaded automatically when working inside `Api/`).
-- `Client/android-native` has no CLAUDE.md yet — the frontend was rewritten from Flutter to native Kotlin/Compose (2026-08-25), and the old `Client/trackmate/CLAUDE.md` was removed along with it.
+- `Client/android-native/CLAUDE.md` — frontend quick reference: package layout, Gradle commands, MVVM + design-system (tokens, `ui/components`, strings, insets) conventions (loaded automatically when working inside `Client/android-native/`).
 
 ## Architecture
 
@@ -35,7 +35,7 @@ run-client.bat    :: frontend: adb reverse tcp:8080 tcp:80, then gradlew install
 - [docs/DECISIONS.md](docs/DECISIONS.md) — why past architecture/process decisions were made
 - [docs/WORKFLOWS.md](docs/WORKFLOWS.md) — release, deploy, versioning, local dev environment, CI
 
-These are kept **high-level** — narrative architecture and rationale, not a per-class/per-file reference. For file-level detail, read the code directly, or `Api/CLAUDE.md` for backend project layout (no frontend equivalent yet).
+These are kept **high-level** — narrative architecture and rationale, not a per-class/per-file reference. For file-level detail, read the code directly, or `Api/CLAUDE.md` / `Client/android-native/CLAUDE.md` for backend / frontend project layout.
 
 When code and `docs/` disagree, trust the code and update the doc — don't propagate the stale version into new work.
 
