@@ -1,0 +1,29 @@
+<resources>
+    <string name="group_manage_subtitle">Manage members</string>
+    <string name="group_members_header">Members</string>
+    <string name="group_load_failed">Couldn\'t load members. Check your connection and try again.</string>
+    <string name="group_member_you">You</string>
+    <string name="group_role_admin">Admin</string>
+    <string name="group_role_member">Member</string>
+    <string name="group_cd_member_actions">Actions for %1$s</string>
+    <string name="group_make_admin">Make admin</string>
+    <string name="group_make_member">Make member</string>
+    <string name="group_remove">Remove</string>
+    <string name="group_remove_title">Remove member?</string>
+    <string name="group_remove_body">Remove %1$s from this group?</string>
+    <string name="group_add_members">Add members</string>
+    <string name="group_add_members_body">Everyone added joins as Member. Promote them from the list afterward.</string>
+    <string name="group_search_hint">Search by name…</string>
+    <string name="group_add_to_group">Add to group</string>
+    <string name="group_add_failed">Couldn\'t add members. Try again.</string>
+    <string name="group_selected_handle">\@%1$s</string>
+    <string name="group_cd_remove_selected">Remove %1$s from selection</string>
+    <plurals name="group_add_count_to_group">
+        <item quantity="one">Add %d to group</item>
+        <item quantity="other">Add %d to group</item>
+    </plurals>
+    <plurals name="group_added_count">
+        <item quantity="one">Added %d member</item>
+        <item quantity="other">Added %d members</item>
+    </plurals>
+</resources>
