@@ -60,6 +60,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -231,7 +232,7 @@ fun SplashScreen(
                 style = MaterialTheme.typography.displaySmall.copy(fontSize = 42.sp, lineHeight = 48.sp),
                 color = onSplash,
                 modifier = Modifier
-                    .offset(y = 24.dp * (1f - titleProgress.value))
+                    .offset { IntOffset(0, (24.dp * (1f - titleProgress.value)).roundToPx()) }
                     .graphicsLayer {
                         alpha = titleProgress.value.coerceIn(0f, 1f)
                         // SrcAtop below needs an isolated layer so the gradient only tints glyphs.
@@ -256,7 +257,7 @@ fun SplashScreen(
                 style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 2.5.sp),
                 color = glow.copy(alpha = 0.9f),
                 modifier = Modifier
-                    .offset(y = 20.dp * (1f - subtitleProgress.value))
+                    .offset { IntOffset(0, (20.dp * (1f - subtitleProgress.value)).roundToPx()) }
                     .graphicsLayer { alpha = subtitleProgress.value.coerceIn(0f, 1f) },
             )
 

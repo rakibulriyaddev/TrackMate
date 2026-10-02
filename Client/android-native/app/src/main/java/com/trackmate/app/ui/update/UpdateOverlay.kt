@@ -22,8 +22,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.trackmate.app.R
 import com.trackmate.app.core.util.UpdateSeverity
@@ -124,8 +124,9 @@ fun UpdateOverlay(viewModel: UpdateViewModel = hiltViewModel()) {
                             Spacer(Modifier.height(TmSpacing.md))
                             Text(
                                 if (exhausted) {
-                                    stringResource(
-                                        R.string.update_failed_exhausted,
+                                    pluralStringResource(
+                                        R.plurals.update_failed_exhausted,
+                                        AppUpdateDownloadRepository.MAX_DOWNLOAD_RETRIES,
                                         AppUpdateDownloadRepository.MAX_DOWNLOAD_RETRIES,
                                     )
                                 } else {
