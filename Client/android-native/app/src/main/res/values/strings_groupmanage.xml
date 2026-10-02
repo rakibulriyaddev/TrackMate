@@ -16,6 +16,8 @@
     <string name="group_search_hint">Search by name…</string>
     <string name="group_add_to_group">Add to group</string>
     <string name="group_add_failed">Couldn\'t add members. Try again.</string>
+    <string name="group_update_role_failed">Couldn\'t update the role. Try again.</string>
+    <string name="group_remove_member_failed">Couldn\'t remove the member. Try again.</string>
     <string name="group_selected_handle">\@%1$s</string>
     <string name="group_cd_remove_selected">Remove %1$s from selection</string>
     <plurals name="group_add_count_to_group">

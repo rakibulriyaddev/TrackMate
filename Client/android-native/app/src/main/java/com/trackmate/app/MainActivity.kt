@@ -105,8 +105,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         consumeOpenHomeExtra(intent)
         setContent {
-            // Light-only until every screen is migrated onto TrackMateTheme.colors.
-            TrackMateTheme(darkTheme = false) {
+            TrackMateTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     // UpdateOverlay is a Box sibling of the NavHost (not a NavHost destination) so
                     // it renders on top regardless of the current route and survives Splash ->

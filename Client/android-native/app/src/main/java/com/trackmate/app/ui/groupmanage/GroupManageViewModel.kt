@@ -1,14 +1,17 @@
 package com.trackmate.app.ui.groupmanage
 
+import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.trackmate.app.R
 import com.trackmate.app.data.repository.SocialRepository
 import com.trackmate.app.domain.model.Friend
 import com.trackmate.app.domain.model.GroupMember
 import com.trackmate.app.domain.model.GroupRole
 import com.trackmate.app.ui.auth.AuthStateHolder
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,6 +49,7 @@ class GroupManageViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val socialRepository: SocialRepository,
     private val authStateHolder: AuthStateHolder,
+    @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
 
     val groupId: String = savedStateHandle.get<String>("groupId").orEmpty()
@@ -143,7 +147,7 @@ class GroupManageViewModel @Inject constructor(
             _uiState.update { it.copy(pendingUserId = userId, actionError = null) }
             runCatching { socialRepository.updateMemberRole(groupId, userId, newRole) }
                 .onSuccess { load() }
-                .onFailure { _uiState.update { it.copy(actionError = "Failed to update role") } }
+                .onFailure { _uiState.update { it.copy(actionError = appContext.getString(R.string.group_update_role_failed)) } }
             _uiState.update { it.copy(pendingUserId = null) }
         }
     }
@@ -153,7 +157,7 @@ class GroupManageViewModel @Inject constructor(
             _uiState.update { it.copy(pendingUserId = userId, actionError = null) }
             runCatching { socialRepository.removeMember(groupId, userId) }
                 .onSuccess { load() }
-                .onFailure { _uiState.update { it.copy(actionError = "Failed to remove member") } }
+                .onFailure { _uiState.update { it.copy(actionError = appContext.getString(R.string.group_remove_member_failed)) } }
             _uiState.update { it.copy(pendingUserId = null) }
         }
     }
