@@ -1,0 +1,22 @@
+<resources>
+    <string name="home_tab_all">All</string>
+    <string name="home_tab_unread">Unread</string>
+    <string name="home_cd_new_conversation">New conversation</string>
+    <string name="home_empty_all_title">No conversations yet</string>
+    <string name="home_empty_all_body">Start a chat to share your location with friends and groups.</string>
+    <string name="home_empty_all_action">Start a conversation</string>
+    <string name="home_empty_unread_title">You\'re all caught up</string>
+    <string name="home_empty_unread_body">New messages will show up here.</string>
+    <string name="home_yesterday">Yesterday</string>
+    <string name="home_create_group_failed">Couldn\'t create the group. Try again.</string>
+    <string name="home_drawer_new_conversation">New conversation</string>
+    <string name="home_drawer_profile">Profile</string>
+    <string name="home_compose_new_message">New message</string>
+    <string name="home_compose_new_message_sub">Chat one-to-one with someone</string>
+    <string name="home_compose_new_group">New group</string>
+    <string name="home_compose_new_group_sub">Share locations with several people</string>
+    <string name="home_create_group_title">Create a group</string>
+    <string name="home_create_group_hint">e.g. Weekend Hikers</string>
+    <string name="home_create_group_name_required">Give your group a name</string>
+    <string name="home_create_group_action">Create group</string>
+</resources>
