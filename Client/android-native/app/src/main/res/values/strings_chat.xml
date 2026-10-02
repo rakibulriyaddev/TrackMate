@@ -1,0 +1,47 @@
+<resources>
+    <!-- Conversation shell (top bar + Chat/Map toggle) -->
+    <string name="conv_tab_chat">Chat</string>
+    <string name="conv_tab_map">Map</string>
+    <string name="conv_cd_manage_group">Manage group</string>
+    <plurals name="conv_member_count">
+        <item quantity="one">%d member</item>
+        <item quantity="other">%d members</item>
+    </plurals>
+
+    <!-- Chat tab: states -->
+    <string name="chat_load_failed">Couldn\'t load messages. Check your connection and try again.</string>
+    <string name="chat_empty_title">No messages yet</string>
+    <string name="chat_empty_body">Say hello and get the conversation started.</string>
+
+    <!-- Chat tab: message list -->
+    <string name="chat_you">You</string>
+    <string name="chat_today">Today</string>
+    <string name="chat_yesterday">Yesterday</string>
+    <string name="chat_copied">Message copied</string>
+    <string name="chat_action_reply">Reply</string>
+    <string name="chat_action_details">Show details</string>
+    <string name="chat_status_sending">Sending</string>
+    <string name="chat_status_failed">Failed to send. Tap to retry</string>
+    <string name="chat_status_sent">Sent</string>
+    <string name="chat_status_delivered">Delivered</string>
+    <string name="chat_status_seen">Seen</string>
+
+    <!-- Chat tab: input + reply preview -->
+    <string name="chat_input_hint">Message…</string>
+    <string name="chat_replying_to">Replying to %1$s</string>
+    <string name="chat_replying_to_self">Replying to yourself</string>
+    <string name="chat_cd_cancel_reply">Cancel reply</string>
+    <string name="chat_cd_show_emoji">Show emoji</string>
+    <string name="chat_cd_show_keyboard">Show keyboard</string>
+    <string name="chat_cd_send">Send</string>
+
+    <!-- Emoji picker categories -->
+    <string name="chat_emoji_smileys">Smileys</string>
+    <string name="chat_emoji_people">Gestures</string>
+    <string name="chat_emoji_animals">Animals</string>
+    <string name="chat_emoji_food">Food</string>
+    <string name="chat_emoji_activities">Activities</string>
+    <string name="chat_emoji_travel">Travel</string>
+    <string name="chat_emoji_objects">Objects</string>
+    <string name="chat_emoji_symbols">Symbols</string>
+</resources>

@@ -489,7 +489,7 @@ class ConversationViewModel @Inject constructor(
         /** Sentinel written into [ChatMessage.deliveredTo] on a live `MessageDelivered` event —
          * that event only carries a messageId/conversationId, not the acking recipient's own
          * id, so there's no real userId to record; only non-emptiness is ever read (see
-         * `ChatTab.kt`'s `statusFor`), so any non-empty placeholder value is sufficient. */
+         * `MessageRow.kt`'s `statusFor`), so any non-empty placeholder value is sufficient. */
         private const val LIVE_DELIVERED_MARKER = "_live_"
 
         /** Matches `conversation_screen.dart`'s `Timer.periodic(const Duration(seconds: 30))`. */
