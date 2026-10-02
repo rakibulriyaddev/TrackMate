@@ -1,0 +1,8 @@
+<resources>
+    <string name="login_tagline">See where your people are, in real time.</string>
+    <string name="login_title">Welcome</string>
+    <string name="login_subtitle">Sign in to start sharing your location with friends and groups.</string>
+    <string name="login_continue_google">Continue with Google</string>
+    <string name="login_cd_signing_in">Signing in</string>
+    <string name="login_privacy_note">Your location is shared only with people you chat with.</string>
+</resources>

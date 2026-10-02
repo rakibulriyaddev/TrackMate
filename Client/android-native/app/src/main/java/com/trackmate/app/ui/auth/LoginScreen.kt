@@ -5,66 +5,74 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.trackmate.app.R
+import com.trackmate.app.ui.components.TmSnackbarHost
+import com.trackmate.app.ui.theme.TmShapes
+import com.trackmate.app.ui.theme.TmSize
+import com.trackmate.app.ui.theme.TmSpacing
+import com.trackmate.app.ui.theme.TrackMateTheme
 
-// ─────────────────────────────────────────────
-//  Design tokens — mirrors login_screen.dart's literal Color(...) values
-// ─────────────────────────────────────────────
-private val Background = Color(0xFFF7F8FC)
-private val Ink = Color(0xFF0A1628)
-private val RingColor = Color(0xFF2C4A8F)
-private val SubtitleGray = Color(0xFF9E9E9E)
-private val ButtonBorderGray = Color(0xFFE0E0E0)
-private val DragHandleGray = Color(0xFFE0E0E0)
-
+/**
+ * Google-only sign-in: brand hero (pulsing pin, name, tagline) over a bottom card with the Google
+ * button and a privacy note. Errors surface in a snackbar.
+ */
 @Composable
 fun LoginScreen(
     onSignedIn: () -> Unit,
@@ -72,6 +80,7 @@ fun LoginScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val colors = TrackMateTheme.colors
 
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
@@ -95,18 +104,15 @@ fun LoginScreen(
         }
     }
 
-    // 700ms fade+slide entrance — mirrors login_screen.dart's `_animController`.
+    // 700ms fade + slight upward slide entrance (6% of the content's own height).
     val entrance = remember { Animatable(0f) }
     LaunchedEffect(Unit) { entrance.animateTo(1f, tween(700)) }
-
-    // Mirrors Dart's `Offset(0, 0.06)` slide, a fraction of the sliding widget's own rendered
-    // height — captured via onGloballyPositioned rather than a fixed pixel offset, so it scales
-    // consistently across screen sizes/densities the way Flutter's fractional translate does.
     var columnHeightPx by remember { mutableIntStateOf(0) }
 
     Scaffold(
-        containerColor = Background,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = colors.bg,
+        snackbarHost = { TmSnackbarHost(snackbarHostState) },
+        contentWindowInsets = WindowInsets(0),
     ) { padding ->
         Column(
             modifier = Modifier
@@ -121,63 +127,70 @@ fun LoginScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = androidx.compose.ui.BiasAlignment(0f, -0.5f),
+                    .weight(1f)
+                    .statusBarsPadding(),
+                contentAlignment = BiasAlignment(0f, -0.3f),
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    RadarPin()
+                    Spacer(Modifier.height(TmSpacing.xl))
                     Text(
-                        text = "TrackMate",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.3).sp,
-                        color = Ink,
+                        text = stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.displaySmall,
+                        color = colors.textPrimary,
                     )
-                    Box(modifier = Modifier.padding(top = 40.dp)) {
-                        RadarPin()
-                    }
+                    Spacer(Modifier.height(TmSpacing.sm))
+                    Text(
+                        text = stringResource(R.string.login_tagline),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.textSecondary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = TmSpacing.xxl),
+                    )
                 }
             }
             Surface(
-                color = Color.White,
-                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                shadowElevation = 0.dp,
+                color = colors.surface,
+                shape = TmShapes.sheetTop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .shadow(
-                        elevation = 8.dp,
-                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                        // Navy-tinted shadow cast upward — mirrors Dart's
-                        // `BoxShadow(color: Color(0xFF0A1628).withValues(alpha: 0.08))` rather
-                        // than the platform-default black-based elevation shadow.
-                        ambientColor = Ink.copy(alpha = 0.08f),
-                        spotColor = Ink.copy(alpha = 0.08f),
-                    ),
+                    .shadow(12.dp, TmShapes.sheetTop, ambientColor = colors.shadow, spotColor = colors.shadow),
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 24.dp, top = 14.dp, end = 24.dp, bottom = 28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                        .navigationBarsPadding()
+                        .padding(TmSpacing.xl),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 34.dp, height = 4.dp)
-                            .clip(RoundedCornerShape(99.dp))
-                            .background(DragHandleGray),
+                    Text(
+                        text = stringResource(R.string.login_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = colors.textPrimary,
                     )
-                    Box(modifier = Modifier.padding(top = 18.dp)) {
-                        Text(
-                            text = "Sign in to your account",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Normal,
-                            letterSpacing = 0.1.sp,
-                            color = SubtitleGray,
+                    Spacer(Modifier.height(TmSpacing.xs))
+                    Text(
+                        text = stringResource(R.string.login_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary,
+                    )
+                    Spacer(Modifier.height(TmSpacing.xl))
+                    GoogleSignInButton(
+                        isLoading = uiState.isLoading,
+                        onClick = { launcher.launch(viewModel.googleSignInHelper.signInIntent()) },
+                    )
+                    Spacer(Modifier.height(TmSpacing.lg))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Outlined.Lock,
+                            contentDescription = null,
+                            tint = colors.textMuted,
+                            modifier = Modifier.size(14.dp),
                         )
-                    }
-                    Box(modifier = Modifier.padding(top = 18.dp)) {
-                        GoogleSignInButton(
-                            isLoading = uiState.isLoading,
-                            onClick = { launcher.launch(viewModel.googleSignInHelper.signInIntent()) },
+                        Spacer(Modifier.width(TmSpacing.xs + 2.dp))
+                        Text(
+                            text = stringResource(R.string.login_privacy_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textMuted,
                         )
                     }
                 }
@@ -186,91 +199,101 @@ fun LoginScreen(
     }
 }
 
-/** Mirrors `login_screen.dart`'s `_buildRadarPin`/`_buildRing` — a location-pin icon with 3
- * staggered pulsing rings, driven by one continuously repeating 2800ms cycle. */
+/** Brand pin on a gradient tile with 3 staggered pulsing rings (one 2800ms cycle). */
 @Composable
 private fun RadarPin() {
     val cycle by rememberInfiniteCycle()
-    Box(modifier = Modifier.size(120.dp), contentAlignment = Alignment.Center) {
+    val colors = TrackMateTheme.colors
+    Box(modifier = Modifier.size(140.dp), contentAlignment = Alignment.Center) {
         repeat(3) { index ->
             val t = (cycle + index / 3f) % 1f
-            val eased = LinearOutSlowInEasing.transform(t) // mirrors Dart's Curves.easeOut
+            val eased = LinearOutSlowInEasing.transform(t)
             val scale = 0.55f + eased * (1.7f - 0.55f)
             val alpha = ((1f - eased) * 0.55f).coerceIn(0f, 1f)
             Box(
                 modifier = Modifier
-                    .size(120.dp)
+                    .size(140.dp)
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
                         this.alpha = alpha
                     }
-                    .border(1.5.dp, RingColor, CircleShape),
+                    .border(1.5.dp, colors.primary, CircleShape),
             )
         }
-        Icon(
-            Icons.Filled.LocationOn,
-            contentDescription = null,
-            tint = Ink,
-            modifier = Modifier.size(54.dp),
-        )
+        val tile = MaterialTheme.shapes.extraLarge
+        Box(
+            modifier = Modifier
+                .size(76.dp)
+                .shadow(16.dp, tile, ambientColor = colors.primary.copy(alpha = 0.4f), spotColor = colors.primary.copy(alpha = 0.4f))
+                .clip(tile)
+                .background(colors.primaryGradient),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.LocationOn, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(40.dp))
+        }
     }
 }
 
 @Composable
-private fun rememberInfiniteCycle(): androidx.compose.runtime.State<Float> {
-    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "radarPulse")
-    return transition.animateFloat(
+private fun rememberInfiniteCycle(): State<Float> =
+    rememberInfiniteTransition(label = "radarPulse").animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(2800, easing = LinearEasing)),
         label = "radarPulse",
     )
-}
 
-/** Mirrors `google_sign_in_button.dart`: a white outlined button with a 4-color pie "G" mark. */
+/**
+ * Google-branded sign-in button: light theme = white with grey outline, dark theme = Google's
+ * dark variant (#131314 fill, #8E918F outline, #E3E3E3 text). Brand colors are Google's, so
+ * they stay literal rather than coming from TrackMate's tokens.
+ */
 @Composable
 private fun GoogleSignInButton(isLoading: Boolean, onClick: () -> Unit) {
+    val dark = TrackMateTheme.colors.isDark
+    val fill = if (dark) Color(0xFF131314) else Color.White
+    val outline = if (dark) Color(0xFF8E918F) else Color(0xFF747775)
+    val ink = if (dark) Color(0xFFE3E3E3) else Color(0xFF1F1F1F)
+    val shape = MaterialTheme.shapes.medium
+    val signingIn = stringResource(R.string.login_cd_signing_in)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(52.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (isLoading) Color.White.copy(alpha = 0.6f) else Color.White)
-            .border(1.dp, ButtonBorderGray, RoundedCornerShape(14.dp))
-            .then(if (isLoading) Modifier else Modifier.clickable(onClick = onClick)),
+            .height(TmSize.button)
+            .clip(shape)
+            .background(fill)
+            .border(TmSize.hairline, outline, shape)
+            .clickable(enabled = !isLoading, role = Role.Button, onClick = onClick)
+            .then(if (isLoading) Modifier.semantics { contentDescription = signingIn } else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         if (isLoading) {
-            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Ink, strokeWidth = 2.dp)
+            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = ink, strokeWidth = 2.dp)
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                GoogleLogo()
-                Box(modifier = Modifier.padding(start = 12.dp)) {
-                    Text(
-                        text = "Continue with Google",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.2.sp,
-                        color = Ink,
-                    )
-                }
+                GoogleLogo(punch = fill)
+                Spacer(Modifier.width(TmSpacing.md))
+                Text(
+                    text = stringResource(R.string.login_continue_google),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = ink,
+                )
             }
         }
     }
 }
 
-/** Mirrors `_GoogleLogoPainter`: a 4-color pie (blue/red/yellow/green) with a white center circle
- * punched out — not a literal "G" glyph, a simplified pie-chart approximation of one. */
+/** Simplified 4-color "G" mark: a pie with the center punched out in the button's fill. */
 @Composable
-private fun GoogleLogo() {
+private fun GoogleLogo(punch: Color) {
     Canvas(modifier = Modifier.size(20.dp)) {
         val radius = size.width / 2
-        val rect = androidx.compose.ui.geometry.Rect(Offset.Zero, size)
+        val rect = Rect(Offset.Zero, size)
         drawArc(Color(0xFF4285F4), -90f, 90f, useCenter = true, topLeft = rect.topLeft, size = rect.size)
         drawArc(Color(0xFFEA4335), 180f, 90f, useCenter = true, topLeft = rect.topLeft, size = rect.size)
         drawArc(Color(0xFFFBBC05), 90f, 90f, useCenter = true, topLeft = rect.topLeft, size = rect.size)
         drawArc(Color(0xFF34A853), 0f, 90f, useCenter = true, topLeft = rect.topLeft, size = rect.size)
-        drawCircle(Color.White, radius = radius * 0.6f, center = center)
+        drawCircle(punch, radius = radius * 0.6f, center = center)
     }
 }
