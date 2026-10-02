@@ -1,0 +1,10 @@
+<resources>
+    <string name="splash_subtitle">LIVE LOCATION SHARING</string>
+    <string name="splash_tagline">Stay close to the ones you love</string>
+    <string name="splash_waiting_location">Allow location \"all the time\" to continue</string>
+    <string name="splash_location_settings">Location settings</string>
+    <string name="splash_cant_reach_server">Can\'t reach the server</string>
+    <string name="splash_bg_location_title">Allow location all the time</string>
+    <string name="splash_bg_location_body">TrackMate shares your location with your groups even when the app is closed. On the next screen, set Location permission to \"Allow all the time\".</string>
+    <string name="splash_open_settings">Open Settings</string>
+</resources>
