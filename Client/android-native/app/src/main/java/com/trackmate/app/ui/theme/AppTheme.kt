@@ -8,7 +8,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 
 /**
- * TrackMate's theme: semantic color tokens ([TrackMateColors], light + dark), the Inter type
+ * TrackMate's theme: semantic color tokens ([TrackMateColors], light + dark), the Manrope type
  * scale ([TrackMateTypography]), shapes ([TrackMateShapes]/[TmShapes]) and spacing ([TmSpacing]).
  *
  * Dark mode follows the system. It was previously disabled because every screen hardcoded its

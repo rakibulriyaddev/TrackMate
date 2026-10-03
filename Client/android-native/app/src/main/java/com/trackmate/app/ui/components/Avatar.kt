@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
-import com.trackmate.app.ui.theme.InterFamily
+import com.trackmate.app.ui.theme.ManropeFamily
 import com.trackmate.app.ui.theme.TmSize
 import com.trackmate.app.ui.theme.TrackMateTheme
 
@@ -65,7 +65,7 @@ fun TmAvatar(
                     text = initial,
                     color = ink,
                     style = TextStyle(
-                        fontFamily = InterFamily,
+                        fontFamily = ManropeFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = (size.value * 0.4f).sp,
                     ),
