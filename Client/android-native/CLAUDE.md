@@ -8,7 +8,7 @@ Single `app` module, package `com.trackmate.app` (`app/src/main/java/com/trackma
 - `data/` — `remote/` Retrofit APIs + DTOs, `repository/`, `realtime/` SignalR client
 - `domain/model/` — plain data classes
 - `ui/<feature>/` — Compose screens + colocated `@HiltViewModel`s (large screens split into sibling files)
-- `ui/theme/` — design tokens (`TrackMateTheme.colors`, Inter type scale, `TmShapes`, `TmSpacing`/`TmSize`)
+- `ui/theme/` — design tokens (`TrackMateTheme.colors`, Manrope type scale, `TmShapes`, `TmSpacing`/`TmSize`)
 - `ui/components/` — shared component library (`Tm*` composables)
 - `service/` — foreground location + FCM services
 

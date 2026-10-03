@@ -18,7 +18,7 @@ A real-time location-sharing and group chat mobile app.
 - **Real-Time Chat** — messages delivered instantly via SignalR WebSocket push (no polling); swipe a message to reply inline
 - **Push Notifications** — FCM push for new chat messages when the app isn't in the foreground on that conversation
 - **Live Location Sharing** — background GPS upload every 30 s; group member positions visible on an in-app map
-- **Light & Dark Theme** — one navy design system (Inter type, shared components) that follows the system light/dark setting
+- **Light & Dark Theme** — one navy design system with teal chat (Manrope type, shared components) that follows the system light/dark setting
 
 ## Architecture
 

@@ -4,6 +4,18 @@ Why things are the way they are — architecture/process choices that aren't obv
 
 ---
 
+### 2026-10-03 — Chat moved to a teal/green accent; Manrope replaces Inter
+**Decision**:
+- **Chat accent**: chat content has its own `chatAccent` token family (teal `#0B7A70`, light + dark). Own bubbles use a teal→green gradient. The composer, reply accents and emoji selection use the teal accent. The conversation top bar, the Chat/Map toggle and the map stay on the navy brand.
+- **Font**: Manrope (SIL OFL, google/fonts `ofl/manrope`) replaces Inter. It is bundled as a single variable TTF (`res/font/manrope_variable.ttf`, ~165KB), and `ManropeFamily` pins four weights through the `wght` axis.
+
+**Why**:
+- **User preference**: after living with the 2026-10-02 look, the owner disliked the navy chat bubbles and Inter. The rest of that design system is unchanged: tokens, components, the navy brand and dark mode.
+- **Separate chat tokens**: the change is limited to chat and is still a one-place edit. Screens keep reading tokens and do not use hex values. Both bubble stops keep white text at ≥4.5:1 contrast.
+- **Variable font**: minSdk 26 means font variations apply on every device. One variable file is about a tenth the size of four static Inter weights, and it still renders on the first frame with no Play Services dependency.
+
+---
+
 ### 2026-10-02 — UI unified on one navy design system; dark mode enabled; Inter bundled
 **Decision**:
 - **Design system**: replaced the nine per-screen private color objects with a single token layer (`ui/theme/` — `TrackMateColors` light + dark, Inter type scale, shapes, spacing) and a shared component library (`ui/components/`). Every screen was migrated onto both.
