@@ -394,7 +394,7 @@ private fun MessageList(
                     CircularProgressIndicator(
                         modifier = Modifier.size(OlderPageSpinnerSize),
                         strokeWidth = 2.dp,
-                        color = colors.primary,
+                        color = colors.chatAccent,
                     )
                 }
             }

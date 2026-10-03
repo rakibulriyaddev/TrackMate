@@ -14,7 +14,8 @@ import androidx.compose.ui.graphics.Color
  *
  * The brand is the navy/indigo family (`primary` 0xFF2C4A8F) that Home, Groups, Add Conversation,
  * Profile and Login already used — it replaces the old per-screen olive (Chat) and cyan (Splash)
- * palettes.
+ * palettes. Chat content (own bubbles, composer, reply accents) uses its own teal→green
+ * `chatAccent` family instead; the conversation top bar and map stay on the navy brand.
  */
 @Immutable
 data class TrackMateColors(
@@ -42,7 +43,10 @@ data class TrackMateColors(
     val offline: Color,
     val seenTick: Color,
     val warning: Color,
-    // Chat
+    // Chat (teal/green accent — chat content only; chrome and map stay navy)
+    val chatAccent: Color,
+    val onChatAccent: Color,
+    val chatAccentSoft: Color,
     val bubbleMineStart: Color,
     val bubbleMineEnd: Color,
     val onBubbleMine: Color,
@@ -59,6 +63,7 @@ data class TrackMateColors(
     val onAvatar: Color,
 ) {
     val primaryGradient: Brush get() = Brush.linearGradient(listOf(primary, primaryDeep))
+    val chatAccentGradient: Brush get() = Brush.linearGradient(listOf(bubbleMineStart, bubbleMineEnd))
     val bubbleMineGradient: Brush get() = Brush.linearGradient(listOf(bubbleMineStart, bubbleMineEnd))
 
     /** Stable fill for an initials avatar — sum of the key's char codes, mod palette size. */
@@ -93,8 +98,12 @@ val LightTrackMateColors = TrackMateColors(
     offline = Color(0xFFBDBDBD),
     seenTick = Color(0xFF3897F0),
     warning = Color(0xFFE6A23C),
-    bubbleMineStart = Color(0xFF3A5BA8),
-    bubbleMineEnd = Color(0xFF2C4A8F),
+    chatAccent = Color(0xFF0B7A70),
+    onChatAccent = Color(0xFFFFFFFF),
+    chatAccentSoft = Color(0xFFD5F2EE),
+    // Both stops clear 4.5:1 against white text.
+    bubbleMineStart = Color(0xFF0B7A70),
+    bubbleMineEnd = Color(0xFF2E7D32),
     onBubbleMine = Color(0xFFFFFFFF),
     bubbleTheirs = Color(0xFFFFFFFF),
     onBubbleTheirs = Color(0xFF0F1F3D),
@@ -128,8 +137,11 @@ val DarkTrackMateColors = TrackMateColors(
     offline = Color(0xFF5D6780),
     seenTick = Color(0xFF6CB4FF),
     warning = Color(0xFFF0B85A),
-    bubbleMineStart = Color(0xFF3A5BA8),
-    bubbleMineEnd = Color(0xFF2C4A8F),
+    chatAccent = Color(0xFF4FD1BE),
+    onChatAccent = Color(0xFF04201C),
+    chatAccentSoft = Color(0xFF123A36),
+    bubbleMineStart = Color(0xFF0B6E65),
+    bubbleMineEnd = Color(0xFF256B2A),
     onBubbleMine = Color(0xFFFFFFFF),
     bubbleTheirs = Color(0xFF1A2438),
     onBubbleTheirs = Color(0xFFE6EBF5),

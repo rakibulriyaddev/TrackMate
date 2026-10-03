@@ -65,14 +65,14 @@ internal fun ReplyPreviewBar(title: String, text: String, onCancel: () -> Unit) 
                 .width(ReplyAccentWidth)
                 .height(ReplyAccentHeight)
                 .clip(TmShapes.pill)
-                .background(colors.primaryGradient),
+                .background(colors.chatAccentGradient),
         )
         Spacer(Modifier.width(TmSpacing.md))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 title,
                 style = MaterialTheme.typography.labelMedium,
-                color = colors.primary,
+                color = colors.chatAccent,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -147,7 +147,7 @@ internal fun InputBar(
                 unfocusedTextColor = colors.textPrimary,
                 focusedContainerColor = colors.surface2,
                 unfocusedContainerColor = colors.surface2,
-                cursorColor = colors.primary,
+                cursorColor = colors.chatAccent,
                 focusedIndicatorColor = Color.Transparent,
                 unfocusedIndicatorColor = Color.Transparent,
                 disabledIndicatorColor = Color.Transparent,
@@ -168,8 +168,8 @@ internal fun InputBar(
             enabled = hasText && !sending,
             modifier = buttonLift.size(TmSize.minTouch),
             colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = colors.primary,
-                contentColor = colors.onPrimary,
+                containerColor = colors.chatAccent,
+                contentColor = colors.onChatAccent,
                 disabledContainerColor = colors.surface2,
                 disabledContentColor = colors.textMuted,
             ),
@@ -178,7 +178,7 @@ internal fun InputBar(
                 CircularProgressIndicator(
                     modifier = Modifier.size(SendSpinnerSize),
                     strokeWidth = 2.dp,
-                    color = colors.primary,
+                    color = colors.chatAccent,
                 )
             } else {
                 Icon(

@@ -345,7 +345,7 @@ internal fun Bubble(
     ) {
         Column {
             if (!replyPreviewText.isNullOrEmpty()) {
-                val accent = if (isMe) colors.onBubbleMine.copy(alpha = 0.7f) else colors.primary
+                val accent = if (isMe) colors.onBubbleMine.copy(alpha = 0.7f) else colors.chatAccent
                 val fill = if (isMe) colors.onBubbleMine.copy(alpha = 0.16f) else colors.onBubbleTheirs.copy(alpha = 0.06f)
                 Box(
                     modifier = Modifier

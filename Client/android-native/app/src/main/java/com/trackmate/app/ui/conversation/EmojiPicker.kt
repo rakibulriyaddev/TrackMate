@@ -148,7 +148,7 @@ internal fun EmojiPickerPanel(onEmojiSelected: (String) -> Unit, modifier: Modif
                         modifier = Modifier
                             .size(TmSize.avatarSm)
                             .clip(CircleShape)
-                            .background(if (selected) colors.primarySoft else Color.Transparent),
+                            .background(if (selected) colors.chatAccentSoft else Color.Transparent),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(category.glyph, style = MaterialTheme.typography.titleLarge, modifier = Modifier.clearAndSetSemantics {})

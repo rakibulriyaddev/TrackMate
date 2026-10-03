@@ -82,7 +82,7 @@ internal fun SwipeToReplyRow(onReply: () -> Unit, content: @Composable () -> Uni
         Icon(
             Icons.AutoMirrored.Rounded.Reply,
             contentDescription = null,
-            tint = colors.primary,
+            tint = colors.chatAccent,
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .padding(start = TmSpacing.xs)
