@@ -33,4 +33,4 @@ curl -s http://localhost/api/app/version
 (through nginx on `:80`, not `:5001` directly — matches how the native client hits it). Confirm a version comes back, not connection-refused. Connection-refused on `:80` → nginx not running, check `env-setup-local`. Connection-refused on `:5001` → Kestrel didn't start, check build/run output.
 
 ## 6. Report
-Tell the user: build succeeded, API running on `:5001` behind nginx `:80`, version endpoint responded (state the version). If the user has an Android device attached and needs it to reach this instance, remind them `adb reverse tcp:80 tcp:80` is needed after reconnect — that's the `run-adb` skill, not this one.
+Tell the user: build succeeded, API running on `:5001` behind nginx `:80`, version endpoint responded (state the version). If the user has an Android device attached and needs it to reach this instance, remind them `adb reverse tcp:8080 tcp:80` is needed after reconnect — that's the `run-adb` skill, not this one.

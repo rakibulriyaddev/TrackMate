@@ -63,17 +63,19 @@ Handled by the **`deploy-api`** skill.
 - Debug builds permit cleartext HTTP to `localhost`/`10.0.2.2` via `app/src/debug/res/xml/network_security_config.xml`; release builds block cleartext (real HTTPS via nginx in prod, see the HTTPS-only decision in [DECISIONS.md](DECISIONS.md)).
 
 ## Continuous Integration
-`.github/workflows/ci.yml` runs on every push/PR to `main`: backend job (`dotnet restore`/`build` on `Api/TrackMate.slnx`), frontend job (`./gradlew assembleDebug` in `Client/android-native`). Compile-gate only — no lint/test task is configured for the native client yet (no ktlint/detekt, no tests written), and no deploy automation; shipping stays manual via the `deploy-api`/`build-release-apk` skills.
+`.github/workflows/ci.yml` runs on every push/PR to `main`: backend job (`dotnet restore`/`build` on `Api/TrackMate.slnx`), frontend job (`./gradlew assembleDebug` in `Client/android-native`). Compile-gate only — CI runs no lint or test task for the native client (no ktlint/detekt; the one JVM unit test, `RelativeTimeTest`, only runs by hand via `./gradlew :app:testDebugUnitTest`), and there's no deploy automation; shipping stays manual via the `deploy-api`/`build-release-apk` skills.
 
 ## Related skills
 | Skill | Purpose |
 |---|---|
 | `build-release-apk` | Build a signed release AAB/APK |
 | `deploy-api` | Publish + scp + restart the backend on the Oracle VM |
-| `env-setup-local` | Install/repair local nginx-in-front-of-Kestrel |
-| `run-adb` | `adb reverse tcp:80 tcp:80` for USB-connected devices |
+| `deploy-api-local` | Build + run the API locally on `:5001` behind nginx `:80` and verify it serves |
+| `env-setup-local` | Install/repair local nginx-in-front-of-Kestrel (+ local MongoDB `:27017`) |
+| `run-adb` | `adb reverse tcp:8080 tcp:80` for USB-connected devices |
 | `update-version` | Bump version across API + client, then commit |
 | `update-docs` | Scan recent changes, propose + apply doc updates |
+| `update-docs-since` | Sync docs with every commit since its saved `last_analyzed` watermark, then advance it |
 
 ## Release & deploy history
 Not tracked here as a manual log — it drifts stale (this section previously stopped at v2.3.0 while the repo had already moved to v2.4.0) and duplicates what git already records reliably. For version-bump commits: `git log --oneline -- Client/android-native/app/build.gradle.kts Api/TrackMate.Api/TrackMate.Api.csproj`. For actual deploy timestamps: `ssh oracle "sudo journalctl -u trackmate-api.service --no-pager"`.

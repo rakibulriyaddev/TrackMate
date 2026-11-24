@@ -1,11 +1,11 @@
 # Coding Standards
 
-Observed conventions actually in use in this repo — follow these for new code rather than introducing a different style. Plumbing details (DI wiring, Mongo context, Dio chain) are documented in [ARCHITECTURE.md](ARCHITECTURE.md); this note is naming/style/error-handling rules only.
+Observed conventions actually in use in this repo — follow these for new code rather than introducing a different style. Plumbing details (DI wiring, Mongo context, OkHttp/Retrofit chain) are documented in [ARCHITECTURE.md](ARCHITECTURE.md); this note is naming/style/error-handling rules only.
 
 ## Backend (`Api/`)
 
 **Naming**
-- Controllers: `*Controller` (`AuthController`, `SocialController`, `ChatController`, `AppController`).
+- Controllers: `*Controller` (`AuthController`, `SocialController`, `ChatController`, `AppController`, `DeviceTokenController`). Put `[Authorize]` on every authenticated action or on the class (as `DeviceTokenController` does); `SocialController`'s commented-out `[Authorize]` on `GET conversations` is legacy, not a pattern.
 - Services: `*Service` impl + `I*Service` interface (`AuthService` / `IAuthService`), interface in `TrackMate.Application`, impl in `TrackMate.Infrastructure`.
 - Mongo documents: suffix `*Model` (`AccountModel`, `GroupModel`, `MessageModel`) — exceptions exist (`Conversation`, `UserConversation`, `UserLocation`) so don't treat the suffix as absolute, but prefer it for new documents.
 - DTOs live in `Domain/DTOs/`: `*Dto` for shapes returned to clients (`FriendDto`), `*Request` for inbound bodies (`CreateGroupRequest`, `UpdateLocationRequest`), `*Response` for auth output (`AuthResponse`).

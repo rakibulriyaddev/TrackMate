@@ -15,13 +15,13 @@ run-client.bat    :: frontend: adb reverse tcp:8080 tcp:80, then gradlew install
 
 **Local environment mirrors the Oracle VM**: nginx `:80` in front of Kestrel `:5001`, same shape as prod. Set up/repair via the `env-setup-local` skill — also installs/checks the required local MongoDB on `:27017` (dev config, prod uses Atlas); `run-api.bat` alone starts but every DB-touching request fails without it. Full detail: [docs/WORKFLOWS.md](docs/WORKFLOWS.md#local-dev-environment).
 
-**Android device over USB**: `localhost` inside the device resolves to itself, not the host — run `adb reverse tcp:80 tcp:80` after every USB reconnect/reboot (`run-adb` skill). Emulator: use `10.0.2.2` instead. Full detail: [docs/WORKFLOWS.md](docs/WORKFLOWS.md#local-dev-environment).
+**Android device over USB**: `localhost` inside the device resolves to itself, not the host — run `adb reverse tcp:8080 tcp:80` after every USB reconnect/reboot (debug build targets device `localhost:8080`) (`run-adb` skill). Emulator: use `10.0.2.2` instead. Full detail: [docs/WORKFLOWS.md](docs/WORKFLOWS.md#local-dev-environment).
 
 **No device connected**: skip run/launch step after code change. No adb, no gradle install, no device connect prompt. Code change alone done.
 
 **Release build**: see [docs/WORKFLOWS.md](docs/WORKFLOWS.md) for the AAB/APK process, versioning scheme, and the Google Sign-In signing-cert coupling to watch for.
 
-**CI**: `.github/workflows/ci.yml` runs backend build + frontend analyze/test on every push/PR to `main` — see [docs/WORKFLOWS.md](docs/WORKFLOWS.md#continuous-integration).
+**CI**: `.github/workflows/ci.yml` runs backend build + frontend `assembleDebug` (compile-only, no lint/tests) on every push/PR to `main` — see [docs/WORKFLOWS.md](docs/WORKFLOWS.md#continuous-integration).
 
 ## Sub-project guidance
 - `Api/CLAUDE.md` — backend-specific conventions and quick reference (loaded automatically when working inside `Api/`).
