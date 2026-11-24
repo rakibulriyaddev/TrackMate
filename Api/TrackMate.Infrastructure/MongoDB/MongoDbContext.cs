@@ -68,6 +68,12 @@ namespace TrackMate.Infrastructure.MongoDB
             return await collection.Find(filter).ToListAsync();
         }
 
+        public async Task<List<T>> FindAsync<T>(Expression<Func<T, bool>> filter) where T : RepositoryItem
+        {
+            var collection = GetCollection<T>();
+            return await collection.Find(filter).ToListAsync();
+        }
+
         public async Task<List<T>> GetItemsAsync<T>(
             Expression<Func<T, bool>> filter,
             Expression<Func<T, object>> sortBy,
@@ -96,6 +102,16 @@ namespace TrackMate.Infrastructure.MongoDB
             var collection = GetCollection<T>();
             var filter = Builders<T>.Filter.Eq(x => x.Id, id);
             var update = Builders<T>.Update.AddToSet(field, value);
+
+            var result = await collection.UpdateOneAsync(filter, update);
+            return result.ModifiedCount > 0;
+        }
+
+        public async Task<bool> PullAsync<T>(string id, Expression<Func<T, IEnumerable<string>>> field, string value) where T : RepositoryItem
+        {
+            var collection = GetCollection<T>();
+            var filter = Builders<T>.Filter.Eq(x => x.Id, id);
+            var update = Builders<T>.Update.Pull(field, value);
 
             var result = await collection.UpdateOneAsync(filter, update);
             return result.ModifiedCount > 0;

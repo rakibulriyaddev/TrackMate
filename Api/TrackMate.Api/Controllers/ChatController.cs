@@ -95,8 +95,9 @@ public class ChatController : ControllerBase
         int? peerLastReadMessageOrder = null;
         if (!callerUc.IsGroup)
         {
-            var allUcs = await _databaseContext.GetItemsAsync<UserConversation>();
-            var peerUc = allUcs.FirstOrDefault(uc => uc.ConversationId == conversationId && uc.UserId != callerId);
+            var peerUcs = await _databaseContext.FindAsync<UserConversation>(
+                uc => uc.ConversationId == conversationId && uc.UserId != callerId);
+            var peerUc = peerUcs.FirstOrDefault();
             peerLastReadMessageOrder = peerUc?.LastReadMessageOrder;
         }
 
@@ -209,9 +210,9 @@ public class ChatController : ControllerBase
             var recipientIds = memberIds.Where(id => id != senderId).ToList();
             if (recipientIds.Count > 0)
             {
-                var allUserConversations = await _databaseContext.GetItemsAsync<UserConversation>();
-                var recipientUc = allUserConversations.FirstOrDefault(uc =>
+                var recipientUcs = await _databaseContext.FindAsync<UserConversation>(uc =>
                     uc.ConversationId == conversationId && recipientIds.Contains(uc.UserId));
+                var recipientUc = recipientUcs.FirstOrDefault();
 
                 await _pushNotificationService.SendNewMessagePushAsync(
                     recipientIds,
@@ -250,9 +251,9 @@ public class ChatController : ControllerBase
     /// is its UserId, not the conversation.</summary>
     private async Task<List<string>> GetConversationMemberIdsAsync(string conversationId)
     {
-        var all = await _databaseContext.GetItemsAsync<UserConversation>();
-        return all
-            .Where(uc => uc.ConversationId == conversationId && !uc.IsDeleted)
+        var members = await _databaseContext.FindAsync<UserConversation>(
+            uc => uc.ConversationId == conversationId && !uc.IsDeleted);
+        return members
             .Select(uc => uc.UserId)
             .Distinct()
             .ToList();
@@ -302,9 +303,10 @@ public class ChatController : ControllerBase
 
     private async Task<Dictionary<string, string>> GetNameMapAsync(IEnumerable<string> userIds)
     {
-        var ids = userIds.ToHashSet();
-        var accounts = await _databaseContext.GetItemsAsync<AccountModel>();
-        var auths = await _databaseContext.GetItemsAsync<AuthModel>();
+        var ids = userIds.Distinct().ToList();
+        var accounts = await _databaseContext.FindAsync<AccountModel>(a => ids.Contains(a.Id));
+        var auths = await _databaseContext.FindAsync<AuthModel>(
+            a => ids.Contains(a.UserId) && a.Type == AuthType.UsernamePassword);
 
         return ids.ToDictionary(
             id => id,

@@ -94,15 +94,9 @@ namespace TrackMate.Infrastructure.Services
             if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(token))
                 return;
 
-            var account = await _databaseContext.GetItemByIdAsync<AccountModel>(userId);
-            if (account == null)
-                return;
-
-            if (!account.DeviceTokens.Contains(token))
-            {
-                account.DeviceTokens.Add(token);
-                await _databaseContext.SaveItemAsync(account);
-            }
+            // Atomic $addToSet: two devices registering at once can't overwrite each other's
+            // token, which a load-mutate-SaveItemAsync replace could. No-op if the account is gone.
+            await _databaseContext.AddToSetAsync<AccountModel>(userId, a => a.DeviceTokens, token);
         }
 
         public async Task UnregisterDeviceTokenAsync(string userId, string token)
@@ -110,14 +104,8 @@ namespace TrackMate.Infrastructure.Services
             if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(token))
                 return;
 
-            var account = await _databaseContext.GetItemByIdAsync<AccountModel>(userId);
-            if (account == null)
-                return;
-
-            if (account.DeviceTokens.Remove(token))
-            {
-                await _databaseContext.SaveItemAsync(account);
-            }
+            // Atomic $pull — see RegisterDeviceTokenAsync.
+            await _databaseContext.PullAsync<AccountModel>(userId, a => a.DeviceTokens, token);
         }
 
         public async Task SendNewMessagePushAsync(
@@ -135,15 +123,12 @@ namespace TrackMate.Infrastructure.Services
             if (recipientIds.Count == 0)
                 return;
 
-            var tokens = new List<string>();
-            foreach (var userId in recipientIds)
-            {
-                var account = await _databaseContext.GetItemByIdAsync<AccountModel>(userId);
-                if (account?.DeviceTokens is { Count: > 0 })
-                    tokens.AddRange(account.DeviceTokens);
-            }
-
-            tokens = tokens.Distinct().ToList();
+            var accounts = await _databaseContext.FindAsync<AccountModel>(a => recipientIds.Contains(a.Id));
+            var tokens = accounts
+                .Where(a => a.DeviceTokens is { Count: > 0 })
+                .SelectMany(a => a.DeviceTokens)
+                .Distinct()
+                .ToList();
             if (tokens.Count == 0)
                 return;
 

@@ -63,17 +63,17 @@ public class SocialController : ControllerBase
     private async Task<Dictionary<string, UserLocation>> GetLocationMapAsync(
         IEnumerable<string> userIds)
     {
-        var allLocations = await _databaseContext.GetItemsAsync<UserLocation>();
-        return allLocations
-            .Where(l => userIds.Contains(l.Id))
-            .ToDictionary(l => l.Id);
+        var ids = userIds.Distinct().ToList();
+        var locations = await _databaseContext.FindAsync<UserLocation>(l => ids.Contains(l.Id));
+        return locations.ToDictionary(l => l.Id);
     }
 
     private async Task<Dictionary<string, string>> GetNameMapAsync(IEnumerable<string> userIds)
     {
-        var ids = userIds.ToHashSet();
-        var accounts = await _databaseContext.GetItemsAsync<AccountModel>();
-        var auths = await _databaseContext.GetItemsAsync<AuthModel>();
+        var ids = userIds.Distinct().ToList();
+        var accounts = await _databaseContext.FindAsync<AccountModel>(a => ids.Contains(a.Id));
+        var auths = await _databaseContext.FindAsync<AuthModel>(
+            a => ids.Contains(a.UserId) && a.Type == AuthType.UsernamePassword);
 
         return ids.ToDictionary(
             id => id,
@@ -85,8 +85,8 @@ public class SocialController : ControllerBase
 
     private async Task<Dictionary<string, string?>> GetPhotoMapAsync(IEnumerable<string> userIds)
     {
-        var ids = userIds.ToHashSet();
-        var accounts = await _databaseContext.GetItemsAsync<AccountModel>();
+        var ids = userIds.Distinct().ToList();
+        var accounts = await _databaseContext.FindAsync<AccountModel>(a => ids.Contains(a.Id));
         return ids.ToDictionary(
             id => id,
             id => accounts.FirstOrDefault(a => a.Id == id)?.PhotoUrl is { Length: > 0 } photoUrl
@@ -178,6 +178,42 @@ public class SocialController : ControllerBase
     }
 
     /// <summary>
+    /// Fresh locations (other than the caller's) inside the lat/lon bounding box of the
+    /// <see cref="MaxNearbyRadiusMeters"/> circle around <paramref name="center"/>, filtered
+    /// server-side. The box is a superset of the circle; the caller still applies the exact
+    /// haversine cut. Near the poles or across the antimeridian the longitude bound is
+    /// dropped (latitude and freshness still filter), which only widens the candidate set.
+    /// </summary>
+    private async Task<List<UserLocation>> FindFreshLocationsInBoxAsync(
+        string callerId, UserLocation center, DateTime staleBefore)
+    {
+        var angularRadius = MaxNearbyRadiusMeters / EarthRadiusMeters;
+        var latDelta = angularRadius * 180 / Math.PI;
+        var minLat = center.Latitude - latDelta;
+        var maxLat = center.Latitude + latDelta;
+
+        // Exact max longitude extent of a spherical cap: asin(sin(r) / cos(lat)).
+        var lonRatio = Math.Sin(angularRadius) / Math.Cos(center.Latitude * Math.PI / 180);
+        if (lonRatio < 1)
+        {
+            var lonDelta = Math.Asin(lonRatio) * 180 / Math.PI;
+            var minLon = center.Longitude - lonDelta;
+            var maxLon = center.Longitude + lonDelta;
+            if (minLon >= -180 && maxLon <= 180)
+            {
+                return await _databaseContext.FindAsync<UserLocation>(l =>
+                    l.Id != callerId && l.LastUpdated >= staleBefore &&
+                    l.Latitude >= minLat && l.Latitude <= maxLat &&
+                    l.Longitude >= minLon && l.Longitude <= maxLon);
+            }
+        }
+
+        return await _databaseContext.FindAsync<UserLocation>(l =>
+            l.Id != callerId && l.LastUpdated >= staleBefore &&
+            l.Latitude >= minLat && l.Latitude <= maxLat);
+    }
+
+    /// <summary>
     /// Returns up to the 10 closest users to the caller by straight-line distance,
     /// excluding the caller, anyone farther than 50km, and any location not
     /// updated in the last 15 minutes. Empty if the caller has no location on
@@ -194,9 +230,8 @@ public class SocialController : ControllerBase
         if (callerLocation is null) return Ok(new List<NearbyUserDto>());
 
         var staleBefore = DateTime.UtcNow - TimeSpan.FromMinutes(15);
-        var allLocations = await _databaseContext.GetItemsAsync<UserLocation>();
-        var closest = allLocations
-            .Where(l => l.Id != callerId && l.LastUpdated >= staleBefore)
+        var candidates = await FindFreshLocationsInBoxAsync(callerId, callerLocation, staleBefore);
+        var closest = candidates
             .Select(l => new
             {
                 l.Id,
@@ -215,7 +250,8 @@ public class SocialController : ControllerBase
         var nameMap = await GetNameMapAsync(nearbyIds);
         var photoMap = await GetPhotoMapAsync(nearbyIds);
 
-        var accounts = await _databaseContext.GetItemsAsync<AccountModel>();
+        var nearbyIdList = nearbyIds.ToList();
+        var accounts = await _databaseContext.FindAsync<AccountModel>(a => nearbyIdList.Contains(a.Id));
         var fullNameMap = accounts.ToDictionary(a => a.Id, a => a.FullName);
 
         var result = closest.Select(l => new NearbyUserDto
@@ -332,22 +368,30 @@ public class SocialController : ControllerBase
         var userId = TellMe.UserId;
         if (string.IsNullOrWhiteSpace(userId)) return Unauthorized();
 
-        var allUserConversations = await _databaseContext.GetItemsAsync<UserConversation>();
-        var userConversations = allUserConversations
-            .Where(uc => uc.UserId == userId && !uc.IsDeleted)
-            .ToList();
+        var userConversations = await _databaseContext.FindAsync<UserConversation>(
+            uc => uc.UserId == userId && !uc.IsDeleted);
 
         if (userConversations.Count == 0) return Ok(new List<UserConversationDto>());
 
-        var allConversations = await _databaseContext.GetItemsAsync<Conversation>();
-        var conversationLookup = allConversations.ToDictionary(c => c.Id);
+        var conversationIds = userConversations.Select(uc => uc.ConversationId).Distinct().ToList();
+        var conversations = await _databaseContext.FindAsync<Conversation>(c => conversationIds.Contains(c.Id));
+        var conversationLookup = conversations.ToDictionary(c => c.Id);
 
         // For DMs, the peer is the other UserConversation row sharing the same ConversationId.
+        var dmConversationIds = userConversations
+            .Where(uc => !uc.IsGroup)
+            .Select(uc => uc.ConversationId)
+            .Distinct()
+            .ToList();
+        var peerUcs = dmConversationIds.Count == 0
+            ? new List<UserConversation>()
+            : await _databaseContext.FindAsync<UserConversation>(
+                o => dmConversationIds.Contains(o.ConversationId) && o.UserId != userId);
         var peerUcByConversationId = userConversations
             .Where(uc => !uc.IsGroup)
             .ToDictionary(
                 uc => uc.ConversationId,
-                uc => allUserConversations.FirstOrDefault(o => o.ConversationId == uc.ConversationId && o.UserId != userId));
+                uc => peerUcs.FirstOrDefault(o => o.ConversationId == uc.ConversationId));
         var peerIds = peerUcByConversationId.Values.Where(v => v != null).Select(v => v!.UserId).Distinct();
         var photoMap = await GetPhotoMapAsync(peerIds);
         var locationMap = await GetLocationMapAsync(peerIds);
@@ -405,9 +449,9 @@ public class SocialController : ControllerBase
         var callerUc = await _databaseContext.GetItemByIdAsync<UserConversation>(callerUcId);
         if (callerUc is null || callerUc.IsGroup) return NotFound();
 
-        var allUserConversations = await _databaseContext.GetItemsAsync<UserConversation>();
-        var peerUc = allUserConversations.FirstOrDefault(
+        var peerUcs = await _databaseContext.FindAsync<UserConversation>(
             uc => uc.ConversationId == conversationId && uc.UserId != callerId);
+        var peerUc = peerUcs.FirstOrDefault();
         if (peerUc is null) return NotFound();
 
         var userIds = new[] { callerId, peerUc.UserId };
@@ -475,10 +519,8 @@ public class SocialController : ControllerBase
         var userId = TellMe.UserId;
         if (string.IsNullOrWhiteSpace(userId)) return Unauthorized();
 
-        var groupModels = await _databaseContext.GetItemsAsync<GroupModel>();
-        var myGroups = groupModels
-            .Where(g => g.Members.Any(m => m.UserId == userId))
-            .ToList();
+        var myGroups = await _databaseContext.FindAsync<GroupModel>(
+            g => g.Members.Any(m => m.UserId == userId));
 
         if (myGroups.Count == 0) return Ok(new List<GroupDto>());
 

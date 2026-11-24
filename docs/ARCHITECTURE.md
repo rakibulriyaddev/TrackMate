@@ -72,7 +72,7 @@ OAuth-only auth, `/api/auth` endpoints. A user with no valid token lands here; a
 ### Home
 Main hub after login: conversation list, friend management, group creation/management, profile/logout. Home does **not** start any background services — the SignalR hub (`ChatHubLifecycleManager`), location upload (`LocationLifecycleManager`) and FCM token registration (`PushTokenLifecycleManager`) are app-wide singletons started from `TrackMateApp.onCreate()` and driven by sign-in state, so they run regardless of which screen is showing.
 
-- **Backend**: `SocialController` (`/api/social`) — own profile (`GET /me`), user search, DM creation, group CRUD, member role management, proximity-based nearby-user discovery (full list: [API endpoints](#api-endpoints)). Conversation IDs are deterministic MD5 of sorted participant IDs (O(1) DM lookup, no secondary index); group IDs are MD5 of `"group:{creatorId}:{timestamp}"`. Member locations are **not** stored on the group: each user has one `UserLocation` document (updated via `PUT /api/social/location`), joined into `GroupMemberDto.Location` at read time. Nearby discovery (`GET /users/nearby`) ranks other users by haversine distance from the caller's own `UserLocation`, keeping at most 10 within 50 km whose location is under 15 minutes old.
+- **Backend**: `SocialController` (`/api/social`) — own profile (`GET /me`), user search, DM creation, group CRUD, member role management, proximity-based nearby-user discovery (full list: [API endpoints](#api-endpoints)). Conversation IDs are deterministic MD5 of sorted participant IDs (O(1) DM lookup, no secondary index); group IDs are MD5 of `"group:{creatorId}:{timestamp}"`. Member locations are **not** stored on the group: each user has one `UserLocation` document (updated via `PUT /api/social/location`), joined into `GroupMemberDto.Location` at read time. Nearby discovery (`GET /users/nearby`) first fetches, server-side, fresh (< 15 min) locations inside the lat/lon bounding box of a 50 km circle around the caller (`FindFreshLocationsInBoxAsync`; the longitude bound is dropped near the poles or across the antimeridian). It then ranks those by exact haversine distance and keeps at most 10 within 50 km.
 - **Frontend**: `HomeScreen`/`HomeViewModel` (conversation list, pull-to-refresh), `AddConversationScreen`/`AddConversationViewModel` (search + start DM/group), `GroupManageScreen`/`GroupManageViewModel` (members/roles), all via `SocialApi` → `SocialRepository`. Home's `ModalNavigationDrawer` (hamburger icon in the top bar's trailing actions) holds New Conversation / Profile / Logout — replaced the old `⋮` overflow menu, which only ever held Logout. The drawer slides in from the end (right) edge: M3 only anchors it to the start edge, so `HomeScreen` flips `LocalLayoutDirection` around it and restores the real direction for the drawer body and the screen. `ProfileScreen`/`ProfileViewModel` show the signed-in user's avatar and display name (the raw userId is no longer shown — `AuthUser` has no friendlier field such as email) with a logout button. Logout from either Profile or the drawer goes through a shared confirmation dialog (`TmLogoutDialog`). Home tiles show relative timestamps (`formatRelativeTime`: today's time / "Yesterday" / weekday / date) and per-tab empty states; group creation is blocked until a name is entered.
 
 ### Conversation (Chat)
@@ -93,7 +93,7 @@ Live location sharing inside a conversation — the second tab in `ConversationS
   - **Dark mode**: tiles are color-inverted.
 
 ### Push Notifications
-- **Backend**: `DeviceTokenController` (`/api/device-token`, `[Authorize]`) — `POST` registers and `DELETE` unregisters an FCM token (body `DeviceTokenRequest{Token}`), both `204`. Tokens are stored on `AccountModel.DeviceTokens` by `PushNotificationService`, which also sends the FCM message after `ChatController.SendMessage` (best-effort, own try/catch, `ILogger` on failure).
+- **Backend**: `DeviceTokenController` (`/api/device-token`, `[Authorize]`) — `POST` registers and `DELETE` unregisters an FCM token (body `DeviceTokenRequest{Token}`), both `204`. Tokens are stored on `AccountModel.DeviceTokens` by `PushNotificationService` through atomic `AddToSetAsync`/`PullAsync` (`$addToSet`/`$pull`), so concurrent registrations can't overwrite each other. The same service which also sends the FCM message after `ChatController.SendMessage` (best-effort, own try/catch, `ILogger` on failure).
 - **Frontend**: `PushTokenLifecycleManager` (`data/realtime/`) watches `AuthStateHolder.user`, registering the current FCM token on sign-in and unregistering it on logout; `TrackMateFcmService.onNewToken` re-registers a rotated token while signed in. `TrackMateFcmService.onMessageReceived` receives messages and shows a local notification unless `ActiveConversationTracker` says that conversation is on-screen.
 
 ## API Endpoints
@@ -143,7 +143,7 @@ One Mongo collection per document class, named `typeof(T).Name.ToLower()`. All d
 
 | Document | `Id` | Key fields |
 |---|---|---|
-| `AccountModel` | user ID | `FullName`, `Nickname`, `PhotoUrl`, `CreatedAt`, `DeviceTokens` |
+| `AccountModel` | user ID | `FullName`, `Nickname`, `PhotoUrl`, `CreatedAt`, `DeviceTokens` (atomic `$addToSet`/`$pull`) |
 | `AuthModel` | MD5 of `"{AuthType}/{Identifier}"` (`AuthHelper.GetAuthId`) | `UserId`, `Type`, `Identifier` (Google `sub`), `DisplayName`, `IsVerified`, `LastUsedAt` |
 | `RefreshTokenModel` | the refresh token itself (random, stored unhashed) | `UserId`, `AuthId`, `IsRevoked`, `ExpiresAt` |
 | `Conversation` | MD5 of sorted participant IDs (DM) or the group ID | `LastMessagePreview`, `MessageCnt` (atomic `$inc`), `UpdatedAt` |
@@ -155,8 +155,8 @@ One Mongo collection per document class, named `typeof(T).Name.ToLower()`. All d
 Enums (`Models/Enums/`): `AuthType`, `GroupMemberRole`, `MessageType`.
 
 ### Known gaps (flag, don't imitate)
-- **Full-collection scans.** Several reads load a whole collection and filter in memory: `GetItemsAsync<UserLocation>()` (group location map, nearby users), `GetItemsAsync<UserConversation>()` (conversation list, DM location peer lookup) and `GetItemsAsync<AccountModel>()` (nearby name map). Fine at current scale, but they grow linearly with total users; a filtered query is the fix when touching them.
-- **Device-token writes are read-modify-write.** `PushNotificationService.Register/UnregisterDeviceTokenAsync` load the account, mutate `DeviceTokens` and `SaveItemAsync` the whole document, so two concurrent registrations can clobber each other. `AddToSetAsync`/`$pull` would follow the [atomic-primitives rule](CODING_STANDARDS.md#backend-api).
+- **User search still scans.** `GET /users/search` loads every `AccountModel` and `AuthModel` and substring-matches in memory (case-insensitive, on display name or username). Every other read filters server-side through `IDatabaseContext.FindAsync`; search needs a text or regex index to do the same.
+- **No secondary indexes.** `FindAsync` filters on non-`_id` fields (`UserConversation.UserId`/`ConversationId`, `AuthModel.UserId`, `UserLocation.LastUpdated`/`Latitude`/`Longitude`, `GroupModel.Members.UserId`) run as server-side collection scans. Only the matching documents cross the wire now, but Mongo still reads every document until indexes exist. Adding indexes would be a deliberate departure from the "deterministic IDs instead of indexes" decision ([DECISIONS.md](DECISIONS.md)).
 
 ## Shared Infrastructure
 

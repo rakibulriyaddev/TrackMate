@@ -10,6 +10,14 @@ namespace TrackMate.Application.Interfaces
         Task<List<T>> GetItemsAsync<T>() where T : RepositoryItem;
 
         /// <summary>
+        /// Server-side filtered fetch. Prefer this over <see cref="GetItemsAsync{T}()"/> + in-memory
+        /// <c>Where</c> — the unfiltered overload pulls the whole collection over the wire and grows
+        /// linearly with total users. For "these IDs" lookups pass a <c>List&lt;string&gt;</c> and use
+        /// <c>ids.Contains(x.Id)</c> (translated to <c>$in</c>).
+        /// </summary>
+        Task<List<T>> FindAsync<T>(Expression<Func<T, bool>> filter) where T : RepositoryItem;
+
+        /// <summary>
         /// Filtered, sorted, limited fetch — for cursor-based pagination.
         /// </summary>
         Task<List<T>> GetItemsAsync<T>(
@@ -34,6 +42,13 @@ namespace TrackMate.Application.Interfaces
         /// there silently drops whichever append loses the race.
         /// </summary>
         Task<bool> AddToSetAsync<T>(string id, Expression<Func<T, IEnumerable<string>>> field, string value) where T : RepositoryItem;
+
+        /// <summary>
+        /// Atomically removes every occurrence of <paramref name="value"/> from a list field via
+        /// Mongo's <c>$pull</c> and returns whether it actually modified the document — the removal
+        /// counterpart of <see cref="AddToSetAsync{T}"/>, for the same lost-update reason.
+        /// </summary>
+        Task<bool> PullAsync<T>(string id, Expression<Func<T, IEnumerable<string>>> field, string value) where T : RepositoryItem;
 
         /// <summary>
         /// Atomically sets a single field via Mongo's <c>$set</c> — for updating one field
