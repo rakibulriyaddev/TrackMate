@@ -32,7 +32,9 @@ namespace TrackMate.Domain.Extesnsions
         /// </summary>
         public static string Sha256Hex(this string source)
         {
-            return Convert.ToHexString(SHA256.HashData(source.GetBytes())).ToLowerInvariant();
+            // UTF-8, not StringExtension.GetBytes (raw UTF-16 chars): a standard encoding keeps
+            // the hash reproducible outside this codebase (ops scripts, other services).
+            return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source))).ToLowerInvariant();
         }
     }
 }
