@@ -488,13 +488,14 @@ public class SocialController : ControllerBase
         return Ok(myGroups.Select(g => ToGroupDto(g, locationMap, nameMap, photoMap)).ToList());
     }
 
-    /// <summary>Returns a single group by ID, including member locations.</summary>
+    /// <summary>Returns a single group by ID, including member locations. Members only —
+    /// anyone else (including removed members) gets 404, so locations never leak.</summary>
     [Authorize]
     [HttpGet("groups/{id}")]
     public async Task<ActionResult<GroupDto>> GetGroup(string id)
     {
         var group = await _databaseContext.GetItemByIdAsync<GroupModel>(id);
-        if (group is null) return NotFound($"Group '{id}' not found.");
+        if (group is null || !IsMember(group, TellMe.UserId)) return NotFound($"Group '{id}' not found.");
 
         var memberIds = group.Members.Select(m => m.UserId);
         var locationMap = await GetLocationMapAsync(memberIds);
@@ -601,13 +602,16 @@ public class SocialController : ControllerBase
         !string.IsNullOrWhiteSpace(userId) &&
         group.Members.Any(m => m.UserId == userId && m.Role == GroupMemberRole.Admin);
 
-    /// <summary>Returns the full member list for a group.</summary>
+    private static bool IsMember(GroupModel group, string? userId) =>
+        !string.IsNullOrWhiteSpace(userId) && group.Members.Any(m => m.UserId == userId);
+
+    /// <summary>Returns the full member list for a group. Members only (404 otherwise).</summary>
     [Authorize]
     [HttpGet("groups/{id}/members")]
     public async Task<ActionResult<List<GroupMemberDto>>> GetGroupMembers(string id)
     {
         var group = await _databaseContext.GetItemByIdAsync<GroupModel>(id);
-        if (group is null) return NotFound($"Group '{id}' not found.");
+        if (group is null || !IsMember(group, TellMe.UserId)) return NotFound($"Group '{id}' not found.");
 
         var memberNameMap = await GetNameMapAsync(group.Members.Select(m => m.UserId));
         var memberPhotoMap = await GetPhotoMapAsync(group.Members.Select(m => m.UserId));
@@ -637,7 +641,7 @@ public class SocialController : ControllerBase
 
         var callerId = TellMe.UserId;
         if (string.IsNullOrWhiteSpace(callerId)) return Unauthorized();
-        if (!group.Members.Any(m => m.UserId == callerId))
+        if (!IsMember(group, callerId))
             return Forbid();
 
         var newUserIds = new List<string>();
@@ -680,42 +684,7 @@ public class SocialController : ControllerBase
                 _ => $"{names[0]}, {names[1]} and {names.Count - 2} others added."
             };
 
-            var conv = await _databaseContext.GetItemByIdAsync<Conversation>(group.Id);
-            if (conv != null)
-            {
-                // Atomic $inc, same reasoning as ChatController.SendMessage — a concurrent text
-                // message landing at the same time must not collide on Order/deterministic ID.
-                var order = await _databaseContext.IncrementAsync<Conversation>(group.Id, c => c.MessageCnt);
-                await _databaseContext.SetFieldAsync<Conversation, string?>(group.Id, c => c.LastMessagePreview, preview);
-                await _databaseContext.SetFieldAsync<Conversation, DateTime>(group.Id, c => c.UpdatedAt, DateTime.UtcNow);
-
-                var addedSystemMessage = new MessageModel
-                {
-                    ConversationId = conv.Id,
-                    SenderId = "system",
-                    Type = MessageType.Text,
-                    Order = order,
-                    TextContent = preview
-                };
-                await _databaseContext.SaveItemAsync(addedSystemMessage);
-
-                await _hubContext.Clients.Groups(group.Members.Select(m => m.UserId).ToList())
-                    .SendAsync("NewMessage", new MessageDto
-                    {
-                        Id = addedSystemMessage.Id,
-                        ConversationId = addedSystemMessage.ConversationId,
-                        SenderId = addedSystemMessage.SenderId,
-                        SenderName = addedSystemMessage.SenderId,
-                        Order = addedSystemMessage.Order,
-                        Text = addedSystemMessage.TextContent,
-                        SentAt = addedSystemMessage.SentAt
-                    });
-
-                // Without this the caller (who triggered this system message by adding
-                // members) would see their own group's new message as unread.
-                var callerUcId = $"{callerId}/{group.Id}".ChecksumId();
-                await _databaseContext.SetFieldAsync<UserConversation, int>(callerUcId, uc => uc.LastReadMessageOrder, order);
-            }
+            await PostGroupSystemMessageAsync(group, preview, callerId);
         }
 
         var bulkNameMap = await GetNameMapAsync(group.Members.Select(m => m.UserId));
@@ -783,6 +752,73 @@ public class SocialController : ControllerBase
 
         group.Members.Remove(target);
         await _databaseContext.SaveItemAsync(group);
+
+        // Chat membership is decided by UserConversation (ChatController.GetMembershipAsync and
+        // GetConversationMemberIdsAsync), not GroupModel.Members — without this the removed user
+        // keeps reading, posting and receiving live events/pushes for the group. Soft delete
+        // (not a row delete): BulkAddMembers re-adds with a fresh SaveItemAsync, which
+        // overwrites the row with IsDeleted = false.
+        var removedUcId = $"{userId}/{group.Id}".ChecksumId();
+        await _databaseContext.SetFieldAsync<UserConversation, bool>(removedUcId, uc => uc.IsDeleted, true);
+        await _databaseContext.SetFieldAsync<UserConversation, DateTime?>(removedUcId, uc => uc.DeletedAt, DateTime.UtcNow);
+
+        var removedName = (await GetNameMapAsync(new[] { userId })).GetValueOrDefault(userId, userId);
+        await PostGroupSystemMessageAsync(
+            group,
+            $"{removedName} removed.",
+            callerId!,
+            // The removed user gets this one last event too, so their conversation list
+            // refreshes and drops the group right away instead of on the next manual refresh.
+            extraRecipientIds: new[] { userId });
+
         return Ok();
+    }
+
+    /// <summary>
+    /// Appends a server-generated system message to a group's conversation (atomic Order
+    /// allocation, preview + timestamp via <c>$set</c>), broadcasts it as <c>NewMessage</c> to every
+    /// current member plus <paramref name="extraRecipientIds"/>, and marks it read for
+    /// <paramref name="actorId"/> so the member who triggered it doesn't see it as unread.
+    /// </summary>
+    private async Task PostGroupSystemMessageAsync(
+        GroupModel group, string text, string actorId, IEnumerable<string>? extraRecipientIds = null)
+    {
+        var conv = await _databaseContext.GetItemByIdAsync<Conversation>(group.Id);
+        if (conv == null) return;
+
+        // Atomic $inc, same reasoning as ChatController.SendMessage — a concurrent text
+        // message landing at the same time must not collide on Order/deterministic ID.
+        var order = await _databaseContext.IncrementAsync<Conversation>(group.Id, c => c.MessageCnt);
+        await _databaseContext.SetFieldAsync<Conversation, string?>(group.Id, c => c.LastMessagePreview, text);
+        await _databaseContext.SetFieldAsync<Conversation, DateTime>(group.Id, c => c.UpdatedAt, DateTime.UtcNow);
+
+        var systemMessage = new MessageModel
+        {
+            ConversationId = conv.Id,
+            SenderId = "system",
+            Type = MessageType.Text,
+            Order = order,
+            TextContent = text
+        };
+        await _databaseContext.SaveItemAsync(systemMessage);
+
+        var recipients = group.Members.Select(m => m.UserId)
+            .Concat(extraRecipientIds ?? Enumerable.Empty<string>())
+            .Distinct()
+            .ToList();
+        await _hubContext.Clients.Groups(recipients)
+            .SendAsync("NewMessage", new MessageDto
+            {
+                Id = systemMessage.Id,
+                ConversationId = systemMessage.ConversationId,
+                SenderId = systemMessage.SenderId,
+                SenderName = systemMessage.SenderId,
+                Order = systemMessage.Order,
+                Text = systemMessage.TextContent,
+                SentAt = systemMessage.SentAt
+            });
+
+        var actorUcId = $"{actorId}/{group.Id}".ChecksumId();
+        await _databaseContext.SetFieldAsync<UserConversation, int>(actorUcId, uc => uc.LastReadMessageOrder, order);
     }
 }
