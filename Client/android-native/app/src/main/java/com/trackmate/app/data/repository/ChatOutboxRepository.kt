@@ -130,8 +130,9 @@ class ChatOutboxRepository @Inject constructor(
                     // A 4xx won't succeed on blind retry (bad request, conversation gone,
                     // auth irrecoverable) — dequeue and surface it instead of retrying forever
                     // indistinguishably from a transient outage. A 5xx is left queued below,
-                    // same as any other failure, since the server may recover.
-                    if (e.code() in 400..499) {
+                    // same as any other failure, since the server may recover. 429 (per-user
+                    // send rate limit) is transient too — leave it queued for the next flush.
+                    if (e.code() in 400..499 && e.code() != 429) {
                         mutex.withLock { queue.remove(pending) }
                         persist()
                         _sendFailed.emit(pending.localId)

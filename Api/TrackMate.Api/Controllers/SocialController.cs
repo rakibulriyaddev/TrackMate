@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.SignalR;
+using TrackMate.Api.Extensions;
 using TrackMate.Api.Hubs;
 using TrackMate.Application.Interfaces;
 using TrackMate.Domain.Context;
@@ -491,6 +493,7 @@ public class SocialController : ControllerBase
     /// <summary>Updates the caller's current location.</summary>
     [Authorize]
     [HttpPut("location")]
+    [EnableRateLimiting(RateLimitPolicies.Location)]
     public async Task<IActionResult> UpdateLocation([FromBody] UpdateLocationRequest request)
     {
         var userId = TellMe.UserId;

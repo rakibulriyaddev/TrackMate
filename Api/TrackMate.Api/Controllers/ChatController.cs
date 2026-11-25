@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.SignalR;
+using TrackMate.Api.Extensions;
 using TrackMate.Api.Hubs;
 using TrackMate.Application.Interfaces;
 using TrackMate.Domain.Context;
@@ -116,6 +118,7 @@ public class ChatController : ControllerBase
     /// </summary>
     [Authorize]
     [HttpPost("{conversationId}/messages")]
+    [EnableRateLimiting(RateLimitPolicies.ChatSend)]
     public async Task<ActionResult<MessageDto>> SendMessage(
         string conversationId,
         [FromBody] SendMessageRequest request)

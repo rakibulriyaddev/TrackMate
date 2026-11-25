@@ -81,6 +81,9 @@ interface SocialApi {
     @DELETE("api/social/groups/{id}/members/{userId}")
     suspend fun removeMember(@Path("id") id: String, @Path("userId") userId: String)
 
+    // Silent: called from the background LocationForegroundService every 30 s — a transient
+    // failure (429 rate limit, 5xx, offline) must not pop a snackbar; the next tick retries.
+    @SilentError
     @PUT("api/social/location")
     suspend fun updateLocation(@Body request: UpdateLocationRequest)
 }

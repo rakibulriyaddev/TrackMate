@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using TrackMate.Api.Extensions;
 using TrackMate.Application.Interfaces;
 using TrackMate.Domain.DTOs;
 
@@ -17,7 +18,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("signin/oauth")]
-    [EnableRateLimiting("login")]
+    [EnableRateLimiting(RateLimitPolicies.Login)]
     public async Task<IActionResult> SignInWithOAuth([FromBody] OAuthSignInRequest request)
     {
         try
@@ -40,7 +41,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("refresh")]
-    [EnableRateLimiting("login")]
+    [EnableRateLimiting(RateLimitPolicies.Login)]
     public async Task<IActionResult> Refresh([FromBody] RefreshRequest request)
     {
         try

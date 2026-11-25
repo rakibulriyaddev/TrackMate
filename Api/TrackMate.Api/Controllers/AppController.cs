@@ -1,5 +1,7 @@
 using System.Reflection;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using TrackMate.Api.Extensions;
 using TrackMate.Application.Interfaces;
 using TrackMate.Domain.DTOs;
 
@@ -30,6 +32,7 @@ public class AppController : ControllerBase
     /// login. Rotated tokens (if any) are returned so the client can persist
     /// them before making its routing decision.
     [HttpPost("authenticate")]
+    [EnableRateLimiting(RateLimitPolicies.AppAuth)]
     public async Task<IActionResult> Authenticate([FromBody] AuthenticateRequest request)
     {
         var header = Request.Headers["Authorization"].ToString();

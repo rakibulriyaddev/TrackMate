@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Threading.RateLimiting;
@@ -120,33 +121,83 @@ namespace TrackMate.Api.Extensions
         public static void AddRateLimiting(this WebApplicationBuilder builder)
         {
             // ─── Rate Limiting ─────────────────────────────────
-            // 5 login attempts per minute, partitioned per IP address
+            // Unauthenticated endpoints partition per IP; authenticated ones per user (JWT "UserId"
+            // claim), falling back to IP. Per-user partitioning needs context.User, which is why
+            // UseRateLimiter runs after UseAuthentication in UseApplicationServices.
             builder.Services.AddRateLimiter(options =>
             {
-                options.AddPolicy("login", context =>
-                    RateLimitPartition.GetFixedWindowLimiter(
-                        partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                        factory: _ => new FixedWindowRateLimiterOptions
+                options.AddPolicy(RateLimitPolicies.Login, context =>
+                    FixedWindow(IpKey(context), permitLimit: 5, window: TimeSpan.FromMinutes(1)));
+
+                options.AddPolicy(RateLimitPolicies.AppAuth, context =>
+                    FixedWindow(IpKey(context), permitLimit: 30, window: TimeSpan.FromMinutes(1)));
+
+                options.AddPolicy(RateLimitPolicies.ChatSend, context =>
+                    RateLimitPartition.GetTokenBucketLimiter(
+                        partitionKey: UserOrIpKey(context),
+                        factory: _ => new TokenBucketRateLimiterOptions
                         {
-                            PermitLimit = 5,
-                            Window = TimeSpan.FromMinutes(1),
+                            TokenLimit = 10,
+                            TokensPerPeriod = 1,
+                            ReplenishmentPeriod = TimeSpan.FromSeconds(2),
+                            AutoReplenishment = true,
                             QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                             QueueLimit = 0
                         }));
 
+                options.AddPolicy(RateLimitPolicies.ChatAction, context =>
+                    FixedWindow(UserOrIpKey(context), permitLimit: 60, window: TimeSpan.FromMinutes(1)));
+
+                options.AddPolicy(RateLimitPolicies.Location, context =>
+                    FixedWindow(UserOrIpKey(context), permitLimit: 6, window: TimeSpan.FromMinutes(1)));
+
                 options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+                // Tell the client when to retry; the JSON "message" is what the Android
+                // GlobalErrorInterceptor shows in its snackbar.
+                options.OnRejected = async (context, cancellationToken) =>
+                {
+                    var seconds = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter)
+                        ? Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds))
+                        : 60;
+                    context.HttpContext.Response.Headers.RetryAfter =
+                        seconds.ToString(CultureInfo.InvariantCulture);
+                    await context.HttpContext.Response.WriteAsJsonAsync(
+                        new { message = $"Too many requests, try again in {seconds} s." },
+                        cancellationToken);
+                };
             });
         }
+
+        private static string IpKey(HttpContext context) =>
+            "ip:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown");
+
+        private static string UserOrIpKey(HttpContext context)
+        {
+            var userId = context.User.FindFirst("UserId")?.Value;
+            return string.IsNullOrEmpty(userId) ? IpKey(context) : "user:" + userId;
+        }
+
+        private static RateLimitPartition<string> FixedWindow(string key, int permitLimit, TimeSpan window) =>
+            RateLimitPartition.GetFixedWindowLimiter(
+                partitionKey: key,
+                factory: _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = permitLimit,
+                    Window = window,
+                    QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                    QueueLimit = 0
+                });
 
         public static void UseApplicationServices(this WebApplication app)
         {
             app.UseForwardedHeaders();                       // trust X-Forwarded-Proto from the loopback reverse proxy in prod
             app.UseCors();
             // TLS is terminated by nginx in prod; Kestrel only ever speaks plain HTTP.
-            app.UseRateLimiter();                            // 0th - rate limit before anything else
             app.UseAuthentication();                         // 1st - who are you?
-            app.UseMiddleware<RequestContextMiddleware>();   // 2nd - populate TellMe.*
-            app.UseAuthorization();                          // 3rd - what are you allowed to do?
+            app.UseRateLimiter();                            // 2nd - after auth, so per-user policies can read context.User
+            app.UseMiddleware<RequestContextMiddleware>();   // 3rd - populate TellMe.*
+            app.UseAuthorization();                          // 4th - what are you allowed to do?
             app.MapControllers();
             app.MapHub<ChatHub>("/hubs/chat");
         }
