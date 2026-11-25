@@ -21,6 +21,45 @@ data class MessageDto(
     @SerialName("sentAt") val sentAt: String? = null,
     @SerialName("deliveredTo") val deliveredTo: List<String> = emptyList(),
     @SerialName("clientMessageId") val clientMessageId: String? = null,
+    @SerialName("isDeleted") val isDeleted: Boolean = false,
+    @SerialName("editedAt") val editedAt: String? = null,
+    @SerialName("reactions") val reactions: List<ReactionDto> = emptyList(),
+    @SerialName("mentionedUserIds") val mentionedUserIds: List<String> = emptyList(),
+    /** Set on thread replies only. */
+    @SerialName("threadRootId") val threadRootId: String? = null,
+    /** On a thread root: reply count and the latest reply's time. */
+    @SerialName("threadReplyCount") val threadReplyCount: Int = 0,
+    @SerialName("lastThreadReplyAt") val lastThreadReplyAt: String? = null,
+)
+
+/** Mirrors `TrackMate.Domain.DTOs.ReactionDto` — everyone who reacted with one emoji. */
+@Serializable
+data class ReactionDto(
+    @SerialName("emoji") val emoji: String,
+    @SerialName("userIds") val userIds: List<String> = emptyList(),
+)
+
+/** Mirrors `TrackMate.Domain.DTOs.ThreadPageDto` — response of `GET /api/chat/{cid}/threads/{rootId}`. */
+@Serializable
+data class ThreadPageDto(
+    @SerialName("root") val root: MessageDto,
+    @SerialName("replies") val replies: List<MessageDto> = emptyList(),
+    @SerialName("hasMore") val hasMore: Boolean = false,
+    @SerialName("nextCursor") val nextCursor: Int? = null,
+)
+
+/** Request body for `PUT /api/chat/{conversationId}/messages/{messageId}`. */
+@Serializable
+data class EditMessageRequest(
+    @SerialName("text") val text: String,
+    @SerialName("mentionedUserIds") val mentionedUserIds: List<String> = emptyList(),
+)
+
+/** Request body for `PUT /api/chat/{conversationId}/messages/{messageId}/reactions`. */
+@Serializable
+data class ReactionRequest(
+    @SerialName("emoji") val emoji: String,
+    @SerialName("add") val add: Boolean,
 )
 
 /**
@@ -45,4 +84,7 @@ data class SendMessageRequest(
      * ambiguous-timeout retry that actually already succeeded and return the original message
      * instead of creating a duplicate. */
     @SerialName("clientMessageId") val clientMessageId: String? = null,
+    /** Posts this as a reply in the thread under that main-stream message. */
+    @SerialName("threadRootId") val threadRootId: String? = null,
+    @SerialName("mentionedUserIds") val mentionedUserIds: List<String> = emptyList(),
 )

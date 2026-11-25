@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.trackmate.app.R
+import com.trackmate.app.domain.model.ChatMessage
 import com.trackmate.app.ui.components.TmAvatar
 import com.trackmate.app.ui.components.TmTopBar
 import com.trackmate.app.ui.conversation.map.MapTab
@@ -68,6 +69,7 @@ fun ConversationScreen(
     onBack: () -> Unit,
     onManageGroup: () -> Unit,
     onLoggedOut: () -> Unit,
+    onOpenThread: (ChatMessage) -> Unit,
     viewModel: ConversationViewModel = hiltViewModel(),
 ) {
     val colors = TrackMateTheme.colors
@@ -130,6 +132,7 @@ fun ConversationScreen(
                 0 -> ChatTab(
                     conversationId = viewModel.conversationId,
                     isGroup = isGroup,
+                    onOpenThread = onOpenThread,
                     viewModel = viewModel,
                 )
                 else -> MapTab()

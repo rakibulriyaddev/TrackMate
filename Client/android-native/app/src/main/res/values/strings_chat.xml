@@ -25,6 +25,36 @@
     <string name="chat_status_sent">Sent</string>
     <string name="chat_status_delivered">Delivered</string>
     <string name="chat_status_seen">Seen</string>
+    <string name="chat_message_deleted">This message was deleted</string>
+    <string name="chat_quote_deleted">Deleted message</string>
+    <string name="chat_edited">edited</string>
+    <plurals name="chat_thread_replies">
+        <item quantity="one">%d reply</item>
+        <item quantity="other">%d replies</item>
+    </plurals>
+    <string name="chat_cd_reaction_add">%1$s, %2$d. React with %1$s</string>
+    <string name="chat_cd_reaction_remove">%1$s, %2$d, including you. Remove your reaction</string>
+
+    <!-- Chat: message actions sheet -->
+    <string name="chat_action_more">Message actions</string>
+    <string name="chat_action_reply_thread">Reply in thread</string>
+    <string name="chat_action_open_thread">Open thread</string>
+    <string name="chat_action_edit">Edit</string>
+    <string name="chat_action_delete">Delete</string>
+    <string name="chat_cd_react_with">React with %1$s</string>
+    <string name="chat_cd_more_reactions">More reactions</string>
+    <string name="chat_delete_confirm_title">Delete message?</string>
+    <string name="chat_delete_confirm_body">It will be removed for everyone in this conversation. This can\'t be undone.</string>
+
+    <!-- Chat: composer edit mode + mentions -->
+    <string name="chat_editing">Editing message</string>
+    <string name="chat_cd_cancel_edit">Cancel edit</string>
+
+    <!-- Thread screen -->
+    <string name="thread_title">Thread</string>
+    <string name="thread_empty_title">No replies yet</string>
+    <string name="thread_empty_body">Reply to start the thread.</string>
+    <string name="thread_load_failed">Couldn\'t load this thread. Check your connection and try again.</string>
 
     <!-- Chat tab: input + reply preview -->
     <string name="chat_input_hint">Message…</string>

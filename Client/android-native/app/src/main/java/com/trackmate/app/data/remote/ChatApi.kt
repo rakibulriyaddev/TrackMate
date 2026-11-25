@@ -1,10 +1,14 @@
 package com.trackmate.app.data.remote
 
 import com.trackmate.app.core.network.SilentError
+import com.trackmate.app.data.remote.dto.EditMessageRequest
 import com.trackmate.app.data.remote.dto.MessageDto
 import com.trackmate.app.data.remote.dto.MessagesPageDto
+import com.trackmate.app.data.remote.dto.ReactionRequest
 import com.trackmate.app.data.remote.dto.SendMessageRequest
+import com.trackmate.app.data.remote.dto.ThreadPageDto
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.PUT
@@ -47,4 +51,37 @@ interface ChatApi {
     @SilentError
     @PUT("api/chat/{conversationId}/read")
     suspend fun markAsRead(@Path("conversationId") conversationId: String)
+
+    /** Thread root + a page of its replies (ascending), same cursor contract as [getMessages]. */
+    @SilentError
+    @GET("api/chat/{conversationId}/threads/{rootId}")
+    suspend fun getThread(
+        @Path("conversationId") conversationId: String,
+        @Path("rootId") rootId: String,
+        @Query("beforeOrder") beforeOrder: Int? = null,
+        @Query("limit") limit: Int = 30,
+    ): ThreadPageDto
+
+    /** Sender-only; returns the updated message (also broadcast as `MessageUpdated`). */
+    @PUT("api/chat/{conversationId}/messages/{messageId}")
+    suspend fun editMessage(
+        @Path("conversationId") conversationId: String,
+        @Path("messageId") messageId: String,
+        @Body request: EditMessageRequest,
+    ): MessageDto
+
+    /** Sender-only delete-for-everyone; returns the placeholder (also broadcast as `MessageUpdated`). */
+    @DELETE("api/chat/{conversationId}/messages/{messageId}")
+    suspend fun deleteMessage(
+        @Path("conversationId") conversationId: String,
+        @Path("messageId") messageId: String,
+    ): MessageDto
+
+    /** Adds or removes the caller's reaction with one emoji. Idempotent. */
+    @PUT("api/chat/{conversationId}/messages/{messageId}/reactions")
+    suspend fun setReaction(
+        @Path("conversationId") conversationId: String,
+        @Path("messageId") messageId: String,
+        @Body request: ReactionRequest,
+    ): MessageDto
 }

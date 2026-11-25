@@ -8,10 +8,13 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,21 +23,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Comment
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,18 +44,27 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.trackmate.app.R
 import com.trackmate.app.domain.model.ChatMessage
+import com.trackmate.app.domain.model.MessageReaction
 import com.trackmate.app.ui.components.TmAvatar
+import com.trackmate.app.ui.components.formatRelativeTime
 import com.trackmate.app.ui.theme.TmShapes
 import com.trackmate.app.ui.theme.TmSize
 import com.trackmate.app.ui.theme.TmSpacing
@@ -153,11 +161,13 @@ internal fun SystemMessageRow(text: String) {
 }
 
 /**
- * One chat message: optional sender label (first of a run), avatar column, the bubble, and a
- * meta line (time and/or delivery ticks) under it. Tap → [onTap] (the caller retries a failed
- * send or toggles the meta line); long-press a text bubble → Copy menu, which hands the text to
- * [onCopy]. Swipe-to-reply is mirrored as a TalkBack custom action calling [onReply].
- * [showAvatarColumn] false drops the avatar slot entirely (no blank gutter).
+ * One chat message: optional sender label (first of a run), avatar column, the bubble, a
+ * reactions row and thread chip under it, and a meta line (time and/or delivery ticks). Tap →
+ * [onTap] (the caller retries a failed send or toggles the meta line); long-press →
+ * [onLongPress] (the caller opens the message actions sheet). Swipe-to-reply, the actions sheet
+ * and the thread are mirrored as TalkBack custom actions. [onOpenThread] null hides the thread
+ * chip (used inside the thread screen itself). [showAvatarColumn] false drops the avatar slot
+ * entirely (no blank gutter).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -173,9 +183,13 @@ internal fun MessageRow(
     status: MsgStatus?,
     showTicks: Boolean,
     showTime: Boolean,
+    currentUserId: String?,
+    memberNames: Map<String, String>,
     onTap: () -> Unit,
-    onCopy: (String) -> Unit,
+    onLongPress: () -> Unit,
     onReply: () -> Unit,
+    onToggleReaction: (String) -> Unit,
+    onOpenThread: (() -> Unit)?,
 ) {
     val colors = TrackMateTheme.colors
     val avatarInset = if (showAvatarColumn) TmSize.avatarXs + TmSpacing.sm else 0.dp
@@ -213,55 +227,70 @@ internal fun MessageRow(
                 Spacer(Modifier.width(TmSpacing.sm))
             }
 
-            var menuOpen by remember { mutableStateOf(false) }
             val haptics = LocalHapticFeedback.current
-            val text = message.text.orEmpty()
-            val canCopy = text.isNotEmpty()
+            val canAct = message.isActionable
             val tapLabel = stringResource(
                 if (status == MsgStatus.FAILED) R.string.action_retry else R.string.chat_action_details,
             )
-            val copyLabel = stringResource(R.string.action_copy)
+            val moreLabel = stringResource(R.string.chat_action_more)
             val replyLabel = stringResource(R.string.chat_action_reply)
-            Box {
-                Bubble(
-                    text = text,
-                    isMe = isMe,
-                    isLastInRun = isLastInRun,
-                    replyPreviewText = message.replyToMessageContent,
-                    modifier = Modifier
-                        .semantics {
-                            customActions = listOf(CustomAccessibilityAction(replyLabel) { onReply(); true })
+            val threadLabel = stringResource(R.string.chat_action_open_thread)
+            Bubble(
+                text = mentionHighlighted(message, memberNames, isMe),
+                isMe = isMe,
+                isLastInRun = isLastInRun,
+                replyPreviewText = message.replyToMessageContent,
+                quotedDeleted = message.replyToMessageId != null && message.replyToMessageContent == null,
+                isDeleted = message.isDeleted,
+                isEdited = message.editedAt != null && !message.isDeleted,
+                modifier = Modifier
+                    .semantics {
+                        customActions = buildList {
+                            if (canAct) {
+                                add(CustomAccessibilityAction(replyLabel) { onReply(); true })
+                                add(CustomAccessibilityAction(moreLabel) { onLongPress(); true })
+                            }
+                            if (onOpenThread != null && message.threadReplyCount > 0) {
+                                add(CustomAccessibilityAction(threadLabel) { onOpenThread(); true })
+                            }
                         }
-                        .combinedClickable(
-                            onClickLabel = tapLabel,
-                            onLongClickLabel = if (canCopy) copyLabel else null,
-                            onLongClick = if (canCopy) {
-                                {
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    menuOpen = true
-                                }
-                            } else {
-                                null
-                            },
-                            onClick = onTap,
-                        ),
-                )
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text(copyLabel) },
-                        leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
-                        onClick = {
-                            menuOpen = false
-                            onCopy(text)
+                    }
+                    .combinedClickable(
+                        onClickLabel = tapLabel,
+                        onLongClickLabel = if (canAct) moreLabel else null,
+                        onLongClick = if (canAct) {
+                            {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onLongPress()
+                            }
+                        } else {
+                            null
                         },
-                    )
-                }
-            }
+                        onClick = onTap,
+                    ),
+            )
 
             if (isMe && showAvatarColumn) {
                 Spacer(Modifier.width(TmSpacing.sm))
                 AvatarSlot(name = avatarName, photoUrl = photoUrl, show = isLastInRun, colorful = false, colorKey = null)
             }
+        }
+
+        if (message.reactions.isNotEmpty() && !message.isDeleted) {
+            ReactionsRow(
+                reactions = message.reactions,
+                currentUserId = currentUserId,
+                onToggle = onToggleReaction,
+                modifier = Modifier.align(sideAlignment).then(metaPadding),
+            )
+        }
+        if (onOpenThread != null && message.threadReplyCount > 0) {
+            ThreadChip(
+                replyCount = message.threadReplyCount,
+                lastReplyAt = message.lastThreadReplyAt,
+                onClick = onOpenThread,
+                modifier = Modifier.align(sideAlignment).then(metaPadding),
+            )
         }
 
         val tickStatus = status.takeIf { showTicks }
@@ -315,11 +344,14 @@ internal fun AvatarSlot(name: String?, photoUrl: String?, show: Boolean, colorfu
  */
 @Composable
 internal fun Bubble(
-    text: String,
+    text: AnnotatedString,
     isMe: Boolean,
     isLastInRun: Boolean,
     replyPreviewText: String?,
     modifier: Modifier = Modifier,
+    quotedDeleted: Boolean = false,
+    isDeleted: Boolean = false,
+    isEdited: Boolean = false,
 ) {
     val colors = TrackMateTheme.colors
     val shape = TmShapes.bubble(isMe, isLastInRun)
@@ -344,7 +376,8 @@ internal fun Bubble(
             .padding(horizontal = TmSpacing.md, vertical = TmSpacing.sm),
     ) {
         Column {
-            if (!replyPreviewText.isNullOrEmpty()) {
+            val quoteText = if (quotedDeleted) stringResource(R.string.chat_quote_deleted) else replyPreviewText
+            if (!quoteText.isNullOrEmpty() && !isDeleted) {
                 val accent = if (isMe) colors.onBubbleMine.copy(alpha = 0.7f) else colors.chatAccent
                 val fill = if (isMe) colors.onBubbleMine.copy(alpha = 0.16f) else colors.onBubbleTheirs.copy(alpha = 0.06f)
                 Box(
@@ -358,19 +391,47 @@ internal fun Bubble(
                         .padding(start = TmSpacing.md, end = TmSpacing.sm, top = TmSpacing.xs, bottom = TmSpacing.xs),
                 ) {
                     Text(
-                        replyPreviewText,
+                        quoteText,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.let {
+                            if (quotedDeleted) it.copy(fontStyle = FontStyle.Italic) else it
+                        },
                         color = if (isMe) colors.onBubbleMine.copy(alpha = 0.85f) else colors.textSecondary,
                     )
                 }
             }
-            Text(
-                text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (isMe) colors.onBubbleMine else colors.onBubbleTheirs,
-            )
+            val textColor = if (isMe) colors.onBubbleMine else colors.onBubbleTheirs
+            if (isDeleted) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Outlined.Block,
+                        contentDescription = null,
+                        tint = textColor.copy(alpha = 0.7f),
+                        modifier = Modifier.size(TickSize),
+                    )
+                    Spacer(Modifier.width(TmSpacing.xs))
+                    Text(
+                        stringResource(R.string.chat_message_deleted),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic),
+                        color = textColor.copy(alpha = 0.7f),
+                    )
+                }
+            } else {
+                Text(
+                    text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = textColor,
+                )
+                if (isEdited) {
+                    Text(
+                        stringResource(R.string.chat_edited),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = textColor.copy(alpha = 0.7f),
+                        modifier = Modifier.align(Alignment.End),
+                    )
+                }
+            }
         }
     }
 }
@@ -392,4 +453,104 @@ internal fun StatusTicks(status: MsgStatus) {
         else -> colors.textMuted
     }
     Icon(icon, contentDescription = stringResource(labelRes), tint = tint, modifier = Modifier.size(TickSize))
+}
+
+/**
+ * The message text with each `@Name` of a mentioned user (names from [memberNames]) emphasized —
+ * bold, plus the accent color on incoming bubbles (the outgoing gradient has no room for a
+ * second color). Names that no longer resolve stay plain text.
+ */
+@Composable
+private fun mentionHighlighted(message: ChatMessage, memberNames: Map<String, String>, isMe: Boolean): AnnotatedString {
+    val text = message.text.orEmpty()
+    val accent = TrackMateTheme.colors.chatAccent
+    if (message.mentionedUserIds.isEmpty()) return AnnotatedString(text)
+    val style = if (isMe) SpanStyle(fontWeight = FontWeight.Bold) else SpanStyle(fontWeight = FontWeight.Bold, color = accent)
+    return buildAnnotatedString {
+        append(text)
+        for (userId in message.mentionedUserIds) {
+            val name = memberNames[userId]?.takeIf { it.isNotBlank() } ?: continue
+            val token = "@$name"
+            var start = text.indexOf(token, ignoreCase = true)
+            while (start >= 0) {
+                addStyle(style, start, start + token.length)
+                start = text.indexOf(token, start + token.length, ignoreCase = true)
+            }
+        }
+    }
+}
+
+/** Emoji + count chips under a bubble; the user's own reactions are outlined in the accent. Tap toggles. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReactionsRow(
+    reactions: List<MessageReaction>,
+    currentUserId: String?,
+    onToggle: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = TrackMateTheme.colors
+    FlowRow(
+        modifier = modifier.padding(top = TmSpacing.xxs),
+        horizontalArrangement = Arrangement.spacedBy(TmSpacing.xs),
+    ) {
+        for (reaction in reactions) {
+            val mine = currentUserId != null && currentUserId in reaction.userIds
+            val label = stringResource(
+                if (mine) R.string.chat_cd_reaction_remove else R.string.chat_cd_reaction_add,
+                reaction.emoji,
+                reaction.userIds.size,
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(TmShapes.pill)
+                    .background(if (mine) colors.chatAccent.copy(alpha = 0.16f) else colors.surface2)
+                    .border(TmSize.hairline, if (mine) colors.chatAccent else colors.border, TmShapes.pill)
+                    .clickable(role = Role.Button, onClickLabel = label) { onToggle(reaction.emoji) }
+                    .semantics { contentDescription = label }
+                    .padding(horizontal = TmSpacing.sm, vertical = TmSpacing.xxs),
+            ) {
+                Text(reaction.emoji, style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.width(TmSpacing.xxs))
+                Text(
+                    reaction.userIds.size.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (mine) colors.chatAccent else colors.textSecondary,
+                )
+            }
+        }
+    }
+}
+
+/** "3 replies · 14:05" under a thread root — opens the thread. */
+@Composable
+private fun ThreadChip(
+    replyCount: Int,
+    lastReplyAt: Instant?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = TrackMateTheme.colors
+    val replies = pluralStringResource(R.plurals.chat_thread_replies, replyCount, replyCount)
+    val yesterday = stringResource(R.string.chat_yesterday)
+    val label = if (lastReplyAt != null) "$replies · ${formatRelativeTime(lastReplyAt, yesterday)}" else replies
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clip(TmShapes.pill)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = TmSpacing.sm, vertical = TmSpacing.xxs),
+    ) {
+        Icon(
+            Icons.AutoMirrored.Outlined.Comment,
+            contentDescription = null,
+            tint = colors.chatAccent,
+            modifier = Modifier.size(TickSize),
+        )
+        Spacer(Modifier.width(TmSpacing.xs))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = colors.chatAccent)
+    }
 }

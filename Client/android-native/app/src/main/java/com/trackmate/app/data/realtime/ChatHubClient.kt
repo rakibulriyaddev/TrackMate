@@ -52,7 +52,7 @@ private const val RECORD_SEPARATOR = '\u001E'
  * Hand-rolled minimal SignalR JSON Hub Protocol client over a raw OkHttp [okhttp3.WebSocket] —
  * there is no maintained SignalR client for Kotlin/Java. Implements only the subset this app's
  * hub (`/hubs/chat`, [com.trackmate.app.data.remote] contract) actually uses: the handshake,
- * type-1 invocation dispatch for `NewMessage`/`MessagesRead`/`MessageDelivered` plus the
+ * type-1 invocation dispatch for `NewMessage`/`MessagesRead`/`MessageDelivered`/`MessageUpdated` plus the
  * client->server `AckDelivered` call, and type-6 ping. Ported behaviorally from the Dart
  * client's `SignalRService` (reconnect/backoff/token-refresh semantics), see that file's
  * doc comments for the reasoning behind each design choice mirrored here.
@@ -86,6 +86,11 @@ class ChatHubClient @Inject constructor(
 
     private val _messageDelivered = MutableSharedFlow<MessageDeliveredEvent>(extraBufferCapacity = 16)
     val messageDelivered: SharedFlow<MessageDeliveredEvent> = _messageDelivered.asSharedFlow()
+
+    /** Full current state of a message after an edit, delete, reaction change or thread-summary
+     * change (reply count / last reply time on a thread root) — replace it by id. */
+    private val _messageUpdated = MutableSharedFlow<MessageDto>(extraBufferCapacity = 32)
+    val messageUpdated: SharedFlow<MessageDto> = _messageUpdated.asSharedFlow()
 
     /** Fires only on an actual *re*connect (not the very first successful connect) — the
      * "we're back online" signal [com.trackmate.app.data.repository.ChatOutboxRepository]
@@ -312,6 +317,12 @@ class ChatHubClient @Inject constructor(
                         .onFailure { Log.w(TAG, "MessageDelivered payload decode failed, event dropped", it) }
                         .getOrNull() ?: return
                     _messageDelivered.tryEmit(MessageDeliveredEvent(dto.conversationId, dto.messageId))
+                }
+                "MessageUpdated" -> {
+                    val dto = runCatching { json.decodeFromJsonElement<MessageDto>(payload) }
+                        .onFailure { Log.w(TAG, "MessageUpdated payload decode failed, event dropped", it) }
+                        .getOrNull() ?: return
+                    _messageUpdated.tryEmit(dto)
                 }
                 else -> Unit // Unknown target — ignore.
             }

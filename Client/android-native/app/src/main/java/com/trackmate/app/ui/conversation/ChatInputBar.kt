@@ -50,9 +50,15 @@ private val ReplyAccentWidth = 3.dp
 private val ReplyAccentHeight = 32.dp
 private val SendSpinnerSize = 18.dp
 
-/** Reply-in-progress strip above the input: brand accent, "Replying to …", quoted text, cancel. */
+/** Reply- or edit-in-progress strip above the input: brand accent, title ("Replying to …" /
+ * "Editing message"), the quoted/edited text, and a cancel button labelled [cancelLabel]. */
 @Composable
-internal fun ReplyPreviewBar(title: String, text: String, onCancel: () -> Unit) {
+internal fun ReplyPreviewBar(
+    title: String,
+    text: String,
+    onCancel: () -> Unit,
+    cancelLabel: String = stringResource(R.string.chat_cd_cancel_reply),
+) {
     val colors = TrackMateTheme.colors
     Row(
         modifier = Modifier
@@ -87,7 +93,7 @@ internal fun ReplyPreviewBar(title: String, text: String, onCancel: () -> Unit) 
         IconButton(onClick = onCancel) {
             Icon(
                 Icons.Filled.Close,
-                contentDescription = stringResource(R.string.chat_cd_cancel_reply),
+                contentDescription = cancelLabel,
                 tint = colors.textSecondary,
             )
         }

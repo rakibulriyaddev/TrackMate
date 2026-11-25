@@ -1,15 +1,9 @@
 package com.trackmate.app.ui.conversation
 
 import android.os.Build
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -18,17 +12,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.WavingHand
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,11 +36,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.trackmate.app.R
@@ -56,27 +46,29 @@ import com.trackmate.app.ui.components.TmEmpty
 import com.trackmate.app.ui.components.TmError
 import com.trackmate.app.ui.components.TmLoading
 import com.trackmate.app.ui.components.TmSnackbarHost
-import com.trackmate.app.ui.theme.TmSize
 import com.trackmate.app.ui.theme.TmSpacing
 import com.trackmate.app.ui.theme.TrackMateTheme
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 private val OlderPageSpinnerSize = 18.dp
 
 /**
  * Chat tab — message list + composer. Pages older messages as the user nears the top, auto-
- * scrolls when a new tail message lands, supports swipe-to-reply (with a reply preview bar),
- * tap-to-reveal time + delivery ticks (sent/delivered/seen fed by live SignalR events — see
- * `ConversationViewModel.observeLiveEvents`), long-press to copy, retry on a failed send, and a
- * curated emoji panel ([EmojiPickerPanel]) that swaps with the keyboard.
+ * scrolls when a new tail message lands, supports swipe-to-reply, tap-to-reveal time + delivery
+ * ticks (sent/delivered/seen fed by live SignalR events — see
+ * `ConversationViewModel.observeLiveEvents`), long-press for the message actions sheet (react,
+ * reply, reply in thread, copy, edit, delete), reactions and thread chips under bubbles, and
+ * @mentions in groups. [onOpenThread] navigates to a message's thread.
  *
- * Owns its own insets: `imePadding` for the keyboard and `navigationBarsPadding` on the composer,
+ * Owns its own insets: `imePadding` for the keyboard and the composer pads for gesture nav,
  * so the parent must not pad the bottom (ConversationScreen zeroes its Scaffold insets).
  */
 @Composable
 fun ChatTab(
     conversationId: String,
     isGroup: Boolean,
+    onOpenThread: (ChatMessage) -> Unit,
     viewModel: ConversationViewModel = hiltViewModel(),
 ) {
     val colors = TrackMateTheme.colors
@@ -85,13 +77,12 @@ fun ChatTab(
     val user by viewModel.user.collectAsState()
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    var messageText by remember { mutableStateOf(TextFieldValue("")) }
     var didInitialScroll by remember { mutableStateOf(false) }
-    var showEmojiPicker by remember { mutableStateOf(false) }
-    val focusManager = LocalFocusManager.current
     val clipboard = LocalClipboardManager.current
     val snackbarHostState = remember { SnackbarHostState() }
     val copiedLabel = stringResource(R.string.chat_copied)
+    var actionsFor by remember { mutableStateOf<ChatMessage?>(null) }
+    val memberNames = remember(header.members) { header.members.associate { it.userId to it.name } }
 
     // Fire the older-page fetch a bit before the user actually hits the top — reversed list,
     // so "near the top" means near the end of the backing list (oldest loaded message).
@@ -115,45 +106,34 @@ fun ChatTab(
         }
     }
 
-    // Auto-scroll to bottom (index 0, reverseLayout) when the tail message actually changes in
-    // state — covers own send, SignalR incoming, and outbox-flush swap alike, since all three
-    // funnel through uiState.messages. Keyed on the tail id rather than fired at send-tap time,
-    // so it reacts to the message landing rather than racing ahead of it. Skips the initial page
-    // load (previousLastId == null) — the list already opens at index 0. Always jumps for the
-    // user's own message; for others, only if already near the bottom, so reading old history
-    // isn't interrupted by an incoming message.
-    var lastMessageId by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(uiState.messages.lastOrNull()?.id) {
-        val newLastId = uiState.messages.lastOrNull()?.id
-        val previousLastId = lastMessageId
-        lastMessageId = newLastId
-        if (newLastId == null || newLastId == previousLastId || previousLastId == null) return@LaunchedEffect
-
-        val isOwnMessage = uiState.messages.last().senderId == uiState.currentUserId
-        val isNearBottom = listState.firstVisibleItemIndex <= 1
-        if (isOwnMessage || isNearBottom) {
-            listState.animateScrollToItem(0)
-        }
-    }
-
-    // Non-network send failures have no local handling — the global error interceptor's
-    // snackbar already surfaces them.
+    AutoScrollToNewTail(uiState.messages, uiState.currentUserId, listState)
 
     var revealedMessageId by remember { mutableStateOf<String?>(null) }
     val inputFocusRequester = remember { FocusRequester() }
-
-    // Keeps the last reply target around while the preview bar animates out after a cancel/send.
-    val replyTarget = uiState.replyingTo
-    var displayedReply by remember { mutableStateOf<ChatMessage?>(null) }
-    LaunchedEffect(replyTarget) { if (replyTarget != null) displayedReply = replyTarget }
-
-    BackHandler(enabled = showEmojiPicker) { showEmojiPicker = false }
 
     val phase = when {
         uiState.isLoading && uiState.messages.isEmpty() -> ChatPhase.Loading
         uiState.error != null && uiState.messages.isEmpty() -> ChatPhase.Error
         uiState.messages.isEmpty() -> ChatPhase.Empty
         else -> ChatPhase.Content
+    }
+
+    actionsFor?.let { target ->
+        MessageActionsSheet(
+            message = target,
+            isMine = target.isMine(uiState.currentUserId),
+            currentUserId = uiState.currentUserId,
+            onDismiss = { actionsFor = null },
+            onReact = { emoji -> viewModel.toggleReaction(target, emoji) },
+            onReply = {
+                viewModel.setReplyTarget(target)
+                inputFocusRequester.requestFocus()
+            },
+            onReplyInThread = { onOpenThread(target) },
+            onCopy = { text -> copyToClipboard(text, clipboard, scope, snackbarHostState, copiedLabel) },
+            onEdit = { viewModel.startEdit(target) },
+            onDelete = { viewModel.deleteMessage(target) },
+        )
     }
 
     Column(
@@ -191,6 +171,7 @@ fun ChatTab(
                         myPhotoUrl = header.myPhotoUrl,
                         senderAvatars = header.senderAvatars,
                         dmPhotoUrl = header.peerPhotoUrl,
+                        memberNames = memberNames,
                         revealedMessageId = revealedMessageId,
                         onToggleReveal = { id -> revealedMessageId = if (revealedMessageId == id) null else id },
                         onRetryFailed = viewModel::retryFailedMessage,
@@ -199,16 +180,9 @@ fun ChatTab(
                             // Focus + raise the keyboard the instant a swipe-to-reply triggers.
                             inputFocusRequester.requestFocus()
                         },
-                        onCopy = { text ->
-                            clipboard.setText(AnnotatedString(text))
-                            // Android 13+ shows its own clipboard confirmation; don't double it.
-                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                                scope.launch {
-                                    snackbarHostState.currentSnackbarData?.dismiss()
-                                    snackbarHostState.showSnackbar(copiedLabel)
-                                }
-                            }
-                        },
+                        onLongPress = { message -> actionsFor = message },
+                        onToggleReaction = viewModel::toggleReaction,
+                        onOpenThread = onOpenThread,
                     )
                 }
             }
@@ -218,90 +192,75 @@ fun ChatTab(
             )
         }
 
-        // Composer: reply preview + input + emoji panel on one surface, padded above gesture nav.
-        // imePadding (outer) already consumes the nav-bar inset while the keyboard is up, so this
-        // only adds space when the keyboard is hidden.
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(colors.surface)
-                .navigationBarsPadding(),
-        ) {
-            HorizontalDivider(color = colors.border, thickness = TmSize.hairline)
-            AnimatedVisibility(
-                visible = replyTarget != null,
-                enter = expandVertically(expandFrom = Alignment.Bottom) + slideInVertically { it / 2 } + fadeIn(),
-                exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + slideOutVertically { it / 2 } + fadeOut(),
-            ) {
-                val target = replyTarget ?: displayedReply
-                if (target != null) {
-                    ReplyPreviewBar(
-                        title = if (target.senderId == uiState.currentUserId) {
-                            stringResource(R.string.chat_replying_to_self)
-                        } else {
-                            stringResource(R.string.chat_replying_to, target.senderName)
-                        },
-                        text = target.text.orEmpty(),
-                        onCancel = viewModel::cancelReply,
-                    )
-                }
-            }
-
-            InputBar(
-                text = messageText,
-                onTextChange = { messageText = it },
-                sending = uiState.sending,
-                focusRequester = inputFocusRequester,
-                showEmojiPicker = showEmojiPicker,
-                onToggleEmojiPicker = {
-                    if (showEmojiPicker) {
-                        showEmojiPicker = false
-                    } else {
-                        // The emoji panel and the system keyboard are mutually exclusive.
-                        focusManager.clearFocus()
-                        showEmojiPicker = true
-                    }
-                },
-                onFieldFocused = { if (showEmojiPicker) showEmojiPicker = false },
-                onSend = {
-                    if (messageText.text.isNotBlank()) {
-                        viewModel.sendMessage(messageText.text)
-                        messageText = TextFieldValue("")
-                    }
-                },
-            )
-
-            AnimatedVisibility(
-                visible = showEmojiPicker,
-                enter = expandVertically(expandFrom = Alignment.Top) + slideInVertically { it } + fadeIn(),
-                exit = shrinkVertically(shrinkTowards = Alignment.Top) + slideOutVertically { it } + fadeOut(),
-            ) {
-                EmojiPickerPanel(
-                    onEmojiSelected = { emoji ->
-                        val newText = messageText.text.replaceRange(
-                            messageText.selection.start,
-                            messageText.selection.end,
-                            emoji,
-                        )
-                        val cursor = messageText.selection.start + emoji.length
-                        messageText = TextFieldValue(newText, TextRange(cursor))
-                    },
-                )
-            }
-        }
+        ChatComposer(
+            replyingTo = uiState.replyingTo,
+            editingMessage = uiState.editingMessage,
+            currentUserId = uiState.currentUserId,
+            sending = uiState.sending,
+            mentionCandidates = header.members,
+            focusRequester = inputFocusRequester,
+            onCancelReply = viewModel::cancelReply,
+            onCancelEdit = viewModel::cancelEdit,
+            onSend = viewModel::sendMessage,
+        )
     }
 }
 
 private enum class ChatPhase { Loading, Error, Empty, Content }
 
+internal fun copyToClipboard(
+    text: String,
+    clipboard: androidx.compose.ui.platform.ClipboardManager,
+    scope: CoroutineScope,
+    snackbarHostState: SnackbarHostState,
+    copiedLabel: String,
+) {
+    clipboard.setText(AnnotatedString(text))
+    // Android 13+ shows its own clipboard confirmation; don't double it.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(copiedLabel)
+        }
+    }
+}
+
+/**
+ * Auto-scroll to bottom (index 0, reverseLayout) when the tail message actually changes in
+ * state — covers own send, SignalR incoming, and outbox-flush swap alike, since all three
+ * funnel through the message list. Keyed on the tail id rather than fired at send-tap time,
+ * so it reacts to the message landing rather than racing ahead of it. Skips the initial page
+ * load (previousLastId == null) — the list already opens at index 0. Always jumps for the
+ * user's own message; for others, only if already near the bottom, so reading old history
+ * isn't interrupted by an incoming message.
+ */
+@Composable
+internal fun AutoScrollToNewTail(messages: List<ChatMessage>, currentUserId: String?, listState: LazyListState) {
+    var lastMessageId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(messages.lastOrNull()?.id) {
+        val newLastId = messages.lastOrNull()?.id
+        val previousLastId = lastMessageId
+        lastMessageId = newLastId
+        if (newLastId == null || newLastId == previousLastId || previousLastId == null) return@LaunchedEffect
+
+        val isOwnMessage = messages.last().senderId == currentUserId
+        val isNearBottom = listState.firstVisibleItemIndex <= 1
+        if (isOwnMessage || isNearBottom) {
+            listState.animateScrollToItem(0)
+        }
+    }
+}
+
 /**
  * Reversed-layout message list — newest at the bottom (`reverseLayout = true`), oldest at the
  * top. [messages] is chronological ascending; rendered in reverse order to satisfy
  * `reverseLayout`. The own-avatar column is dropped entirely when there's neither a display name
- * nor a photo for the current user, rather than drawing a meaningless initial.
+ * nor a photo for the current user, rather than drawing a meaningless initial. Shared by the
+ * chat tab and the thread screen: [onOpenThread] null hides thread chips, and [header] (drawn at
+ * the visual top, above the oldest message) is where the thread screen puts its root message.
  */
 @Composable
-private fun MessageList(
+internal fun MessageList(
     messages: List<ChatMessage>,
     currentUserId: String?,
     peerLastReadMessageOrder: Int?,
@@ -312,11 +271,16 @@ private fun MessageList(
     myPhotoUrl: String?,
     senderAvatars: Map<String, String?>,
     dmPhotoUrl: String?,
+    memberNames: Map<String, String>,
     revealedMessageId: String?,
     onToggleReveal: (String) -> Unit,
     onRetryFailed: (ChatMessage) -> Unit,
     onSwipeReply: (ChatMessage) -> Unit,
-    onCopy: (String) -> Unit,
+    onLongPress: (ChatMessage) -> Unit,
+    onToggleReaction: (ChatMessage, String) -> Unit,
+    onOpenThread: ((ChatMessage) -> Unit)?,
+    modifier: Modifier = Modifier,
+    header: (LazyListScope.() -> Unit)? = null,
 ) {
     val colors = TrackMateTheme.colors
     val chronological = messages
@@ -335,7 +299,7 @@ private fun MessageList(
             end = TmSpacing.md,
             bottom = TmSpacing.lg,
         ),
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
     ) {
         itemsIndexed(displayOrder, key = { _, item -> item.id }) { displayIndex, message ->
             val chronoIndex = chronological.size - 1 - displayIndex
@@ -349,7 +313,7 @@ private fun MessageList(
             val isRevealed = message.id == revealedMessageId
             val status = if (isMe) statusFor(message, peerLastReadMessageOrder, isGroup) else null
             // A failed send always shows its marker so the retry affordance is discoverable.
-            val showTicks = isMe && (
+            val showTicks = isMe && !message.isDeleted && (
                 isRevealed ||
                     (revealedMessageId == null && isLastMessageOverall) ||
                     status == MsgStatus.FAILED
@@ -362,7 +326,9 @@ private fun MessageList(
                 if (message.isSystem) {
                     SystemMessageRow(text = message.text.orEmpty())
                 } else {
-                    SwipeToReplyRow(onReply = { onSwipeReply(message) }) {
+                    SwipeToReplyRow(
+                        onReply = { if (message.isActionable) onSwipeReply(message) },
+                    ) {
                         MessageRow(
                             message = message,
                             isMe = isMe,
@@ -375,11 +341,15 @@ private fun MessageList(
                             status = status,
                             showTicks = showTicks,
                             showTime = isRevealed,
+                            currentUserId = currentUserId,
+                            memberNames = memberNames,
                             onTap = {
                                 if (status == MsgStatus.FAILED) onRetryFailed(message) else onToggleReveal(message.id)
                             },
-                            onCopy = onCopy,
+                            onLongPress = { onLongPress(message) },
                             onReply = { onSwipeReply(message) },
+                            onToggleReaction = { emoji -> onToggleReaction(message, emoji) },
+                            onOpenThread = onOpenThread?.let { open -> { open(message) } },
                         )
                     }
                 }
@@ -399,5 +369,6 @@ private fun MessageList(
                 }
             }
         }
+        header?.invoke(this)
     }
 }

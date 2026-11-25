@@ -42,6 +42,9 @@ data class PendingSend(
      * placeholder. Defaults to a fresh id only so a queue file persisted before this field
      * existed still decodes; a freshly [enqueue]d item always supplies its own. */
     @SerialName("clientMessageId") val clientMessageId: String = UUID.randomUUID().toString(),
+    /** Non-null for a thread reply. Defaulted so queue files persisted before threads still decode. */
+    @SerialName("threadRootId") val threadRootId: String? = null,
+    @SerialName("mentionedUserIds") val mentionedUserIds: List<String> = emptyList(),
 )
 
 /**
@@ -94,9 +97,21 @@ class ChatOutboxRepository @Inject constructor(
      * may already be back up by the time this is called (e.g. a one-off timeout rather than a
      * real outage), so this doesn't wait for the next connectivity/reconnect transition event.
      */
-    fun enqueue(localId: String, conversationId: String, text: String, replyToMessageId: String?, clientMessageId: String) {
+    fun enqueue(
+        localId: String,
+        conversationId: String,
+        text: String,
+        replyToMessageId: String?,
+        clientMessageId: String,
+        threadRootId: String? = null,
+        mentionedUserIds: List<String> = emptyList(),
+    ) {
         scope.launch {
-            mutex.withLock { queue.add(PendingSend(localId, conversationId, text, replyToMessageId, clientMessageId)) }
+            mutex.withLock {
+                queue.add(
+                    PendingSend(localId, conversationId, text, replyToMessageId, clientMessageId, threadRootId, mentionedUserIds),
+                )
+            }
             persist()
             flush()
         }
@@ -119,6 +134,8 @@ class ChatOutboxRepository @Inject constructor(
                         text = pending.text,
                         replyToMessageId = pending.replyToMessageId,
                         clientMessageId = pending.clientMessageId,
+                        threadRootId = pending.threadRootId,
+                        mentionedUserIds = pending.mentionedUserIds,
                         silent = true,
                     )
                     mutex.withLock { queue.remove(pending) }

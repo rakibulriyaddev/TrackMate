@@ -8,6 +8,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
@@ -52,8 +53,15 @@ class ConversationListCache @Inject constructor(
         // A live NewMessage or MessagesRead event reloads the list so unread badges/last-message
         // previews/titles update while sitting on any screen, not just on the next manual refresh
         // — mirrors the Dart client's home_screen.dart SignalR subscriptions.
-        chatHubClient.newMessages.onEach { refresh() }.launchIn(scope)
+        // Thread replies don't touch the conversation's preview/unread counts — skip them.
+        chatHubClient.newMessages.filter { it.threadRootId == null }.onEach { refresh() }.launchIn(scope)
         chatHubClient.messagesRead.onEach { refresh() }.launchIn(scope)
+        // An edit or delete may have changed the last-message preview; reactions and thread
+        // summaries can't, so those are skipped to avoid a refetch per tap.
+        chatHubClient.messageUpdated
+            .filter { it.threadRootId == null && (it.isDeleted || it.editedAt != null) }
+            .onEach { refresh() }
+            .launchIn(scope)
 
         // A hub reconnect (after a drop) carries no backlog of its own — any NewMessage/
         // MessagesRead broadcast during the outage was simply never received. Refresh on

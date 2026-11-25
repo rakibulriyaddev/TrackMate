@@ -46,6 +46,7 @@ import com.trackmate.app.ui.splash.SplashRoute
 import com.trackmate.app.ui.splash.SplashScreen
 import com.trackmate.app.ui.splash.SplashViewModel
 import com.trackmate.app.ui.theme.TrackMateTheme
+import com.trackmate.app.ui.thread.ThreadScreen
 import com.trackmate.app.ui.update.UpdateOverlay
 import dagger.hilt.android.AndroidEntryPoint
 import androidx.compose.foundation.layout.Box
@@ -59,6 +60,10 @@ private object Routes {
     const val ADD_CONVERSATION = "addConversation"
     const val CONVERSATION = "conversation/{conversationId}?title={title}&isGroup={isGroup}&groupId={groupId}"
     const val GROUP_MANAGE = "group/{groupId}/manage?groupName={groupName}"
+    const val THREAD = "thread/{conversationId}/{rootId}?title={title}&isGroup={isGroup}&groupId={groupId}"
+
+    fun threadPath(conversationId: String, rootId: String, title: String, isGroup: Boolean, groupId: String): String =
+        "thread/$conversationId/$rootId?title=${Uri.encode(title)}&isGroup=$isGroup&groupId=${Uri.encode(groupId)}"
 
     /**
      * Mirrors the Dart client's `context.push(conversationPath, extra: conversation)` — since
@@ -282,6 +287,40 @@ private fun TrackMateNavHost(openHomeSignal: Int) {
                     navController.navigate(
                         Routes.groupManagePath(groupId.ifEmpty { conversationId }, title),
                     )
+                },
+                onOpenThread = { root ->
+                    navController.navigate(Routes.threadPath(conversationId, root.id, title, isGroup, groupId))
+                },
+            )
+        }
+        composable(
+            route = Routes.THREAD,
+            arguments = listOf(
+                navArgument("conversationId") { type = NavType.StringType },
+                navArgument("rootId") { type = NavType.StringType },
+                navArgument("title") {
+                    type = NavType.StringType
+                    defaultValue = ""
+                },
+                navArgument("isGroup") {
+                    type = NavType.BoolType
+                    defaultValue = false
+                },
+                navArgument("groupId") {
+                    type = NavType.StringType
+                    defaultValue = ""
+                },
+            ),
+        ) { backStackEntry ->
+            val args = backStackEntry.arguments
+            ThreadScreen(
+                conversationTitle = args?.getString("title").orEmpty(),
+                isGroup = args?.getBoolean("isGroup") ?: false,
+                onBack = { navController.popBackStack() },
+                onLoggedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
                 },
             )
         }

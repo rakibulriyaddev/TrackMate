@@ -13,6 +13,7 @@ import com.trackmate.app.data.repository.pendingMessageId
 import com.trackmate.app.data.repository.toDomainMessage
 import com.trackmate.app.domain.model.AuthUser
 import com.trackmate.app.domain.model.ChatMessage
+import com.trackmate.app.domain.model.applyMessageUpdate
 import com.trackmate.app.ui.ActiveConversationTracker
 import com.trackmate.app.ui.auth.AuthStateHolder
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -53,6 +54,9 @@ data class ChatUiState(
     /** The message the user swiped on, pending send as a reply — null means no reply in
      * progress, shown as a preview bar above the input (mirrors `_replyTarget` in chat_tab.dart). */
     val replyingTo: ChatMessage? = null,
+    /** The user's own message being edited — the composer is prefilled with its text and Send
+     * saves the edit instead of sending. Mutually exclusive with [replyingTo]. */
+    val editingMessage: ChatMessage? = null,
     val currentUserId: String? = null,
     /** DM peer's last-read message order — seeded from the page fetch's
      * `peerLastReadMessageOrder` ([ConversationViewModel.loadInitial]) and kept fresh afterward
@@ -78,6 +82,8 @@ data class ConversationHeaderState(
      * (also available via [peerPhotoUrl], duplicated here so ChatTab has one lookup map for
      * both cases, mirroring chat_tab.dart's `widget.senderAvatars` + `dmPhotoUrl` fallback). */
     val senderAvatars: Map<String, String?> = emptyMap(),
+    /** Group members (including the user) — @mention suggestions and highlighting. Empty for DMs. */
+    val members: List<MentionCandidate> = emptyList(),
 )
 
 /**
@@ -157,6 +163,7 @@ class ConversationViewModel @Inject constructor(
                                 memberCount = group.members.size,
                                 myPhotoUrl = group.members.firstOrNull { m -> m.userId == myUserId }?.photoUrl,
                                 senderAvatars = group.members.associate { m -> m.userId to m.photoUrl },
+                                members = group.members.map { m -> MentionCandidate(m.userId, m.name, m.photoUrl) },
                             )
                         }
                     }
@@ -198,30 +205,18 @@ class ConversationViewModel @Inject constructor(
      */
     private fun observeLiveEvents() {
         chatHubClient.newMessages
-            .filter { it.conversationId == conversationId }
+            // Thread replies belong to ThreadViewModel; the root's reply count arrives here as
+            // a MessageUpdated instead.
+            .filter { it.conversationId == conversationId && it.threadRootId == null }
             .onEach { dto ->
                 val message = dto.toDomainMessage()
                 var appended = false
+                // Duplicate broadcast → no-op; echo of our own queued send → replaces its
+                // pending placeholder in place (the outbox's later sentEvents swap then no-ops).
                 _uiState.update { state ->
-                    if (state.messages.any { it.id == message.id }) {
-                        // Already have the real message (e.g. a duplicate broadcast) — no-op.
-                        state
-                    } else {
-                        // If this echoes our own send, it may still be sitting in the list as a
-                        // pending outbox placeholder (same clientMessageId, different id) —
-                        // replace it in place instead of appending a second bubble; the outbox's
-                        // own later sentEvents swap then finds no placeholder left and no-ops.
-                        val placeholderIndex = message.clientMessageId?.let { cmid ->
-                            state.messages.indexOfFirst { it.isPending && it.clientMessageId == cmid }
-                        } ?: -1
-                        val messages = if (placeholderIndex >= 0) {
-                            state.messages.toMutableList().apply { set(placeholderIndex, message) }
-                        } else {
-                            appended = true
-                            state.messages + message
-                        }
-                        state.copy(messages = messages.sortedBy { it.order })
-                    }
+                    val merged = state.messages.mergeIncoming(message)
+                    appended = merged.appended
+                    state.copy(messages = merged.messages)
                 }
                 // Ack live receipt so the sender's tick flips to "delivered" — only for
                 // messages actually new to us and not our own (mirrors chat_tab.dart, which
@@ -231,6 +226,13 @@ class ConversationViewModel @Inject constructor(
                     chatHubClient.ackDelivered(conversationId, message.id, message.senderId)
                 }
             }
+            .launchIn(viewModelScope)
+
+        // Edits, deletes, reactions and thread-summary changes — replace in place (and refresh
+        // quote snapshots of messages quoting it). Thread replies' updates belong to the thread.
+        chatHubClient.messageUpdated
+            .filter { it.conversationId == conversationId && it.threadRootId == null }
+            .onEach { dto -> applyUpdate(dto.toDomainMessage()) }
             .launchIn(viewModelScope)
 
         // A queued send that permanently failed (dequeued by ChatOutboxRepository — a 4xx that
@@ -389,11 +391,63 @@ class ConversationViewModel @Inject constructor(
     }
 
     fun setReplyTarget(message: ChatMessage) {
-        _uiState.update { it.copy(replyingTo = message) }
+        if (!message.isActionable) return
+        _uiState.update { it.copy(replyingTo = message, editingMessage = null) }
     }
 
     fun cancelReply() {
         _uiState.update { it.copy(replyingTo = null) }
+    }
+
+    /** Puts the composer into edit mode for one of the user's own messages. */
+    fun startEdit(message: ChatMessage) {
+        if (!message.isActionable || !message.isMine(_uiState.value.currentUserId)) return
+        _uiState.update { it.copy(editingMessage = message, replyingTo = null) }
+    }
+
+    fun cancelEdit() {
+        _uiState.update { it.copy(editingMessage = null) }
+    }
+
+    /** Delete-for-everyone (own messages only — the server enforces it too). Applied locally
+     * from the response; the MessageUpdated broadcast is then a no-op re-apply. Failures surface
+     * through the global error snackbar. */
+    fun deleteMessage(message: ChatMessage) {
+        viewModelScope.launch {
+            runCatching { chatRepository.deleteMessage(conversationId, message.id) }
+                .onSuccess(::applyUpdate)
+        }
+    }
+
+    /** Toggles the user's reaction with [emoji] on [message]. */
+    fun toggleReaction(message: ChatMessage, emoji: String) {
+        val userId = _uiState.value.currentUserId ?: return
+        val add = message.reactions.none { it.emoji == emoji && userId in it.userIds }
+        viewModelScope.launch {
+            runCatching { chatRepository.setReaction(conversationId, message.id, emoji, add) }
+                .onSuccess(::applyUpdate)
+        }
+    }
+
+    private fun applyUpdate(updated: ChatMessage) {
+        _uiState.update { state ->
+            state.copy(
+                messages = state.messages.applyMessageUpdate(updated),
+                // Don't keep editing / replying to a message that's just been deleted.
+                editingMessage = state.editingMessage?.takeUnless { updated.isDeleted && it.id == updated.id },
+                replyingTo = state.replyingTo?.takeUnless { updated.isDeleted && it.id == updated.id },
+            )
+        }
+    }
+
+    private fun saveEdit(target: ChatMessage, text: String) {
+        val mentions = extractMentions(text, _headerState.value.members, _uiState.value.currentUserId)
+        _uiState.update { it.copy(sending = true, editingMessage = null) }
+        viewModelScope.launch {
+            runCatching { chatRepository.editMessage(conversationId, target.id, text, mentions) }
+                .onSuccess(::applyUpdate)
+            _uiState.update { it.copy(sending = false) }
+        }
     }
 
     /**
@@ -411,9 +465,14 @@ class ConversationViewModel @Inject constructor(
     fun sendMessage(text: String) {
         val trimmed = text.trim()
         if (trimmed.isBlank()) return
+        _uiState.value.editingMessage?.let { target ->
+            saveEdit(target, trimmed)
+            return
+        }
         val replyTarget = _uiState.value.replyingTo
         val replyToMessageId = replyTarget?.id
         val currentUserId = _uiState.value.currentUserId
+        val mentions = extractMentions(trimmed, _headerState.value.members, currentUserId)
         // Stable across any outbox retry of this same logical send — lets the server recognize
         // an ambiguous-timeout retry that already succeeded (returns the original message
         // instead of a duplicate), and lets a live NewMessage echo find-and-replace this exact
@@ -422,7 +481,11 @@ class ConversationViewModel @Inject constructor(
 
         _uiState.update { it.copy(sending = true, replyingTo = null) }
         viewModelScope.launch {
-            runCatching { chatRepository.sendMessage(conversationId, trimmed, replyToMessageId, clientMessageId) }
+            runCatching {
+                chatRepository.sendMessage(
+                    conversationId, trimmed, replyToMessageId, clientMessageId, mentionedUserIds = mentions,
+                )
+            }
                 .onSuccess { message ->
                     _uiState.update { state ->
                         if (state.messages.any { it.id == message.id }) {
@@ -447,9 +510,13 @@ class ConversationViewModel @Inject constructor(
                             replyToMessageContent = replyTarget?.text,
                             isPending = true,
                             clientMessageId = clientMessageId,
+                            mentionedUserIds = mentions,
                         )
                         _uiState.update { it.copy(sending = false, messages = it.messages + placeholder) }
-                        chatOutboxRepository.enqueue(localId, conversationId, trimmed, replyToMessageId, clientMessageId)
+                        chatOutboxRepository.enqueue(
+                            localId, conversationId, trimmed, replyToMessageId, clientMessageId,
+                            mentionedUserIds = mentions,
+                        )
                     } else {
                         _uiState.update { it.copy(sending = false) }
                     }
@@ -475,6 +542,7 @@ class ConversationViewModel @Inject constructor(
             text = message.text.orEmpty(),
             replyToMessageId = message.replyToMessageId,
             clientMessageId = message.clientMessageId ?: pendingMessageId(),
+            mentionedUserIds = message.mentionedUserIds,
         )
     }
 
