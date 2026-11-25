@@ -9,6 +9,11 @@ namespace TrackMate.Domain.DTOs
         /// logical send — lets the server recognize a retried request that already succeeded
         /// server-side and return the original message instead of creating a duplicate.</summary>
         public string? ClientMessageId { get; set; }
+
+        /// <summary>Set to post this as a reply in the thread under that main-stream message.</summary>
+        public string? ThreadRootId { get; set; }
+
+        /// <summary>UserIds @mentioned in <see cref="Text"/>; non-members are dropped server-side.</summary>
+        public List<string>? MentionedUserIds { get; set; }
     }
 }
-

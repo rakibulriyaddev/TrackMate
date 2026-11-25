@@ -1,3 +1,5 @@
+using TrackMate.Domain.Models;
+
 namespace TrackMate.Application.Interfaces
 {
     /// <summary>
@@ -25,12 +27,16 @@ namespace TrackMate.Application.Interfaces
         /// <param name="senderName">Display name of whoever sent the message.</param>
         /// <param name="preview">Truncated message preview text.</param>
         /// <param name="isGroup">True for group conversations, false for 1:1 DMs.</param>
+        /// <param name="kind">Plain message, @mention or thread reply — changes the body wording
+        /// and gives mentions/thread replies their own notification tag so they don't replace
+        /// (or get replaced by) the conversation's regular message notification.</param>
         Task SendNewMessagePushAsync(
             IEnumerable<string> recipientUserIds,
             string conversationId,
             string conversationTitle,
             string senderName,
             string preview,
-            bool isGroup);
+            bool isGroup,
+            PushKind kind = PushKind.Message);
     }
 }

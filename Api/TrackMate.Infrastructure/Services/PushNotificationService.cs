@@ -114,7 +114,8 @@ namespace TrackMate.Infrastructure.Services
             string conversationTitle,
             string senderName,
             string preview,
-            bool isGroup)
+            bool isGroup,
+            PushKind kind = PushKind.Message)
         {
             if (!EnsureEnabled())
                 return;
@@ -132,7 +133,20 @@ namespace TrackMate.Infrastructure.Services
             if (tokens.Count == 0)
                 return;
 
-            var body = isGroup ? $"{senderName}: {preview}" : preview;
+            var body = kind switch
+            {
+                PushKind.Mention => $"{senderName} mentioned you: {preview}",
+                PushKind.ThreadReply => $"{senderName} replied in a thread: {preview}",
+                _ => isGroup ? $"{senderName}: {preview}" : preview
+            };
+            // Mentions and thread replies get their own tag so they neither replace nor get
+            // replaced by the conversation's regular collapsed message notification.
+            var tag = kind switch
+            {
+                PushKind.Mention => $"{conversationId}:mention",
+                PushKind.ThreadReply => $"{conversationId}:thread",
+                _ => conversationId
+            };
 
             var message = new MulticastMessage
             {
@@ -146,6 +160,7 @@ namespace TrackMate.Infrastructure.Services
                 {
                     ["conversationId"] = conversationId,
                     ["type"] = isGroup ? "group" : "dm",
+                    ["kind"] = kind.ToString().ToLowerInvariant(),
                     ["title"] = conversationTitle,
                     ["body"] = body
                 },
@@ -154,10 +169,10 @@ namespace TrackMate.Infrastructure.Services
                     // Per-conversation collapse so repeated messages from the same
                     // conversation replace/update one system notification instead of
                     // stacking duplicates (WhatsApp/Messenger-style grouping).
-                    CollapseKey = conversationId,
+                    CollapseKey = tag,
                     Notification = new AndroidNotification
                     {
-                        Tag = conversationId
+                        Tag = tag
                     },
                     Priority = Priority.High
                 }

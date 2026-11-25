@@ -97,7 +97,13 @@ namespace TrackMate.Infrastructure.MongoDB
             return field.Compile()(updated);
         }
 
-        public async Task<bool> AddToSetAsync<T>(string id, Expression<Func<T, IEnumerable<string>>> field, string value) where T : RepositoryItem
+        public Task<bool> AddToSetAsync<T>(string id, Expression<Func<T, IEnumerable<string>>> field, string value) where T : RepositoryItem =>
+            AddToSetAsync<T, string>(id, field, value);
+
+        public Task<bool> PullAsync<T>(string id, Expression<Func<T, IEnumerable<string>>> field, string value) where T : RepositoryItem =>
+            PullAsync<T, string>(id, field, value);
+
+        public async Task<bool> AddToSetAsync<T, TItem>(string id, Expression<Func<T, IEnumerable<TItem>>> field, TItem value) where T : RepositoryItem
         {
             var collection = GetCollection<T>();
             var filter = Builders<T>.Filter.Eq(x => x.Id, id);
@@ -107,7 +113,7 @@ namespace TrackMate.Infrastructure.MongoDB
             return result.ModifiedCount > 0;
         }
 
-        public async Task<bool> PullAsync<T>(string id, Expression<Func<T, IEnumerable<string>>> field, string value) where T : RepositoryItem
+        public async Task<bool> PullAsync<T, TItem>(string id, Expression<Func<T, IEnumerable<TItem>>> field, TItem value) where T : RepositoryItem
         {
             var collection = GetCollection<T>();
             var filter = Builders<T>.Filter.Eq(x => x.Id, id);
@@ -115,6 +121,17 @@ namespace TrackMate.Infrastructure.MongoDB
 
             var result = await collection.UpdateOneAsync(filter, update);
             return result.ModifiedCount > 0;
+        }
+
+        public async Task<long> SetFieldWhereAsync<T, TField>(
+            Expression<Func<T, bool>> filter,
+            Expression<Func<T, TField>> field,
+            TField value) where T : RepositoryItem
+        {
+            var collection = GetCollection<T>();
+            var update = Builders<T>.Update.Set(field, value);
+            var result = await collection.UpdateManyAsync(filter, update);
+            return result.MatchedCount;
         }
 
         public async Task SetFieldAsync<T, TField>(string id, Expression<Func<T, TField>> field, TField value) where T : RepositoryItem

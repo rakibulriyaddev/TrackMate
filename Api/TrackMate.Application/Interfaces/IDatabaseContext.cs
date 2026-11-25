@@ -51,6 +51,25 @@ namespace TrackMate.Application.Interfaces
         Task<bool> PullAsync<T>(string id, Expression<Func<T, IEnumerable<string>>> field, string value) where T : RepositoryItem;
 
         /// <summary>
+        /// <see cref="AddToSetAsync{T}"/> for a list of any element type, e.g. subdocuments like
+        /// <c>MessageReaction</c>. Subdocument equality is whole-document (every field must match).
+        /// </summary>
+        Task<bool> AddToSetAsync<T, TItem>(string id, Expression<Func<T, IEnumerable<TItem>>> field, TItem value) where T : RepositoryItem;
+
+        /// <summary><see cref="PullAsync{T}"/> for a list of any element type.</summary>
+        Task<bool> PullAsync<T, TItem>(string id, Expression<Func<T, IEnumerable<TItem>>> field, TItem value) where T : RepositoryItem;
+
+        /// <summary>
+        /// Atomically sets a single field via <c>$set</c> on every document matching
+        /// <paramref name="filter"/> (UpdateMany) — e.g. refreshing the quote snapshot on every
+        /// message that quotes an edited/deleted one. Returns how many documents matched.
+        /// </summary>
+        Task<long> SetFieldWhereAsync<T, TField>(
+            Expression<Func<T, bool>> filter,
+            Expression<Func<T, TField>> field,
+            TField value) where T : RepositoryItem;
+
+        /// <summary>
         /// Atomically sets a single field via Mongo's <c>$set</c> — for updating one field
         /// (e.g. a preview/timestamp) without a full-document upsert-replace that could clobber
         /// a counter/list field another call just atomically mutated via
