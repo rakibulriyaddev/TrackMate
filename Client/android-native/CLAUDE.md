@@ -34,7 +34,7 @@ Full rules: [../../docs/CODING_STANDARDS.md](../../docs/CODING_STANDARDS.md#fron
 
 ## Known gaps (don't imitate, flag instead)
 - `LocationAvailabilityMonitor` calls `LocationManager.isLocationEnabled` (API 28) with minSdk 26 — lint `NewApi` error.
-- Test coverage is near zero (only `RelativeTimeTest`).
+- Test coverage is near zero (only JVM unit tests `RelativeTimeTest` and `ChatMessageOpsTest`; no UI/instrumented tests).
 
 ## Why things are this way
 See [../../docs/DECISIONS.md](../../docs/DECISIONS.md) — e.g. the 2026-10-02 design-system/dark-mode entry, Flutter → native rewrite, Mapnik tiles.

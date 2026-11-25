@@ -4,6 +4,50 @@ Why things are the way they are — architecture/process choices that aren't obv
 
 ---
 
+### 2026-11-26 — Removing a group member soft-deletes their conversation row
+**Decision**: `SocialController.RemoveMember` now also sets `IsDeleted`/`DeletedAt` on the removed user's `UserConversation` for the group (via `$set`, not a row delete) and posts a "<name> removed." system message, sent to the removed user too. Group reads (`GET /groups/{id}`, `/groups/{id}/members`) became members-only.
+**Why**:
+- **The bug**: removal only dropped the user from `GroupModel.Members`, but every chat path — membership checks, SignalR broadcast targets, push recipients — is keyed on `UserConversation`. A removed member could keep reading, posting and receiving live events and pushes.
+- **Soft delete, not delete**: `BulkAddMembers` re-adds with a fresh `SaveItemAsync`, which overwrites the row with `IsDeleted = false`, so re-adding just works and nothing else needs a "was this user ever here" check.
+- **Group reads**: they returned every member's location to any signed-in user who knew a group id — unacceptable once locations are treated as sensitive (see the encryption entry below).
+
+**Commit**: `b4e0ca8`.
+
+---
+
+### 2026-11-26 — Chat gets edit/delete, reactions, @mentions and Google Chat-style threads
+**Decision**:
+- **Edit/delete**: sender-only, no time limit, no extra powers for group admins (owner's choice). Delete is "for everyone" and soft — the document stays as a placeholder.
+- **Threads**: a reply in a thread takes its `Order` from a counter on the root (`ThreadReplyCnt`, id `"{rootId}/t/{order}"`) instead of from `Conversation.MessageCnt`, so it stays out of the main stream, unread counts and the conversation preview. The existing swipe-to-quote reply is kept alongside threads.
+- **One update event**: edits, deletes, reactions and thread summaries all broadcast the full message as a single `MessageUpdated` event.
+- **No end-to-end encryption** for now.
+
+**Why**:
+- **Soft delete**: keeps order gaps, quotes and threads coherent; a hard delete would orphan thread replies and leave quotes pointing at nothing. Quote snapshots are nulled on delete so deleted text doesn't survive in other messages.
+- **Separate thread counter**: reusing `MessageCnt` would have made every thread reply bump everyone's unread count and the deterministic main-stream id scheme (`"{conversationId}/{order}"`) would need gaps the main list then has to hide. A per-root counter keeps both ids deterministic and the main stream untouched. Cost: no unread state for threads yet (listed as a known gap in [ARCHITECTURE.md](ARCHITECTURE.md#known-gaps-flag-dont-imitate)).
+- **Mentions derived from text**: the client computes `MentionedUserIds` from `@Full Name` occurrences at send/edit time instead of tracking each pick, so deleting or retyping a mention, or editing, can't leave the id list out of sync with the text. The server still filters to current members.
+- **One full-state event**: clients replace by id, so there's no per-change payload to keep in sync between server and client, and a missed event is fixed by the existing reconnect resync.
+- **No E2E**: it would break server-side push previews, quote snapshots, conversation previews and any future search, and needs per-device key management — a project of its own.
+
+**Commit**: `ae8d4b6` (backend), `bb468ad` (Android).
+
+---
+
+### 2026-11-26 — Security hardening: hashed refresh tokens, per-user rate limits, encrypted locations
+**Decision**:
+- **Refresh tokens** are stored only as their SHA-256 hex (UTF-8 bytes). Pre-hashing tokens are accepted once through a fallback lookup and rotated, then the fallback is removed after 2026-12-31. Revocation is a compare-and-set (`SetFieldIfAsync`).
+- **Rate limiting** moved after `UseAuthentication` and gained per-user policies (`chat-send`, `chat-action`, `location`) plus `app-auth` on `/api/app/authenticate`. Rejections carry `Retry-After` and a JSON message.
+- **User locations** are encrypted at rest with AES-256-GCM (userId as associated data) behind `ILocationStore`; `LastUpdated` stays plaintext. A startup migration encrypts legacy rows before Kestrel listens. Nearby search filters freshness in Mongo and distance in the API.
+
+**Why**:
+- **Hashing**: tokens have 512 bits of entropy, so a plain hash (no pepper) is enough to make a database leak unusable as sessions. The legacy fallback avoids logging every user out on deploy. The compare-and-set closes a race where two concurrent refreshes with one token both got a new pair.
+- **Rate limiter placement**: before authentication `context.User` is empty, so a per-user partition was impossible; the IP-keyed `login` policy is unaffected by the move.
+- **Encryption scheme**: MongoDB's automatic field encryption needs Enterprise/Atlas (dev runs Community) and range-queryable encryption needs Atlas Queryable Encryption, so explicit app-side AES-GCM was the portable choice. Losing the old lat/lon bounding-box query is acceptable at current scale; the alternative — a plaintext coarse geohash for a database-side prefilter — would leak each user's rough area, and was rejected. It protects dumps, backups and leaked connection strings, not a compromised API host.
+
+**Commit**: `610048a`, `a5f69a7` (tokens), `16dc3a2` (rate limits), `e9f9df2` (locations).
+
+---
+
 ### 2026-10-03 — Chat moved to a teal/green accent; Manrope replaces Inter
 **Decision**:
 - **Chat accent**: chat content has its own `chatAccent` token family (teal `#0B7A70`, light + dark). Own bubbles use a teal→green gradient. The composer, reply accents and emoji selection use the teal accent. The conversation top bar, the Chat/Map toggle and the map stay on the navy brand.
