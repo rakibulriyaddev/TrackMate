@@ -24,5 +24,15 @@ namespace TrackMate.Domain.Extesnsions
         {
             return Checksum(source.GetBytes()).ToLower();
         }
+
+        /// <summary>
+        /// Lowercase hex SHA-256 of the string's bytes. For secrets that must be looked up but
+        /// never stored as-is (e.g. refresh tokens) — not for deterministic IDs, use
+        /// <see cref="ChecksumId"/> for those.
+        /// </summary>
+        public static string Sha256Hex(this string source)
+        {
+            return Convert.ToHexString(SHA256.HashData(source.GetBytes())).ToLowerInvariant();
+        }
     }
 }

@@ -2,8 +2,11 @@ namespace TrackMate.Domain.Models
 {
     /// <summary>
     /// Represents a refresh token stored in the database.
-    /// The Id field is set to the raw token string before saving,
-    /// enabling O(1) lookup by token value.
+    /// The Id field is the SHA-256 hex of the raw token (<c>Sha256Hex()</c>) — the raw token
+    /// only ever lives on the client, so a database leak can't be replayed as a session.
+    /// Lookup stays O(1) by hashing the presented token. Documents created before hashing was
+    /// introduced still carry the raw token as Id; <c>AuthService.RefreshTokenAsync</c> migrates
+    /// them on their next refresh.
     /// </summary>
     public class RefreshTokenModel : RepositoryItem
     {

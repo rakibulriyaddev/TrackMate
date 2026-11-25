@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using TrackMate.Application.Interfaces;
 using TrackMate.Domain.DTOs;
+using TrackMate.Domain.Extesnsions;
 using TrackMate.Domain.Helpers;
 using TrackMate.Domain.Models;
 
@@ -77,7 +78,16 @@ namespace TrackMate.Infrastructure.Services
 
         public async Task<AuthResponse> RefreshTokenAsync(string refreshToken)
         {
-            var storedToken = await _databaseContext.GetItemByIdAsync<RefreshTokenModel>(refreshToken)
+            if (string.IsNullOrWhiteSpace(refreshToken))
+                throw new UnauthorizedAccessException("Invalid refresh token.");
+
+            var storedToken = await _databaseContext.GetItemByIdAsync<RefreshTokenModel>(refreshToken.Sha256Hex())
+                // Legacy fallback: tokens issued before hashing were stored with the raw token as
+                // Id. Accepting one here rotates it into a hashed token below, so existing sessions
+                // migrate on their next refresh instead of being logged out.
+                // TODO: remove after 2026-12-31 — every pre-hashing token is expired by then
+                // (Jwt:RefreshExpirationDays = 30).
+                ?? await _databaseContext.GetItemByIdAsync<RefreshTokenModel>(refreshToken)
                 ?? throw new UnauthorizedAccessException("Invalid refresh token.");
 
             if (storedToken.IsRevoked)
@@ -86,9 +96,13 @@ namespace TrackMate.Infrastructure.Services
             if (storedToken.ExpiresAt < DateTime.UtcNow)
                 throw new UnauthorizedAccessException("Refresh token has expired.");
 
-            // Revoke the used token (rotation — one-time use)
-            storedToken.IsRevoked = true;
-            await _databaseContext.SaveItemAsync(storedToken);
+            // Revoke the used token (rotation — one-time use). Compare-and-set so two concurrent
+            // refreshes with the same token can't both pass the IsRevoked check above and each get
+            // a fresh pair — only the one that flips IsRevoked wins.
+            var revoked = await _databaseContext.SetFieldIfAsync<RefreshTokenModel, bool>(
+                storedToken.Id, t => !t.IsRevoked, t => t.IsRevoked, true);
+            if (!revoked)
+                throw new UnauthorizedAccessException("Refresh token has been revoked.");
 
             var authModel = await _databaseContext.GetItemByIdAsync<AuthModel>(storedToken.AuthId)
                 ?? throw new UnauthorizedAccessException("Auth record not found.");
@@ -137,7 +151,8 @@ namespace TrackMate.Infrastructure.Services
             var token = _tokenService.GenerateRefreshToken();
             var refreshTokenModel = new RefreshTokenModel
             {
-                Id        = token,
+                // Only the hash is persisted — the raw token is returned to the client and never stored.
+                Id        = token.Sha256Hex(),
                 UserId    = authModel.UserId,
                 AuthId    = authModel.GetItemId(),
                 ExpiresAt = DateTime.UtcNow.AddDays(refreshDays),

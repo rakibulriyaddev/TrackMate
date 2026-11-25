@@ -57,5 +57,18 @@ namespace TrackMate.Application.Interfaces
         /// <see cref="IncrementAsync{T}"/>/<see cref="AddToSetAsync{T}"/> on the same document.
         /// </summary>
         Task SetFieldAsync<T, TField>(string id, Expression<Func<T, TField>> field, TField value) where T : RepositoryItem;
+
+        /// <summary>
+        /// Atomically sets a single field via <c>$set</c>, but only if the document with
+        /// <paramref name="id"/> also matches <paramref name="condition"/> — a compare-and-set.
+        /// Returns whether a document matched (id + condition). Use it where a check and the write
+        /// must not be split by a concurrent caller (e.g. revoking a refresh token only if it isn't
+        /// already revoked, editing a message only if the caller sent it and it isn't deleted).
+        /// </summary>
+        Task<bool> SetFieldIfAsync<T, TField>(
+            string id,
+            Expression<Func<T, bool>> condition,
+            Expression<Func<T, TField>> field,
+            TField value) where T : RepositoryItem;
     }
 }

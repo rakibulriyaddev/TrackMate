@@ -124,5 +124,23 @@ namespace TrackMate.Infrastructure.MongoDB
             var update = Builders<T>.Update.Set(field, value);
             await collection.UpdateOneAsync(filter, update);
         }
+
+        public async Task<bool> SetFieldIfAsync<T, TField>(
+            string id,
+            Expression<Func<T, bool>> condition,
+            Expression<Func<T, TField>> field,
+            TField value) where T : RepositoryItem
+        {
+            var collection = GetCollection<T>();
+            var filter = Builders<T>.Filter.And(
+                Builders<T>.Filter.Eq(x => x.Id, id),
+                Builders<T>.Filter.Where(condition));
+            var update = Builders<T>.Update.Set(field, value);
+
+            var result = await collection.UpdateOneAsync(filter, update);
+            // Matched, not Modified: setting a field to the value it already holds (e.g. an edit
+            // with unchanged text) still counts as the condition holding.
+            return result.MatchedCount > 0;
+        }
     }
 }
