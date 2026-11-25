@@ -18,17 +18,19 @@ public class SocialController : ControllerBase
 {
     private readonly IDatabaseContext _databaseContext;
     private readonly IHubContext<ChatHub> _hubContext;
+    private readonly ILocationStore _locationStore;
 
-    public SocialController(IDatabaseContext databaseContext, IHubContext<ChatHub> hubContext)
+    public SocialController(IDatabaseContext databaseContext, IHubContext<ChatHub> hubContext, ILocationStore locationStore)
     {
         _databaseContext = databaseContext;
         _hubContext = hubContext;
+        _locationStore = locationStore;
     }
 
     // ─── Helpers ──────────────────────────────────────────────────────────────
 
     private static GroupDto ToGroupDto(GroupModel g,
-        Dictionary<string, UserLocation>? locationMap = null,
+        Dictionary<string, GeoPoint>? locationMap = null,
         Dictionary<string, string>? nameMap = null,
         Dictionary<string, string?>? photoMap = null) => new()
     {
@@ -62,13 +64,8 @@ public class SocialController : ControllerBase
         }).ToList()
     };
 
-    private async Task<Dictionary<string, UserLocation>> GetLocationMapAsync(
-        IEnumerable<string> userIds)
-    {
-        var ids = userIds.Distinct().ToList();
-        var locations = await _databaseContext.FindAsync<UserLocation>(l => ids.Contains(l.Id));
-        return locations.ToDictionary(l => l.Id);
-    }
+    private Task<Dictionary<string, GeoPoint>> GetLocationMapAsync(IEnumerable<string> userIds) =>
+        _locationStore.GetManyAsync(userIds);
 
     private async Task<Dictionary<string, string>> GetNameMapAsync(IEnumerable<string> userIds)
     {
@@ -180,46 +177,11 @@ public class SocialController : ControllerBase
     }
 
     /// <summary>
-    /// Fresh locations (other than the caller's) inside the lat/lon bounding box of the
-    /// <see cref="MaxNearbyRadiusMeters"/> circle around <paramref name="center"/>, filtered
-    /// server-side. The box is a superset of the circle; the caller still applies the exact
-    /// haversine cut. Near the poles or across the antimeridian the longitude bound is
-    /// dropped (latitude and freshness still filter), which only widens the candidate set.
-    /// </summary>
-    private async Task<List<UserLocation>> FindFreshLocationsInBoxAsync(
-        string callerId, UserLocation center, DateTime staleBefore)
-    {
-        var angularRadius = MaxNearbyRadiusMeters / EarthRadiusMeters;
-        var latDelta = angularRadius * 180 / Math.PI;
-        var minLat = center.Latitude - latDelta;
-        var maxLat = center.Latitude + latDelta;
-
-        // Exact max longitude extent of a spherical cap: asin(sin(r) / cos(lat)).
-        var lonRatio = Math.Sin(angularRadius) / Math.Cos(center.Latitude * Math.PI / 180);
-        if (lonRatio < 1)
-        {
-            var lonDelta = Math.Asin(lonRatio) * 180 / Math.PI;
-            var minLon = center.Longitude - lonDelta;
-            var maxLon = center.Longitude + lonDelta;
-            if (minLon >= -180 && maxLon <= 180)
-            {
-                return await _databaseContext.FindAsync<UserLocation>(l =>
-                    l.Id != callerId && l.LastUpdated >= staleBefore &&
-                    l.Latitude >= minLat && l.Latitude <= maxLat &&
-                    l.Longitude >= minLon && l.Longitude <= maxLon);
-            }
-        }
-
-        return await _databaseContext.FindAsync<UserLocation>(l =>
-            l.Id != callerId && l.LastUpdated >= staleBefore &&
-            l.Latitude >= minLat && l.Latitude <= maxLat);
-    }
-
-    /// <summary>
     /// Returns up to the 10 closest users to the caller by straight-line distance,
     /// excluding the caller, anyone farther than 50km, and any location not
     /// updated in the last 15 minutes. Empty if the caller has no location on
-    /// file yet, or no one else is within range.
+    /// file yet, or no one else is within range. Coordinates are encrypted at rest, so
+    /// Mongo only filters on freshness; the distance cut happens here after decryption.
     /// </summary>
     [Authorize]
     [HttpGet("users/nearby")]
@@ -228,15 +190,15 @@ public class SocialController : ControllerBase
         var callerId = TellMe.UserId;
         if (string.IsNullOrWhiteSpace(callerId)) return Unauthorized();
 
-        var callerLocation = await _databaseContext.GetItemByIdAsync<UserLocation>(callerId);
+        var callerLocation = await _locationStore.GetAsync(callerId);
         if (callerLocation is null) return Ok(new List<NearbyUserDto>());
 
         var staleBefore = DateTime.UtcNow - TimeSpan.FromMinutes(15);
-        var candidates = await FindFreshLocationsInBoxAsync(callerId, callerLocation, staleBefore);
+        var candidates = await _locationStore.GetFreshAsync(staleBefore, excludeUserId: callerId);
         var closest = candidates
             .Select(l => new
             {
-                l.Id,
+                Id = l.UserId,
                 DistanceMeters = HaversineMeters(
                     callerLocation.Latitude, callerLocation.Longitude,
                     l.Latitude, l.Longitude)
@@ -499,16 +461,7 @@ public class SocialController : ControllerBase
         var userId = TellMe.UserId;
         if (string.IsNullOrWhiteSpace(userId)) return Unauthorized();
 
-        var location = new UserLocation
-        {
-            Id = userId,
-            Latitude = request.Latitude,
-            Longitude = request.Longitude,
-            Accuracy = request.Accuracy,
-            LastUpdated = DateTime.UtcNow
-        };
-
-        await _databaseContext.SaveItemAsync(location);
+        await _locationStore.SaveAsync(userId, request.Latitude, request.Longitude, request.Accuracy);
         return Ok();
     }
 

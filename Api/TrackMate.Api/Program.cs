@@ -33,4 +33,6 @@ if (app.Environment.IsDevelopment())
 
 app.UseApplicationServices();
 
+await app.RunStartupMigrationsAsync();
+
 app.Run();

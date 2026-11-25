@@ -55,6 +55,21 @@ namespace TrackMate.Api.Extensions
             // Safe no-op when Firebase:ServiceAccountKeyPath doesn't point at a real
             // file yet — see PushNotificationService for the fallback behavior.
             builder.Services.AddSingleton<IPushNotificationService, PushNotificationService>();
+
+            // Location field encryption at rest — throws at startup (via the migration below)
+            // if LocationEncryption:Key is missing or not a base64 32-byte key.
+            builder.Services.AddSingleton<IFieldEncryptor, AesGcmFieldEncryptor>();
+            builder.Services.AddSingleton<ILocationStore, LocationStore>();
+            builder.Services.AddSingleton<LocationEncryptionMigration>();
+        }
+
+        /// <summary>
+        /// One-off data migrations, awaited after <c>Build()</c> and before <c>Run()</c> so no
+        /// request is served against half-migrated data. Each must be idempotent.
+        /// </summary>
+        public static async Task RunStartupMigrationsAsync(this WebApplication app)
+        {
+            await app.Services.GetRequiredService<LocationEncryptionMigration>().RunAsync();
         }
         public static void AddAuthentication(this WebApplicationBuilder builder)
         {
