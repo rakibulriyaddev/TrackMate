@@ -48,14 +48,24 @@ Since the app isn't currently published on Play Store, sideload APK is the actua
 3. `trackmate-X.Y.Z.apk` is what clients fetch. The legacy fixed `app-release.apk` mirror was removed 2026-07-26 (no client hardcodes that name anymore) — do not recreate it. nginx needs no config change either way — `location /downloads/` is a generic `alias`, not a per-file rewrite.
 4. In-app update flow (`AppUpdateDownloadRepository`) picks up the new file next time a client's version check trips.
 
+## One-click production deploy (GitHub Actions)
+`.github/workflows/deploy.yml` releases the version on `main`, app and API together, from a machine with no local setup. It is manual only: Actions → **Deploy to production** → **Run workflow**, on `main`.
+1. Bump both versions (`update-version` skill) and merge to `main`.
+2. Build the signed APK and attach it, as `trackmate-X.Y.Z.apk`, to a GitHub release tagged `vX.Y.Z`. The signing key stays out of GitHub; the workflow only checks that the APK carries the release certificate and the right version.
+3. Run the workflow. It builds the API, then `.github/scripts/deploy-remote.sh` runs on the VM: checks first, sets nginx's upload limit if missing, publishes the APK, backs up the API to `/home/ubuntu/trackmate-api-backup-<time>`, installs the new one, and puts the old one back if it doesn't start. APK before API, because a new API version tells older apps to download it.
+
+- **Secret**: `DEPLOY_SSH_KEY` (repository secret) is the private SSH key for `ubuntu@` the VM. The VM's public host keys are pinned in `.github/scripts/known_hosts`; update that file if the VM is ever rebuilt.
+- **Public logs**: the repo is public, so its Actions logs are too. The script never prints service logs or the env file.
+- Old backups and APKs aren't deleted; clear them out by hand now and then.
+
 ## Backend release process (Oracle Cloud VM)
-Handled by the **`deploy-api`** skill.
+Usually through the workflow above; the **`deploy-api`** skill does it by hand from a machine with SSH access.
 - Infra: single Oracle Cloud VM (`130.210.41.6`), Ubuntu, nginx as reverse proxy + TLS terminator (Let's Encrypt via certbot) in front of Kestrel. Same VM also hosts an unrelated app (`knowledgehub-api`, port 5000, its own systemd unit + nginx site) — TrackMate is a sibling service, not a dedicated box.
 - Domain: `trackmate.ttzs.live` → nginx `server` block at `/etc/nginx/sites-available/trackmate-api` (symlinked into `sites-enabled/`), `proxy_pass`ing to `127.0.0.1:5001`. Port 5001 chosen to avoid colliding with knowledgehub's 5000.
 - **Upload size**: that `server` block needs `client_max_body_size 2m;`. nginx's default is 1 MB, which rejects voice messages longer than about 4 minutes with a 413 before they reach the API. Apply with `sudo nginx -t && sudo systemctl reload nginx`. Local nginx needs the same line (the `env-setup-local` skill includes it).
 - Process management: systemd unit `/etc/systemd/system/trackmate-api.service` — `Type=simple`, runs `/usr/bin/dotnet /home/ubuntu/trackmate-api/TrackMate.Api.dll`, `WorkingDirectory=/home/ubuntu/trackmate-api`, `Restart=on-failure`. Framework-dependent publish (not self-contained) — VM needs the matching ASP.NET Core runtime installed (`dotnet --list-runtimes` to check before deploying a new target framework).
 - Secrets: `EnvironmentFile=/etc/trackmate-api.env` (mode 600, owned by the service user) supplies `ASPNETCORE_ENVIRONMENT`, `ASPNETCORE_URLS=http://127.0.0.1:5001`, `MongoDB__ConnectionString`/`MongoDB__DatabaseName` (Atlas, not local Mongo), `Jwt__Secret` (generated per-environment — **not** the hardcoded value in `appsettings.json`, which is dev-only and should be treated as compromised since it's committed to git), `Google__WebClientId`, and `LocationEncryption__Key` (base64 of 32 random bytes, e.g. `openssl rand -base64 32`; encrypts stored user locations). **The API refuses to start without a valid `LocationEncryption__Key`**, so add it to the env file before deploying a build that includes location encryption, and keep a copy in a password manager — if it's lost, stored locations can't be decrypted (active users re-upload within 30 s, but everyone else's last known location is gone). Never reuse the dev key from `appsettings.Development.json`. Double-underscore keys map to nested `appsettings.json` sections via .NET's built-in environment-variable config provider — no code changes needed to support this.
-- Deploy steps: `dotnet publish -c Release -o <dir>` locally → `scp -r <dir> oracle:/home/ubuntu/trackmate-api` → `sudo systemctl restart trackmate-api.service` on the VM. No CI/CD; fully manual.
+- Deploy steps: `dotnet publish -c Release -o <dir>` locally → `scp -r <dir> oracle:/home/ubuntu/trackmate-api` → `sudo systemctl restart trackmate-api.service` on the VM. By hand this way, or through the deploy workflow.
 - Distribution still goes through Play Store where applicable — Play's own update mechanism is the actual delivery path; the backend only needs to stay compatible with whatever client versions are still in the field. The `/api/app/version` endpoint and update prompt are a *supplementary* nudge for users who haven't picked up an update yet, not a replacement for it.
 - If a backend deploy also requires clients to update (breaking API change, new required client feature), bump the backend csproj's MAJOR or MINOR `<Version>` component as part of that deploy so the update prompt fires; otherwise leave it unchanged.
 
@@ -65,7 +75,7 @@ Handled by the **`deploy-api`** skill.
 - Debug builds permit cleartext HTTP to `localhost`/`10.0.2.2` via `app/src/debug/res/xml/network_security_config.xml`; release builds block cleartext (real HTTPS via nginx in prod, see the HTTPS-only decision in [DECISIONS.md](DECISIONS.md)).
 
 ## Continuous Integration
-`.github/workflows/ci.yml` runs on every push/PR to `main`: backend job (`dotnet restore`/`build` on `Api/TrackMate.slnx`), frontend job (`./gradlew assembleDebug` in `Client/android-native`). Compile-gate only — CI runs no lint or test task for the native client (no ktlint/detekt; the JVM unit tests under `src/test/` only run by hand via `./gradlew :app:testDebugUnitTest`), and there's no deploy automation; shipping stays manual via the `deploy-api`/`build-release-apk` skills.
+`.github/workflows/ci.yml` runs on every push/PR to `main`: backend job (`dotnet restore`/`build` on `Api/TrackMate.slnx`), frontend job (`./gradlew assembleDebug` in `Client/android-native`). Compile-gate only — CI runs no lint or test task for the native client (no ktlint/detekt; the JVM unit tests under `src/test/` only run by hand via `./gradlew :app:testDebugUnitTest`), and nothing deploys automatically: releases are started by hand, through the deploy workflow above or the `deploy-api`/`build-release-apk` skills.
 
 ## Related skills
 | Skill | Purpose |

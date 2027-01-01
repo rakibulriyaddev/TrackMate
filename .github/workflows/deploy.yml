@@ -1,0 +1,107 @@
+name: Deploy to production
+
+# Manual only. Releases the version that is on main: publishes the signed APK from the GitHub
+# release vX.Y.Z to the download folder, then deploys the API. See docs/WORKFLOWS.md.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  VM: ubuntu@130.210.41.6
+  SITE: https://trackmate.ttzs.live
+  # SHA-256 of the release signing certificate. An APK signed with anything else can't update
+  # installed apps, so it must never reach the download folder.
+  APK_CERT_SHA256: 743280a88a1db12278bba901c670bad315b958b6b24bbfc34148f664a8805ab3
+
+jobs:
+  deploy:
+    name: Deploy
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Read the version
+        id: version
+        run: |
+          api=$(grep -oP '(?<=<Version>)[^<]+' Api/TrackMate.Api/TrackMate.Api.csproj)
+          app=$(grep -oP '(?<=versionName = ")[^"]+' Client/android-native/app/build.gradle.kts)
+          [ "$api" = "$app" ] || { echo "::error::API is $api but the app is $app"; exit 1; }
+          [[ "$api" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Bad version: $api"; exit 1; }
+          echo "version=$api" >> "$GITHUB_OUTPUT"
+
+      - name: Build the API
+        run: |
+          dotnet publish Api/TrackMate.Api/TrackMate.Api.csproj -c Release -o publish
+          mkdir -p incoming
+          (cd publish && zip -qr ../incoming/api.zip .)
+
+      - name: Get the signed app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release download "v$VERSION" --pattern "trackmate-$VERSION.apk" --output incoming/app.apk
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" verify --print-certs incoming/app.apk | tee certs.txt
+          grep -qi "certificate SHA-256 digest: $APK_CERT_SHA256" certs.txt \
+            || { echo "::error::The APK isn't signed with the release key"; exit 1; }
+          "$tools/aapt2" dump badging incoming/app.apk | grep -q "versionName='$VERSION'" \
+            || { echo "::error::The APK isn't version $VERSION"; exit 1; }
+
+      - name: Set up SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          [ -n "$DEPLOY_SSH_KEY" ] || { echo "::error::Add the DEPLOY_SSH_KEY repository secret first"; exit 1; }
+          install -m 700 -d ~/.ssh
+          (umask 077; printf '%s\n' "$DEPLOY_SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key)
+          ssh-keygen -y -P '' -f ~/.ssh/deploy_key > /dev/null 2>&1 \
+            || { echo "::error::DEPLOY_SSH_KEY isn't a usable private key. Paste the whole file, including the BEGIN and END lines"; exit 1; }
+          cat > ~/.ssh/config <<'CFG'
+          Host *
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            BatchMode yes
+            ConnectTimeout 20
+            StrictHostKeyChecking yes
+            UserKnownHostsFile ~/.ssh/known_hosts
+          CFG
+          cp .github/scripts/known_hosts ~/.ssh/known_hosts
+
+      - name: Deploy
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          dir=$(ssh "$VM" mktemp -d)
+          trap 'ssh "$VM" rm -rf "$dir"' EXIT
+          scp -q incoming/api.zip incoming/app.apk .github/scripts/deploy-remote.sh "$VM:$dir/"
+          ssh "$VM" bash "$dir/deploy-remote.sh" "$VERSION" "$dir"
+
+      - name: Check the public site
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          curl -fsS --retry 5 --retry-all-errors "$SITE/api/app/version" | tee live.json; echo
+          grep -qF "\"$VERSION\"" live.json || { echo "::error::The live API isn't $VERSION"; exit 1; }
+          size=$(curl -fsSI "$SITE/downloads/trackmate-$VERSION.apk" | tr -d '\r' | awk 'tolower($1)=="content-length:"{print $2}')
+          [ "$size" = "$(stat -c %s incoming/app.apk)" ] || { echo "::error::The live APK has the wrong size ($size)"; exit 1; }
+          # A 1.5 MB upload without a login: 401 means it got past nginx, 413 that it didn't.
+          head -c 1500000 /dev/zero > big.bin
+          code=$(curl -s -o /dev/null -w '%{http_code}' -F "audio=@big.bin" "$SITE/api/chat/none/voice-messages")
+          [ "$code" = 401 ] || { echo "::error::Upload check returned $code instead of 401"; exit 1; }
+          echo "TrackMate $VERSION is live: $SITE/downloads/trackmate-$VERSION.apk" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove the key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
