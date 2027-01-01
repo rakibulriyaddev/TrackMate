@@ -3,6 +3,7 @@ package com.trackmate.app.ui.thread
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.trackmate.app.core.audio.VoiceRecording
 import com.trackmate.app.data.realtime.ChatHubClient
 import com.trackmate.app.data.repository.ChatOutboxRepository
 import com.trackmate.app.data.repository.ChatRepository
@@ -16,6 +17,10 @@ import com.trackmate.app.ui.auth.AuthStateHolder
 import com.trackmate.app.ui.conversation.MentionCandidate
 import com.trackmate.app.ui.conversation.extractMentions
 import com.trackmate.app.ui.conversation.mergeIncoming
+import com.trackmate.app.ui.conversation.mergeRefetched
+import com.trackmate.app.ui.conversation.pendingVoiceMessage
+import com.trackmate.app.ui.conversation.resolvePending
+import com.trackmate.app.ui.conversation.toPendingVoice
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -189,13 +194,7 @@ class ThreadViewModel @Inject constructor(
 
         chatOutboxRepository.sentEvents
             .onEach { (localId, real) ->
-                _uiState.update { state ->
-                    if (state.replies.none { it.id == localId }) {
-                        state
-                    } else {
-                        state.copy(replies = state.replies.map { if (it.id == localId) real else it }.sortedBy { it.order })
-                    }
-                }
+                _uiState.update { it.copy(replies = it.replies.resolvePending(localId, real)) }
             }
             .launchIn(viewModelScope)
 
@@ -203,11 +202,7 @@ class ThreadViewModel @Inject constructor(
         chatHubClient.reconnected
             .onEach {
                 runCatching { chatRepository.getThread(conversationId, rootId) }.onSuccess { page ->
-                    _uiState.update { state ->
-                        val byId = state.replies.associateByTo(LinkedHashMap()) { it.id }
-                        for (m in page.replies) byId[m.id] = m
-                        state.copy(root = page.root, replies = byId.values.sortedBy { it.order })
-                    }
+                    _uiState.update { it.copy(root = page.root, replies = it.replies.mergeRefetched(page.replies)) }
                 }
             }
             .launchIn(viewModelScope)
@@ -221,7 +216,7 @@ class ThreadViewModel @Inject constructor(
     fun cancelReply() = _uiState.update { it.copy(replyingTo = null) }
 
     fun startEdit(message: ChatMessage) {
-        if (!message.isActionable || !message.isMine(_uiState.value.currentUserId)) return
+        if (!message.isActionable || message.voice != null || !message.isMine(_uiState.value.currentUserId)) return
         _uiState.update { it.copy(editingMessage = message, replyingTo = null) }
     }
 
@@ -302,20 +297,31 @@ class ThreadViewModel @Inject constructor(
         }
     }
 
+    /** Posts a voice message into the thread. Same outbox path as the main chat's. */
+    fun sendVoice(recording: VoiceRecording) {
+        val state = _uiState.value
+        val message = pendingVoiceMessage(recording, conversationId, state.currentUserId, state.replyingTo, rootId)
+        _uiState.update { it.copy(replyingTo = null, replies = it.replies + message) }
+        enqueue(message)
+    }
+
+    private fun enqueue(message: ChatMessage) = chatOutboxRepository.enqueue(
+        localId = message.id,
+        conversationId = message.conversationId,
+        text = message.text.orEmpty(),
+        replyToMessageId = message.replyToMessageId,
+        clientMessageId = message.clientMessageId ?: pendingMessageId(),
+        threadRootId = rootId,
+        mentionedUserIds = message.mentionedUserIds,
+        voice = message.toPendingVoice(),
+    )
+
     fun retryFailedMessage(message: ChatMessage) {
         if (!message.isFailed) return
         _uiState.update { state ->
             state.copy(replies = state.replies.map { if (it.id == message.id) it.copy(isFailed = false, isPending = true) else it })
         }
-        chatOutboxRepository.enqueue(
-            localId = message.id,
-            conversationId = message.conversationId,
-            text = message.text.orEmpty(),
-            replyToMessageId = message.replyToMessageId,
-            clientMessageId = message.clientMessageId ?: pendingMessageId(),
-            threadRootId = rootId,
-            mentionedUserIds = message.mentionedUserIds,
-        )
+        enqueue(message)
     }
 
     private fun applyUpdate(updated: ChatMessage) {

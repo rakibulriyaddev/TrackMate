@@ -42,6 +42,8 @@ data class TrackMateColors(
     val online: Color,
     val offline: Color,
     val seenTick: Color,
+    /** [seenTick]'s role on the user's own bubble, whose gradient swallows that blue. */
+    val seenOnBubbleMine: Color,
     val warning: Color,
     // Chat (teal/green accent — chat content only; chrome and map stay navy)
     val chatAccent: Color,
@@ -97,6 +99,7 @@ val LightTrackMateColors = TrackMateColors(
     online = Color(0xFF4CAF50),
     offline = Color(0xFFBDBDBD),
     seenTick = Color(0xFF3897F0),
+    seenOnBubbleMine = Color(0xFF9BD8FF),
     warning = Color(0xFFE6A23C),
     chatAccent = Color(0xFF0B7A70),
     onChatAccent = Color(0xFFFFFFFF),
@@ -136,6 +139,7 @@ val DarkTrackMateColors = TrackMateColors(
     online = Color(0xFF5BD06A),
     offline = Color(0xFF5D6780),
     seenTick = Color(0xFF6CB4FF),
+    seenOnBubbleMine = Color(0xFF9BD8FF),
     warning = Color(0xFFF0B85A),
     chatAccent = Color(0xFF4FD1BE),
     onChatAccent = Color(0xFF04201C),

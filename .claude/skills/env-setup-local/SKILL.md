@@ -42,6 +42,9 @@ server {
     listen 80;
     server_name localhost;
 
+    # Voice messages are up to ~1.2 MB; nginx's default limit is 1 MB
+    client_max_body_size 2m;
+
     location / {
         proxy_pass http://127.0.0.1:5001;
         proxy_http_version 1.1;

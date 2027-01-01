@@ -61,6 +61,9 @@ namespace TrackMate.Api.Extensions
             builder.Services.AddSingleton<IFieldEncryptor, AesGcmFieldEncryptor>();
             builder.Services.AddSingleton<ILocationStore, LocationStore>();
             builder.Services.AddSingleton<LocationEncryptionMigration>();
+
+            // Voice-message audio (MongoDB GridFS).
+            builder.Services.AddSingleton<IVoiceStore, GridFsVoiceStore>();
         }
 
         /// <summary>

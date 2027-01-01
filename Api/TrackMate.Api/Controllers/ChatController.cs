@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -21,18 +22,29 @@ public class ChatController : ControllerBase
     private const int MaxEmojiLength = 16;
     private const string DeletedPreview = "Message deleted";
 
+    // Voice messages. The client stops recording at 5 min (~1.2 MB of 32 kbps AAC); the duration
+    // cap leaves a little slack for encoder rounding. nginx's client_max_body_size must be at
+    // least MaxVoiceRequestBytes, or longer clips are rejected before they get here.
+    private const int MaxVoiceDurationMs = 305_000;
+    private const int MaxVoiceRequestBytes = 2 * 1024 * 1024;
+    private const int MaxWaveformBars = 64;
+    private const string VoiceContentType = "audio/mp4";
+
     private readonly IDatabaseContext _databaseContext;
     private readonly IHubContext<ChatHub> _hubContext;
     private readonly IPushNotificationService _pushNotificationService;
+    private readonly IVoiceStore _voiceStore;
 
     public ChatController(
         IDatabaseContext databaseContext,
         IHubContext<ChatHub> hubContext,
-        IPushNotificationService pushNotificationService)
+        IPushNotificationService pushNotificationService,
+        IVoiceStore voiceStore)
     {
         _databaseContext = databaseContext;
         _hubContext = hubContext;
         _pushNotificationService = pushNotificationService;
+        _voiceStore = voiceStore;
     }
 
     // ─── Reads ──────────────────────────────────────────────────────────────────
@@ -169,6 +181,66 @@ public class ChatController : ControllerBase
         if (string.IsNullOrWhiteSpace(request.Text))
             return BadRequest("Text is required.");
 
+        return await PostMessageAsync(conversationId, request);
+    }
+
+    /// <summary>
+    /// Sends a voice message: multipart form with an <c>audio</c> file part (AAC in an MP4
+    /// container) plus the <see cref="SendVoiceMessageRequest"/> fields. Everything else —
+    /// idempotent retry, quotes, threads, broadcast, pushes — works as in <see cref="SendMessage"/>.
+    /// </summary>
+    [Authorize]
+    [HttpPost("{conversationId}/voice-messages")]
+    [EnableRateLimiting(RateLimitPolicies.ChatSend)]
+    [RequestSizeLimit(MaxVoiceRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxVoiceRequestBytes)]
+    public async Task<ActionResult<MessageDto>> SendVoiceMessage(
+        string conversationId,
+        [FromForm] SendVoiceMessageRequest request,
+        IFormFile? audio)
+    {
+        if (string.IsNullOrWhiteSpace(conversationId))
+            return BadRequest("ConversationId is required.");
+        if (audio == null || audio.Length == 0)
+            return BadRequest("Audio is required.");
+        if (request.DurationMs <= 0 || request.DurationMs > MaxVoiceDurationMs)
+            return BadRequest("Voice messages can be up to 5 minutes long.");
+        if (!TryParseWaveform(request.Waveform, out var waveform))
+            return BadRequest("Invalid waveform.");
+        if (!await IsMp4Async(audio))
+            return BadRequest("Unsupported audio format.");
+
+        var message = new SendMessageRequest
+        {
+            Text = VoiceLabel(request.DurationMs),
+            ReplyToMessageId = request.ReplyToMessageId,
+            ClientMessageId = request.ClientMessageId,
+            ThreadRootId = request.ThreadRootId
+        };
+
+        return await PostMessageAsync(conversationId, message, async () =>
+        {
+            await using var stream = audio.OpenReadStream();
+            return new VoiceAttachment
+            {
+                FileId = await _voiceStore.SaveAsync(stream, $"{Guid.NewGuid():N}.m4a"),
+                DurationMs = request.DurationMs,
+                SizeBytes = audio.Length,
+                Waveform = waveform
+            };
+        });
+    }
+
+    /// <summary>
+    /// The one path every user message goes through. <paramref name="storeVoice"/> makes it a
+    /// voice message; it only runs once the request is known to be allowed and not a retry, so a
+    /// rejected or repeated upload never leaves audio behind.
+    /// </summary>
+    private async Task<ActionResult<MessageDto>> PostMessageAsync(
+        string conversationId,
+        SendMessageRequest request,
+        Func<Task<VoiceAttachment>>? storeVoice = null)
+    {
         var senderId = TellMe.UserId;
         if (string.IsNullOrWhiteSpace(senderId))
             return Unauthorized();
@@ -232,6 +304,9 @@ public class ChatController : ControllerBase
         var memberIds = await GetConversationMemberIdsAsync(conversationId);
         var mentionedIds = SanitizeMentions(request.MentionedUserIds, memberIds, senderId);
 
+        // Before taking an Order: if storing the audio fails, no gap is left in the stream.
+        var voice = storeVoice == null ? null : await storeVoice();
+
         // Atomic $inc — a read-modify-write on the counter would let two concurrent sends
         // compute the same Order (and therefore the same deterministic message ID), the second
         // silently overwriting the first's document.
@@ -243,9 +318,10 @@ public class ChatController : ControllerBase
         {
             ConversationId = conversationId,
             SenderId = senderId,
-            Type = MessageType.Text,
+            Type = voice == null ? MessageType.Text : MessageType.Audio,
             Order = order,
             TextContent = request.Text,
+            Voice = voice,
             ClientMessageId = request.ClientMessageId,
             ReplyToMessageId = replyToMessageContent != null ? request.ReplyToMessageId : null,
             ReplyToMessageContent = replyToMessageContent,
@@ -253,7 +329,18 @@ public class ChatController : ControllerBase
             ThreadRootId = root?.Id
         };
 
-        await _databaseContext.SaveItemAsync(message);
+        try
+        {
+            await _databaseContext.SaveItemAsync(message);
+        }
+        catch (Exception) when (voice != null)
+        {
+            // Don't leave unreachable audio behind — unless the write did land and only its
+            // acknowledgement was lost, in which case the message still needs its file.
+            if (await _databaseContext.GetItemByIdAsync<MessageModel>(message.GetItemId()) == null)
+                await _voiceStore.DeleteAsync(voice.FileId);
+            throw;
+        }
 
         if (root == null)
         {
@@ -309,6 +396,8 @@ public class ChatController : ControllerBase
             return NotFound("Message not found.");
         if (message.SenderId != callerId)
             return Forbid();
+        if (message.Type != MessageType.Text)
+            return BadRequest("Voice messages can't be edited.");
 
         // Compare-and-set so an edit can't land on a message deleted in the meantime.
         var edited = await _databaseContext.SetFieldIfAsync<MessageModel, string?>(
@@ -357,6 +446,12 @@ public class ChatController : ControllerBase
         await _databaseContext.SetFieldAsync<MessageModel, string?>(messageId, m => m.TextContent, null);
         await _databaseContext.SetFieldAsync<MessageModel, List<string>>(messageId, m => m.MentionedUserIds, new List<string>());
         await _databaseContext.SetFieldAsync<MessageModel, List<MessageReaction>>(messageId, m => m.Reactions, new List<MessageReaction>());
+        if (message.Voice != null)
+        {
+            await _databaseContext.SetFieldAsync<MessageModel, VoiceAttachment?>(messageId, m => m.Voice, null);
+            await _databaseContext.SetFieldAsync<MessageModel, List<string>>(messageId, m => m.PlayedBy, new List<string>());
+            await _voiceStore.DeleteAsync(message.Voice.FileId);
+        }
 
         await RefreshDerivedTextAsync(message, conversationId, conversationPreview: DeletedPreview, quoteSnapshot: null);
 
@@ -401,6 +496,58 @@ public class ChatController : ControllerBase
         var memberIds = await GetConversationMemberIdsAsync(conversationId);
         var dto = await BroadcastMessageUpdatedAsync(messageId, memberIds);
         return dto == null ? NotFound("Message not found.") : Ok(dto);
+    }
+
+    // ─── Voice playback ─────────────────────────────────────────────────────────
+
+    /// <summary>Downloads the audio of a voice message. Members only.</summary>
+    [Authorize]
+    [HttpGet("{conversationId}/messages/{messageId}/voice")]
+    public async Task<IActionResult> GetVoice(string conversationId, string messageId)
+    {
+        var (message, error) = await GetVoiceMessageAsync(conversationId, messageId);
+        if (message == null) return error!;
+
+        var stream = await _voiceStore.OpenReadAsync(message.Voice!.FileId);
+        return stream == null ? NotFound("Voice message not found.") : File(stream, VoiceContentType);
+    }
+
+    /// <summary>Records that the caller has played a voice message. Idempotent; a no-op for its
+    /// sender. Broadcasts <c>MessageUpdated</c> the first time only.</summary>
+    [Authorize]
+    [HttpPut("{conversationId}/messages/{messageId}/played")]
+    [EnableRateLimiting(RateLimitPolicies.ChatAction)]
+    public async Task<IActionResult> MarkAsPlayed(string conversationId, string messageId)
+    {
+        var (message, error) = await GetVoiceMessageAsync(conversationId, messageId);
+        if (message == null) return error!;
+
+        var callerId = TellMe.UserId!;
+        if (message.SenderId == callerId)
+            return NoContent();
+
+        if (await _databaseContext.AddToSetAsync<MessageModel>(messageId, m => m.PlayedBy, callerId))
+            await BroadcastMessageUpdatedAsync(messageId, await GetConversationMemberIdsAsync(conversationId));
+
+        return NoContent();
+    }
+
+    /// <summary>The voice message, if the caller may hear it; otherwise the error to return.</summary>
+    private async Task<(MessageModel? Message, IActionResult? Error)> GetVoiceMessageAsync(
+        string conversationId, string messageId)
+    {
+        var callerId = TellMe.UserId;
+        if (string.IsNullOrWhiteSpace(callerId))
+            return (null, Unauthorized());
+
+        if (await GetMembershipAsync(conversationId, callerId) == null)
+            return (null, NotFound("Conversation not found."));
+
+        var message = await _databaseContext.GetItemByIdAsync<MessageModel>(messageId);
+        if (message?.Voice == null || message.ConversationId != conversationId || message.IsDeleted)
+            return (null, NotFound("Voice message not found."));
+
+        return (message, null);
     }
 
     // ─── Read state ─────────────────────────────────────────────────────────────
@@ -455,6 +602,38 @@ public class ChatController : ControllerBase
 
     private static string? Truncate(string? text) =>
         text is { Length: > PreviewLength } ? string.Concat(text.AsSpan(0, PreviewLength), "…") : text;
+
+    /// <summary>"🎤 Voice message (1:05)" — what previews, quotes, pushes and older clients show.</summary>
+    private static string VoiceLabel(int durationMs)
+    {
+        var seconds = Math.Max(1, (int)Math.Round(durationMs / 1000.0, MidpointRounding.AwayFromZero));
+        return $"🎤 Voice message ({seconds / 60}:{seconds % 60:00})";
+    }
+
+    /// <summary>Parses "12,40,88" into 1–<see cref="MaxWaveformBars"/> values of 0–100.</summary>
+    private static bool TryParseWaveform(string? raw, out List<int> bars)
+    {
+        bars = new List<int>();
+        var parts = raw?.Split(',') ?? Array.Empty<string>();
+        if (parts.Length is 0 or > MaxWaveformBars) return false;
+        foreach (var part in parts)
+        {
+            if (!int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out var bar) || bar > 100)
+                return false;
+            bars.Add(bar);
+        }
+        return true;
+    }
+
+    /// <summary>MP4 files carry "ftyp" at byte 4 — checked because the declared content type is
+    /// whatever the sender says it is.</summary>
+    private static async Task<bool> IsMp4Async(IFormFile file)
+    {
+        var header = new byte[8];
+        await using var stream = file.OpenReadStream();
+        var read = await stream.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false);
+        return read == header.Length && header.AsSpan(4).SequenceEqual("ftyp"u8);
+    }
 
     /// <summary>The caller's (non-deleted) UserConversation for this conversation, or null if
     /// they aren't a member — every chat endpoint gates on this.</summary>
@@ -574,7 +753,17 @@ public class ChatController : ControllerBase
         SenderId = message.SenderId,
         SenderName = nameMap.GetValueOrDefault(message.SenderId, message.SenderId),
         Order = message.Order,
+        Type = message.Type.ToString().ToLowerInvariant(),
         Text = message.IsDeleted ? null : message.TextContent,
+        Voice = message.IsDeleted || message.Voice == null
+            ? null
+            : new VoiceDto
+            {
+                DurationMs = message.Voice.DurationMs,
+                SizeBytes = message.Voice.SizeBytes,
+                Waveform = message.Voice.Waveform,
+                PlayedBy = message.PlayedBy
+            },
         ReplyToMessageId = message.ReplyToMessageId,
         ReplyToMessageContent = message.ReplyToMessageContent,
         SentAt = message.SentAt,

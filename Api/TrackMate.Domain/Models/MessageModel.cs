@@ -12,7 +12,18 @@ namespace TrackMate.Domain.Models
         /// or, for a thread reply, position inside its thread (allocated from the root's
         /// <see cref="ThreadReplyCnt"/>).</summary>
         public int Order { get; set; }
+
+        /// <summary>For a voice message (<see cref="MessageType.Audio"/>) this is a server-written
+        /// label ("🎤 Voice message (0:12)"), so previews, quotes, pushes and older clients work
+        /// without knowing about <see cref="Voice"/>.</summary>
         public string? TextContent { get; set; }
+
+        /// <summary>Set on voice messages only; cleared on delete along with the stored audio.</summary>
+        public VoiceAttachment? Voice { get; set; }
+
+        /// <summary>On a voice message: UserIds who have played it (never the sender). Mutated
+        /// only via atomic <c>$addToSet</c>.</summary>
+        public List<string> PlayedBy { get; set; } = new();
         public string? ReplyToMessageId { get; set; }
 
         /// <summary>Snapshot of the quoted message's text (≤100 chars). Kept in sync when the

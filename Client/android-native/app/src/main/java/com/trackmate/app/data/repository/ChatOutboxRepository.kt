@@ -3,13 +3,17 @@ package com.trackmate.app.data.repository
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
+import com.trackmate.app.core.audio.VoiceFileStore
 import com.trackmate.app.data.realtime.ChatHubClient
 import com.trackmate.app.domain.model.ChatMessage
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -26,6 +30,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import retrofit2.HttpException
 import java.io.File
+import java.io.FileNotFoundException
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -45,6 +50,16 @@ data class PendingSend(
     /** Non-null for a thread reply. Defaulted so queue files persisted before threads still decode. */
     @SerialName("threadRootId") val threadRootId: String? = null,
     @SerialName("mentionedUserIds") val mentionedUserIds: List<String> = emptyList(),
+    /** Non-null for a voice message ([text] is then just its label). Defaulted for old queue files. */
+    @SerialName("voice") val voice: PendingVoice? = null,
+)
+
+/** The recording behind a queued voice message — [path] is in `VoiceFileStore`'s recordings. */
+@Serializable
+data class PendingVoice(
+    @SerialName("path") val path: String,
+    @SerialName("durationMs") val durationMs: Int,
+    @SerialName("waveform") val waveform: List<Int>,
 )
 
 /**
@@ -53,6 +68,9 @@ data class PendingSend(
  * optimistic `isPending` placeholder and hands it here; this then retries automatically once
  * connectivity or the SignalR hub comes back, emitting the real server message via
  * [sentEvents] so the caller can swap the placeholder in.
+ *
+ * Voice messages always come through here, online or not: an upload takes long enough to need a
+ * "sending" bubble, and a failed one must not lose the recording.
  *
  * Persisted to a JSON file under app-private storage (mirrors the Dart client's
  * `getApplicationSupportDirectory()`-backed `chat_outbox.json`) so a message queued when the
@@ -67,12 +85,15 @@ class ChatOutboxRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val chatRepository: ChatRepository,
     private val chatHubClient: ChatHubClient,
+    private val voiceFileStore: VoiceFileStore,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
     private val queue = mutableListOf<PendingSend>()
     private val json = Json { ignoreUnknownKeys = true }
     private var flushing = false
+    private var retryJob: Job? = null
+    private var retryDelayMs = FIRST_RETRY_MS
 
     private val _sentEvents = MutableSharedFlow<Pair<String, ChatMessage>>(extraBufferCapacity = 16)
     /** localId -> the real server message that replaced it. */
@@ -105,11 +126,12 @@ class ChatOutboxRepository @Inject constructor(
         clientMessageId: String,
         threadRootId: String? = null,
         mentionedUserIds: List<String> = emptyList(),
+        voice: PendingVoice? = null,
     ) {
         scope.launch {
             mutex.withLock {
                 queue.add(
-                    PendingSend(localId, conversationId, text, replyToMessageId, clientMessageId, threadRootId, mentionedUserIds),
+                    PendingSend(localId, conversationId, text, replyToMessageId, clientMessageId, threadRootId, mentionedUserIds, voice),
                 )
             }
             persist()
@@ -122,24 +144,25 @@ class ChatOutboxRepository @Inject constructor(
             if (flushing || queue.isEmpty()) false else { flushing = true; true }
         }
         if (!shouldRun) return
+        // One attempt per item per pass — a send that fails stays in `queue`, and would otherwise
+        // be retried in a tight loop. Reading the queue live (not a snapshot) picks up items
+        // enqueued while an earlier one, e.g. a voice upload, is still going out.
+        val attempted = mutableSetOf<String>()
+        var finished = false
         try {
-            // Iterate a snapshot — a send that fails re-enters `queue` unchanged (it was never
-            // removed), which would otherwise loop forever in-place if we iterated `queue` live
-            // while retrying items that keep failing.
-            val snapshot = mutex.withLock { queue.toList() }
-            for (pending in snapshot) {
+            while (true) {
+                val pending = mutex.withLock {
+                    queue.firstOrNull { it.localId !in attempted }
+                        // Released in the same lock as the "nothing left" check, so an enqueue
+                        // right after it starts its own flush instead of being missed.
+                        ?: run { flushing = false; finished = true; null }
+                } ?: break
+                attempted += pending.localId
                 try {
-                    val real = chatRepository.sendMessage(
-                        conversationId = pending.conversationId,
-                        text = pending.text,
-                        replyToMessageId = pending.replyToMessageId,
-                        clientMessageId = pending.clientMessageId,
-                        threadRootId = pending.threadRootId,
-                        mentionedUserIds = pending.mentionedUserIds,
-                        silent = true,
-                    )
+                    val real = send(pending)
                     mutex.withLock { queue.remove(pending) }
                     persist()
+                    retryDelayMs = FIRST_RETRY_MS
                     _sentEvents.emit(pending.localId to real)
                 } catch (e: CancellationException) {
                     throw e
@@ -150,17 +173,69 @@ class ChatOutboxRepository @Inject constructor(
                     // same as any other failure, since the server may recover. 429 (per-user
                     // send rate limit) is transient too — leave it queued for the next flush.
                     if (e.code() in 400..499 && e.code() != 429) {
-                        mutex.withLock { queue.remove(pending) }
-                        persist()
-                        _sendFailed.emit(pending.localId)
+                        attempted -= pending.localId // a tap-to-retry during this pass counts anew
+                        fail(pending)
                     }
+                } catch (_: FileNotFoundException) {
+                    fail(pending) // The recording is gone; no retry can bring it back.
                 } catch (_: Exception) {
                     // Still offline (or the retry itself failed) — leave it queued for the next
-                    // connectivity/reconnect trigger.
+                    // connectivity/reconnect trigger, or scheduleRetry below.
                 }
             }
         } finally {
-            mutex.withLock { flushing = false }
+            if (!finished) withContext(NonCancellable) { mutex.withLock { flushing = false } }
+        }
+        scheduleRetry()
+    }
+
+    private suspend fun send(pending: PendingSend): ChatMessage {
+        val voice = pending.voice ?: return chatRepository.sendMessage(
+            conversationId = pending.conversationId,
+            text = pending.text,
+            replyToMessageId = pending.replyToMessageId,
+            clientMessageId = pending.clientMessageId,
+            threadRootId = pending.threadRootId,
+            mentionedUserIds = pending.mentionedUserIds,
+            silent = true,
+        )
+        val file = File(voice.path)
+        if (!file.exists()) throw FileNotFoundException(voice.path)
+        val real = chatRepository.sendVoiceMessage(
+            conversationId = pending.conversationId,
+            file = file,
+            durationMs = voice.durationMs,
+            waveform = voice.waveform,
+            replyToMessageId = pending.replyToMessageId,
+            clientMessageId = pending.clientMessageId,
+            threadRootId = pending.threadRootId,
+        )
+        voiceFileStore.adoptSent(file, real.id)
+        return real
+    }
+
+    /** Gives up on [pending]: dequeues it and lets the UI offer tap-to-retry. */
+    private suspend fun fail(pending: PendingSend) {
+        mutex.withLock { queue.remove(pending) }
+        persist()
+        _sendFailed.emit(pending.localId)
+    }
+
+    /**
+     * Connectivity and hub-reconnect events only fire on a *change*; a 5xx, a 429 or a timeout on
+     * a connection that stays up triggers neither, and would leave the message on "sending"
+     * indefinitely. So while anything is queued, also try again on a growing delay.
+     */
+    private suspend fun scheduleRetry() {
+        mutex.withLock {
+            if (queue.isEmpty() || retryJob != null) return
+            val wait = retryDelayMs
+            retryDelayMs = (retryDelayMs * 2).coerceAtMost(MAX_RETRY_MS)
+            retryJob = scope.launch {
+                delay(wait)
+                mutex.withLock { retryJob = null }
+                flush()
+            }
         }
     }
 
@@ -182,6 +257,8 @@ class ChatOutboxRepository @Inject constructor(
                 mutex.withLock { queue.addAll(restored) }
             }
             // Corrupt or unreadable file — start with an empty queue, same as the Dart client.
+            val inUse = mutex.withLock { queue.mapNotNull { it.voice?.path }.toSet() }
+            voiceFileStore.pruneRecordings(keep = inUse)
         }
     }
 
@@ -201,6 +278,11 @@ class ChatOutboxRepository @Inject constructor(
             }
         }
         runCatching { connectivityManager.registerDefaultNetworkCallback(callback) }
+    }
+
+    private companion object {
+        const val FIRST_RETRY_MS = 15_000L
+        const val MAX_RETRY_MS = 5 * 60_000L
     }
 }
 

@@ -166,7 +166,8 @@ internal fun SystemMessageRow(text: String) {
  * [onTap] (the caller retries a failed send or toggles the meta line); long-press →
  * [onLongPress] (the caller opens the message actions sheet). Swipe-to-reply, the actions sheet
  * and the thread are mirrored as TalkBack custom actions. [onOpenThread] null hides the thread
- * chip (used inside the thread screen itself). [showAvatarColumn] false drops the avatar slot
+ * chip (used inside the thread screen itself). [isListened] only matters on a voice message,
+ * which draws a [VoiceBubble] in place of text. [showAvatarColumn] false drops the avatar slot
  * entirely (no blank gutter).
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -185,6 +186,8 @@ internal fun MessageRow(
     showTime: Boolean,
     currentUserId: String?,
     memberNames: Map<String, String>,
+    isListened: Boolean,
+    voiceControls: VoiceControls,
     onTap: () -> Unit,
     onLongPress: () -> Unit,
     onReply: () -> Unit,
@@ -235,6 +238,10 @@ internal fun MessageRow(
             val moreLabel = stringResource(R.string.chat_action_more)
             val replyLabel = stringResource(R.string.chat_action_reply)
             val threadLabel = stringResource(R.string.chat_action_open_thread)
+            val longPress = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onLongPress()
+            }
             Bubble(
                 text = mentionHighlighted(message, memberNames, isMe),
                 isMe = isMe,
@@ -258,16 +265,21 @@ internal fun MessageRow(
                     .combinedClickable(
                         onClickLabel = tapLabel,
                         onLongClickLabel = if (canAct) moreLabel else null,
-                        onLongClick = if (canAct) {
-                            {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onLongPress()
-                            }
-                        } else {
-                            null
-                        },
+                        onLongClick = if (canAct) longPress else null,
                         onClick = onTap,
                     ),
+                content = message.voice?.let { clip ->
+                    {
+                        VoiceBubble(
+                            message = message,
+                            clip = clip,
+                            isMe = isMe,
+                            isListened = isListened,
+                            controls = voiceControls,
+                            onLongPress = { if (canAct) longPress() },
+                        )
+                    }
+                },
             )
 
             if (isMe && showAvatarColumn) {
@@ -340,7 +352,7 @@ internal fun AvatarSlot(name: String?, photoUrl: String?, show: Boolean, colorfu
 /**
  * Message bubble: brand gradient for own messages, a raised surface for others (hairline border
  * instead of a shadow in dark mode, where shadows don't read). [modifier] is applied inside
- * the bubble's clip so the ripple follows its shape.
+ * the bubble's clip so the ripple follows its shape. [content], if given, replaces [text].
  */
 @Composable
 internal fun Bubble(
@@ -352,6 +364,7 @@ internal fun Bubble(
     quotedDeleted: Boolean = false,
     isDeleted: Boolean = false,
     isEdited: Boolean = false,
+    content: (@Composable () -> Unit)? = null,
 ) {
     val colors = TrackMateTheme.colors
     val shape = TmShapes.bubble(isMe, isLastInRun)
@@ -417,6 +430,8 @@ internal fun Bubble(
                         color = textColor.copy(alpha = 0.7f),
                     )
                 }
+            } else if (content != null) {
+                content()
             } else {
                 Text(
                     text,

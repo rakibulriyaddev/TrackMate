@@ -8,8 +8,15 @@ namespace TrackMate.Domain.DTOs
         public required string SenderName { get; set; }
         public int Order { get; set; }
 
-        /// <summary>Null when <see cref="IsDeleted"/>.</summary>
+        /// <summary>Lower-case <c>MessageType</c>: "text" or "audio".</summary>
+        public string Type { get; set; } = "text";
+
+        /// <summary>Null when <see cref="IsDeleted"/>. On a voice message, a text label for
+        /// clients that can't play it.</summary>
         public string? Text { get; set; }
+
+        /// <summary>Set on voice messages only; null when <see cref="IsDeleted"/>.</summary>
+        public VoiceDto? Voice { get; set; }
         public string? ReplyToMessageId { get; set; }
         public string? ReplyToMessageContent { get; set; }
         public DateTime SentAt { get; set; }

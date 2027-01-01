@@ -3,6 +3,7 @@ package com.trackmate.app.ui.conversation
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.trackmate.app.core.audio.VoiceRecording
 import com.trackmate.app.core.util.GeoUtils
 import com.trackmate.app.data.realtime.ChatHubClient
 import com.trackmate.app.data.repository.ChatOutboxRepository
@@ -293,17 +294,7 @@ class ConversationViewModel @Inject constructor(
         // so one shared app-scoped outbox can safely feed every open ConversationViewModel.
         chatOutboxRepository.sentEvents
             .onEach { (localId, real) ->
-                _uiState.update { state ->
-                    if (state.messages.none { it.id == localId }) {
-                        state
-                    } else {
-                        state.copy(
-                            messages = state.messages
-                                .map { if (it.id == localId) real else it }
-                                .sortedBy { it.order },
-                        )
-                    }
-                }
+                _uiState.update { it.copy(messages = it.messages.resolvePending(localId, real)) }
             }
             .launchIn(viewModelScope)
     }
@@ -318,14 +309,12 @@ class ConversationViewModel @Inject constructor(
         runCatching { chatRepository.getMessages(conversationId) }
             .onSuccess { page ->
                 _uiState.update { state ->
-                    val byId = state.messages.associateByTo(LinkedHashMap()) { it.id }
-                    for (m in page.messages) byId[m.id] = m
                     val mergedPeerLastRead = maxOf(
                         state.peerLastReadMessageOrder ?: -1,
                         page.peerLastReadMessageOrder ?: -1,
                     ).takeIf { it >= 0 }
                     state.copy(
-                        messages = byId.values.sortedBy { it.order },
+                        messages = state.messages.mergeRefetched(page.messages),
                         peerLastReadMessageOrder = mergedPeerLastRead ?: state.peerLastReadMessageOrder,
                     )
                 }
@@ -401,7 +390,7 @@ class ConversationViewModel @Inject constructor(
 
     /** Puts the composer into edit mode for one of the user's own messages. */
     fun startEdit(message: ChatMessage) {
-        if (!message.isActionable || !message.isMine(_uiState.value.currentUserId)) return
+        if (!message.isActionable || message.voice != null || !message.isMine(_uiState.value.currentUserId)) return
         _uiState.update { it.copy(editingMessage = message, replyingTo = null) }
     }
 
@@ -524,6 +513,25 @@ class ConversationViewModel @Inject constructor(
         }
     }
 
+    /** Sends a voice message, as a reply if one is in progress. Unlike text, it shows a pending
+     * bubble right away and always goes through the outbox — see [ChatOutboxRepository]. */
+    fun sendVoice(recording: VoiceRecording) {
+        val state = _uiState.value
+        val message = pendingVoiceMessage(recording, conversationId, state.currentUserId, state.replyingTo)
+        _uiState.update { it.copy(replyingTo = null, messages = it.messages + message) }
+        enqueue(message)
+    }
+
+    private fun enqueue(message: ChatMessage) = chatOutboxRepository.enqueue(
+        localId = message.id,
+        conversationId = message.conversationId,
+        text = message.text.orEmpty(),
+        replyToMessageId = message.replyToMessageId,
+        clientMessageId = message.clientMessageId ?: pendingMessageId(),
+        mentionedUserIds = message.mentionedUserIds,
+        voice = message.toPendingVoice(),
+    )
+
     /** Re-queues a permanently-failed outbox message for another attempt — same
      * [ChatMessage.clientMessageId] (still valid for the server-side idempotency check), flipped
      * back from [ChatMessage.isFailed] to [ChatMessage.isPending]. */
@@ -536,14 +544,7 @@ class ConversationViewModel @Inject constructor(
                 },
             )
         }
-        chatOutboxRepository.enqueue(
-            localId = message.id,
-            conversationId = message.conversationId,
-            text = message.text.orEmpty(),
-            replyToMessageId = message.replyToMessageId,
-            clientMessageId = message.clientMessageId ?: pendingMessageId(),
-            mentionedUserIds = message.mentionedUserIds,
-        )
+        enqueue(message)
     }
 
     /** Fire-and-forget, matching `chat_tab.dart::_markAsRead` — failures are ignored silently. */

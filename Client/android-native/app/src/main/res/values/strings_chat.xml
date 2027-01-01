@@ -65,6 +65,27 @@
     <string name="chat_cd_show_keyboard">Show keyboard</string>
     <string name="chat_cd_send">Send</string>
 
+    <!-- Voice messages: recording -->
+    <string name="chat_voice_hold_hint">Hold to record, release to send</string>
+    <string name="chat_voice_slide_to_cancel">Slide to cancel</string>
+    <string name="chat_voice_mic_unavailable">The microphone isn\'t available right now</string>
+    <string name="chat_voice_permission_title">Allow microphone access?</string>
+    <string name="chat_voice_permission_body">TrackMate needs the microphone to record voice messages. You can allow it in Settings, under Permissions.</string>
+    <string name="chat_voice_open_settings">Open Settings</string>
+    <string name="chat_cd_voice_record">Record voice message</string>
+    <string name="chat_cd_voice_recording">Recording</string>
+    <string name="chat_cd_voice_stop">Stop recording</string>
+    <string name="chat_cd_voice_discard">Delete recording</string>
+    <string name="chat_cd_voice_send">Send voice message</string>
+
+    <!-- Voice messages: playback -->
+    <string name="chat_cd_voice_play">Play voice message</string>
+    <string name="chat_cd_voice_pause">Pause voice message</string>
+    <string name="chat_cd_voice_position">Voice message position</string>
+    <string name="chat_cd_voice_speed">Playback speed %1$s</string>
+    <string name="chat_cd_voice_listened">Listened to</string>
+    <string name="chat_cd_voice_not_listened">Not listened to yet</string>
+
     <!-- Emoji picker categories -->
     <string name="chat_emoji_smileys">Smileys</string>
     <string name="chat_emoji_people">Gestures</string>
