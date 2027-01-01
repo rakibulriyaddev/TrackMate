@@ -19,7 +19,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -51,6 +50,7 @@ import com.trackmate.app.ui.theme.TrackMateTheme
 
 private val WaveformWidth = 148.dp
 private val WaveformHeight = 28.dp
+private val DetailsHeight = 24.dp
 private val MicSize = 14.dp
 private val LoadingSize = 20.dp
 
@@ -127,7 +127,8 @@ internal fun VoiceBubble(
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.width(WaveformWidth).padding(top = TmSpacing.xxs),
+                // Fixed, so the bubble doesn't grow (and the list jump) when the speed button shows.
+                modifier = Modifier.width(WaveformWidth).height(DetailsHeight),
             ) {
                 // The clip's length, or how far in we are once it's loaded.
                 val time by remember(key, clip, controls) {
@@ -196,8 +197,9 @@ private fun SpeedButton(speed: Float, tint: Color, onClick: () -> Unit) {
     val text = if (speed % 1f == 0f) "${speed.toInt()}×" else "$speed×"
     val label = stringResource(R.string.chat_cd_voice_speed, text)
     Box(
+        // No minimumInteractiveComponentSize: it would take 48dp of layout inside the bubble.
+        // Compose still extends a clickable's touch area to 48dp past its bounds.
         modifier = Modifier
-            .minimumInteractiveComponentSize()
             .clip(TmShapes.pill)
             .background(tint.copy(alpha = 0.16f))
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)

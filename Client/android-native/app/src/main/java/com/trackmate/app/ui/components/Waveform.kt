@@ -51,7 +51,9 @@ fun TmWaveform(
 
     Canvas(
         modifier = modifier
-            .semantics {
+            // Merging keeps this a node of its own: inside a clickable parent (a chat bubble) it
+            // would otherwise dissolve into it, and TalkBack couldn't reach the slider.
+            .semantics(mergeDescendants = true) {
                 contentDescription = label
                 progressBarRangeInfo = ProgressBarRangeInfo(currentProgress(), 0f..1f)
                 setProgress { target ->

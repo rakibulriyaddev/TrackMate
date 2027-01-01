@@ -88,7 +88,7 @@ private val LockHintHeight = 72.dp
 private val LockHintLift = (-72).dp
 private val RecordingDotSize = 10.dp
 private val PreviewWaveformHeight = 28.dp
-private const val HeldMicScale = 1.25f
+private const val HeldMicScale = 1.15f
 
 /** What the mic gesture does; every recording started with [onStart] ends in exactly one of
  * [onRelease], [onCancel], [onLock] or [onInterrupted]. */
