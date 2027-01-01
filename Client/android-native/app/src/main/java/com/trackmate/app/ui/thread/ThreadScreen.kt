@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.trackmate.app.R
 import com.trackmate.app.domain.model.ChatMessage
+import com.trackmate.app.ui.components.KeepScreenOn
 import com.trackmate.app.ui.components.TmError
 import com.trackmate.app.ui.components.TmLoading
 import com.trackmate.app.ui.components.TmSnackbarHost
@@ -41,6 +42,9 @@ import com.trackmate.app.ui.conversation.MessageActionsSheet
 import com.trackmate.app.ui.conversation.MessageList
 import com.trackmate.app.ui.conversation.MessageRow
 import com.trackmate.app.ui.conversation.copyToClipboard
+import com.trackmate.app.ui.conversation.isListened
+import com.trackmate.app.ui.conversation.rememberVoiceControls
+import com.trackmate.app.ui.conversation.requestFocusIfShown
 import com.trackmate.app.ui.theme.TmSize
 import com.trackmate.app.ui.theme.TmSpacing
 import com.trackmate.app.ui.theme.TrackMateTheme
@@ -73,6 +77,7 @@ fun ThreadScreen(
     var revealedMessageId by remember { mutableStateOf<String?>(null) }
     val memberNames = remember(state.members) { state.members.associate { it.userId to it.name } }
     val youLabel = stringResource(R.string.chat_you)
+    val voiceControls = rememberVoiceControls(state.replies)
 
     val shouldLoadOlder by remember {
         derivedStateOf {
@@ -93,7 +98,7 @@ fun ThreadScreen(
             onReact = { emoji -> viewModel.toggleReaction(target, emoji) },
             onReply = {
                 viewModel.setReplyTarget(target)
-                inputFocusRequester.requestFocus()
+                inputFocusRequester.requestFocusIfShown()
             },
             onReplyInThread = null,
             onCopy = { text -> copyToClipboard(text, clipboard, scope, snackbarHostState, copiedLabel) },
@@ -145,11 +150,12 @@ fun ThreadScreen(
                         onRetryFailed = viewModel::retryFailedMessage,
                         onSwipeReply = { message ->
                             viewModel.setReplyTarget(message)
-                            inputFocusRequester.requestFocus()
+                            inputFocusRequester.requestFocusIfShown()
                         },
                         onLongPress = { message -> actionsFor = message },
                         onToggleReaction = viewModel::toggleReaction,
                         onOpenThread = null,
+                        voiceControls = voiceControls,
                         // Reverse layout: items emitted later sit higher, so the divider comes
                         // first and the root last (very top).
                         header = {
@@ -187,6 +193,8 @@ fun ThreadScreen(
                                     showTime = true,
                                     currentUserId = state.currentUserId,
                                     memberNames = memberNames,
+                                    isListened = isListened(root, state.currentUserId, isGroup, memberNames.keys),
+                                    voiceControls = voiceControls,
                                     onTap = {},
                                     onLongPress = { actionsFor = root },
                                     onReply = { viewModel.setReplyTarget(root) },
@@ -197,6 +205,7 @@ fun ThreadScreen(
                         },
                     )
                 }
+                KeepScreenOn(voiceControls.isPlaying)
                 TmSnackbarHost(
                     hostState = snackbarHostState,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = TmSpacing.gutter),
@@ -213,6 +222,7 @@ fun ThreadScreen(
                 onCancelReply = viewModel::cancelReply,
                 onCancelEdit = viewModel::cancelEdit,
                 onSend = viewModel::sendMessage,
+                onSendVoice = viewModel::sendVoice,
             )
         }
     }

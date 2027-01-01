@@ -1,5 +1,6 @@
 package com.trackmate.app.ui.auth
 
+import com.trackmate.app.core.audio.VoiceFileStore
 import com.trackmate.app.core.network.AuthEventBus
 import com.trackmate.app.core.storage.TokenStore
 import com.trackmate.app.data.repository.AuthRepository
@@ -26,6 +27,7 @@ import javax.inject.Singleton
 class AuthStateHolder @Inject constructor(
     private val tokenStore: TokenStore,
     private val authRepository: AuthRepository,
+    private val voiceFileStore: VoiceFileStore,
     authEventBus: AuthEventBus,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -35,7 +37,10 @@ class AuthStateHolder @Inject constructor(
 
     init {
         authEventBus.loggedOut
-            .onEach { _user.value = null }
+            .onEach {
+                _user.value = null
+                voiceFileStore.clearCache()
+            }
             .launchIn(scope)
     }
 
@@ -51,6 +56,7 @@ class AuthStateHolder @Inject constructor(
         scope.launch {
             authRepository.logout()
             _user.value = null
+            voiceFileStore.clearCache()
         }
     }
 }

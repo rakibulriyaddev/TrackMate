@@ -4,7 +4,7 @@ Frontend-specific guidance. Repo-wide context, feature map, and architecture liv
 
 ## Project layout
 Single `app` module, package `com.trackmate.app` (`app/src/main/java/com/trackmate/app/`), layered by concern:
-- `core/` — network (OkHttp/Retrofit clients, auth/error interceptors), storage, util
+- `core/` — network (OkHttp/Retrofit clients, auth/error interceptors), storage, util, audio (voice recorder/player/files)
 - `data/` — `remote/` Retrofit APIs + DTOs, `repository/`, `realtime/` SignalR client
 - `domain/model/` — plain data classes
 - `ui/<feature>/` — Compose screens + colocated `@HiltViewModel`s (large screens split into sibling files)
@@ -34,7 +34,7 @@ Full rules: [../../docs/CODING_STANDARDS.md](../../docs/CODING_STANDARDS.md#fron
 
 ## Known gaps (don't imitate, flag instead)
 - `LocationAvailabilityMonitor` calls `LocationManager.isLocationEnabled` (API 28) with minSdk 26 — lint `NewApi` error.
-- Test coverage is near zero (only JVM unit tests `RelativeTimeTest` and `ChatMessageOpsTest`; no UI/instrumented tests).
+- Test coverage is near zero (only a few JVM unit tests for pure logic under `src/test`; no UI/instrumented tests).
 
 ## Why things are this way
 See [../../docs/DECISIONS.md](../../docs/DECISIONS.md) — e.g. the 2026-10-02 design-system/dark-mode entry, Flutter → native rewrite, Mapnik tiles.

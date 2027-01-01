@@ -4,6 +4,23 @@ Why things are the way they are — architecture/process choices that aren't obv
 
 ---
 
+### 2027-01-01 — Voice messages: GridFS storage, AAC audio, text label
+**Decision**:
+- **Storage**: audio is kept in MongoDB GridFS behind `IVoiceStore` (owner's choice), not on the VM's disk or in object storage.
+- **Format**: AAC in MP4, mono, 32 kbps, 5 minutes at most.
+- **Text label**: a voice message also stores "🎤 Voice message (0:12)" as its `TextContent`.
+- **One request**: audio and metadata are sent together rather than as "upload, then send".
+- **Always through the outbox**: voice sends never take the direct path text uses first.
+
+**Why**:
+- **GridFS**: one database backup covers messages and audio, and there is no new account, credential or dependency (it's part of `MongoDB.Driver`). Cost: it uses Atlas quota, about 35 hours of audio per 512 MB. `IVoiceStore` keeps a later move to object storage to one class.
+- **AAC over Opus**: `MediaRecorder` encodes Opus only from API 29 and minSdk is 26.
+- **Label**: previews, quotes, pushes and already-installed clients handle voice messages without changes, so no forced update is needed.
+- **One request**: the existing `ClientMessageId` check then covers retries, and there are no uploaded-but-never-sent files to clean up.
+- **Outbox**: an upload is slow enough to need a pending bubble, and a failure must not lose the recording. This exposed gaps in the queue that text rarely hit, now fixed: items added during a flush were skipped, nothing retried a 5xx/429/timeout on a stable connection, and a reconnect mid-send could list one message twice (a crash, since the list is keyed by id).
+
+---
+
 ### 2026-11-26 — Removing a group member soft-deletes their conversation row
 **Decision**: `SocialController.RemoveMember` now also sets `IsDeleted`/`DeletedAt` on the removed user's `UserConversation` for the group (via `$set`, not a row delete) and posts a "<name> removed." system message, sent to the removed user too. Group reads (`GET /groups/{id}`, `/groups/{id}/members`) became members-only.
 **Why**:

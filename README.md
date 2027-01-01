@@ -15,7 +15,7 @@ A real-time location-sharing and group chat mobile app.
 
 - **Authentication** — Google OAuth sign-in; JWT + rotating refresh token issuance and silent renewal
 - **Friend & Group Management** — user search, direct messages, group creation and member management
-- **Real-Time Chat** — messages delivered instantly via SignalR WebSocket push (no polling); swipe a message to reply inline; edit or delete your own messages; emoji reactions; @mentions in groups; Google Chat-style threads
+- **Real-Time Chat** — messages delivered instantly via SignalR WebSocket push (no polling); voice messages (hold to record, waveform playback, 1×–2× speed, listened indicator); swipe a message to reply inline; edit or delete your own messages; emoji reactions; @mentions in groups; Google Chat-style threads
 - **Push Notifications** — FCM push for new chat messages when the app isn't in the foreground on that conversation, plus "mentioned you" and thread-reply notifications
 - **Live Location Sharing** — background GPS upload every 30 s; group member positions visible on an in-app map; locations encrypted at rest (AES-256-GCM)
 - **Abuse protection** — per-user rate limits on sending messages, message actions and location upload; per-IP limits on sign-in and token refresh; refresh tokens stored only as hashes

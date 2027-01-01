@@ -47,7 +47,8 @@ private val QuickReactions = listOf("👍", "❤️", "😂", "😮", "😢", "�
 
 /**
  * Long-press sheet for one message: a quick-reaction strip (plus the full picker), then
- * Reply, Reply in thread, Copy, and — for the user's own messages — Edit and Delete (Delete
+ * Reply, Reply in thread, Copy, and — for the user's own messages — Edit and Delete (no Copy or
+ * Edit on a voice message; Delete
  * asks for confirmation; it removes the message for everyone). Each callback is invoked after
  * the sheet has been asked to close. [onReplyInThread] null hides that row (inside a thread).
  */
@@ -145,14 +146,16 @@ internal fun MessageActionsSheet(
                 onDismiss(); onReplyInThread()
             }
         }
-        if (!message.text.isNullOrEmpty()) {
+        if (!message.text.isNullOrEmpty() && message.voice == null) {
             ActionRow(Icons.Outlined.ContentCopy, stringResource(R.string.action_copy)) {
                 onDismiss(); onCopy(message.text)
             }
         }
         if (isMine) {
-            ActionRow(Icons.Outlined.Edit, stringResource(R.string.chat_action_edit)) {
-                onDismiss(); onEdit()
+            if (message.voice == null) {
+                ActionRow(Icons.Outlined.Edit, stringResource(R.string.chat_action_edit)) {
+                    onDismiss(); onEdit()
+                }
             }
             ActionRow(
                 Icons.Outlined.Delete,

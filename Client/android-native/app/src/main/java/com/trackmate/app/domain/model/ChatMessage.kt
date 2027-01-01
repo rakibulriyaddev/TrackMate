@@ -55,9 +55,15 @@ data class ChatMessage(
     /** On a thread root: how many replies, and when the latest one was sent. */
     val threadReplyCount: Int = 0,
     val lastThreadReplyAt: Instant? = null,
+    /** Set on voice messages only; [text] is then a plain-text label. Null once deleted. */
+    val voice: VoiceClip? = null,
 ) {
     /** True if [senderId] matches the given local user's id — computed per-caller, not stored. */
     fun isMine(currentUserId: String?): Boolean = senderId == currentUserId
+
+    /** Identifies this message to the voice player. Unlike [id] it stays the same when a pending
+     * message is swapped for the server's copy, so playback carries on across the swap. */
+    val playbackKey: String get() = clientMessageId ?: id
 
     /** Real server message the user can act on (react, reply, thread, edit, delete). */
     val isActionable: Boolean get() = !isSystem && !isPending && !isFailed && !isDeleted

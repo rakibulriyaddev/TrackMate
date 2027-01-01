@@ -1,6 +1,7 @@
 package com.trackmate.app.ui.conversation
 
 import com.trackmate.app.domain.model.ChatMessage
+import com.trackmate.app.domain.model.VoiceClip
 import com.trackmate.app.domain.model.applyMessageUpdate
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -84,6 +85,59 @@ class ChatMessageOpsTest {
         assertTrue(updated[0].isDeleted)
         assertNull(updated[1].replyToMessageContent)
         assertEquals("1", updated[1].replyToMessageId)
+    }
+
+    @Test fun resolvePendingSwapsPlaceholderInOrder() {
+        val placeholder = msg("pending-x", ChatMessage.PENDING_SORT_ORDER, pending = true, clientId = "cid")
+        val result = listOf(msg("1", 1), placeholder).resolvePending("pending-x", msg("2", 2, clientId = "cid"))
+        assertEquals(listOf("1", "2"), result.map { it.id })
+    }
+
+    /** Two entries with one id crash the LazyColumn. */
+    @Test fun resolvePendingDropsPlaceholderWhenRealAlreadyArrived() {
+        val placeholder = msg("pending-x", ChatMessage.PENDING_SORT_ORDER, pending = true, clientId = "cid")
+        val real = msg("2", 2, clientId = "cid")
+        assertEquals(listOf("2"), listOf(real, placeholder).resolvePending("pending-x", real).map { it.id })
+    }
+
+    @Test fun resolvePendingIgnoresOtherScreensPlaceholders() {
+        val list = listOf(msg("1", 1))
+        assertEquals(list, list.resolvePending("pending-other", msg("9", 9)))
+    }
+
+    @Test fun refetchReplacesSentPlaceholderButKeepsUnsentOnes() {
+        val sent = msg("pending-a", ChatMessage.PENDING_SORT_ORDER, pending = true, clientId = "a")
+        val unsent = msg("pending-b", ChatMessage.PENDING_SORT_ORDER, pending = true, clientId = "b")
+        val result = listOf(msg("1", 1, text = "stale"), sent, unsent)
+            .mergeRefetched(listOf(msg("1", 1, text = "fresh"), msg("2", 2, clientId = "a")))
+        assertEquals(listOf("1", "2", "pending-b"), result.map { it.id })
+        assertEquals("fresh", result[0].text)
+    }
+
+    private fun voice(id: String, order: Int, sender: String = "u1", playedBy: List<String> = emptyList()) =
+        msg(id, order).copy(senderId = sender, voice = VoiceClip(1_000, listOf(50), playedBy))
+
+    @Test fun nextVoiceIsOnlyTheVeryNextMessage() {
+        val list = listOf(voice("1", 1), voice("2", 2), msg("3", 3), voice("4", 4))
+        assertEquals("2", list.nextVoiceAfter("1")?.id)
+        assertNull(list.nextVoiceAfter("2"))
+        assertNull(list.nextVoiceAfter("4"))
+        assertNull(list.nextVoiceAfter("unknown"))
+    }
+
+    @Test fun myVoiceIsListenedOnceTheOthersPlayedIt() {
+        val members = setOf("me", "a", "b")
+        fun mine(vararg playedBy: String) = voice("1", 1, sender = "me", playedBy = playedBy.toList())
+        assertFalse(isListened(mine(), "me", isGroup = false, memberIds = emptySet()))
+        assertTrue(isListened(mine("a"), "me", isGroup = false, memberIds = emptySet()))
+        assertFalse(isListened(mine("a"), "me", isGroup = true, memberIds = members))
+        assertTrue(isListened(mine("a", "b"), "me", isGroup = true, memberIds = members))
+        assertFalse(isListened(mine("a"), "me", isGroup = true, memberIds = emptySet())) // not loaded yet
+    }
+
+    @Test fun someoneElsesVoiceIsListenedOnceIPlayedIt() {
+        assertFalse(isListened(voice("1", 1, "a", listOf("b")), "me", isGroup = true, memberIds = setOf("me", "a", "b")))
+        assertTrue(isListened(voice("1", 1, "a", listOf("me")), "me", isGroup = true, memberIds = setOf("me", "a", "b")))
     }
 
     @Test fun snapshotTruncatesLikeServer() {

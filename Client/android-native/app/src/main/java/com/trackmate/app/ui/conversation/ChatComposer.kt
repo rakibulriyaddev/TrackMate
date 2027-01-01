@@ -12,9 +12,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,16 +30,23 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.trackmate.app.R
+import com.trackmate.app.core.audio.VoiceRecording
 import com.trackmate.app.domain.model.ChatMessage
+import com.trackmate.app.ui.components.KeepScreenOn
 import com.trackmate.app.ui.components.TmAvatar
 import com.trackmate.app.ui.components.TmListRow
 import com.trackmate.app.ui.theme.TmSize
+import com.trackmate.app.ui.theme.TmSpacing
 import com.trackmate.app.ui.theme.TrackMateTheme
+import kotlinx.coroutines.delay
 
 /** Longest `@query` (after the `@`) still treated as an in-progress mention. */
 private const val MaxMentionQueryLength = 30
 private const val MaxMentionSuggestions = 5
+private const val HintMillis = 2_500L
 
 /**
  * The chat composer shared by the main chat and the thread screen: reply-or-edit preview bar,
@@ -44,6 +55,9 @@ private const val MaxMentionSuggestions = 5
  * ([editingMessage] becomes non-null) prefills the draft with that message's text; leaving it
  * without sending clears the draft. [onSend] gets the raw draft text — the ViewModel trims it,
  * routes it to send or edit, and derives mentions from it.
+ *
+ * With nothing typed, the mic records a voice message; a locked or finished recording replaces the
+ * input row until it's sent ([onSendVoice]) or discarded. The draft recording lives in [voice].
  *
  * Pads itself above the gesture navigation bar; the caller applies `imePadding` above it.
  */
@@ -58,13 +72,38 @@ internal fun ChatComposer(
     onCancelReply: () -> Unit,
     onCancelEdit: () -> Unit,
     onSend: (String) -> Unit,
+    onSendVoice: (VoiceRecording) -> Unit,
+    voice: VoiceComposerViewModel = hiltViewModel(),
 ) {
     val colors = TrackMateTheme.colors
     val focusManager = LocalFocusManager.current
     var messageText by remember { mutableStateOf(TextFieldValue("")) }
     var showEmojiPicker by remember { mutableStateOf(false) }
 
+    val voiceState by voice.state.collectAsState()
+    val recording = voiceState as? VoiceComposerState.Recording
+    var hint by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(hint) {
+        if (hint != null) {
+            delay(HintMillis)
+            hint = null
+        }
+    }
+    val micAllowed = rememberMicPermission()
+    val startRecording = { locked: Boolean ->
+        hint = null
+        micAllowed() && voice.start(locked).also { started ->
+            if (!started) hint = R.string.chat_voice_mic_unavailable
+        }
+    }
+    val sendVoice = {
+        val finished = voice.take()
+        if (finished != null) onSendVoice(finished) else hint = R.string.chat_voice_hold_hint
+    }
+
     BackHandler(enabled = showEmojiPicker) { showEmojiPicker = false }
+    // Back shouldn't throw away a recording in progress: it stops it, a second Back then leaves.
+    BackHandler(enabled = recording != null) { voice.stopToPreview() }
 
     // Enter edit mode → prefill with the message text, caret at the end, keyboard up. Leaving
     // edit mode (cancel, or the message got deleted) → drop the half-edited draft. A successful
@@ -73,9 +112,11 @@ internal fun ChatComposer(
     LaunchedEffect(editingMessage?.id) {
         val editing = editingMessage
         if (editing != null) {
+            // Editing needs the text field; the recording is back once the edit is done.
+            voice.stopToPreview()
             val text = editing.text.orEmpty()
             messageText = TextFieldValue(text, TextRange(text.length))
-            runCatching { focusRequester.requestFocus() }
+            focusRequester.requestFocusIfShown()
         } else if (lastEditingId != null) {
             messageText = TextFieldValue("")
         }
@@ -151,29 +192,74 @@ internal fun ChatComposer(
             }
         }
 
-        InputBar(
-            text = messageText,
-            onTextChange = { messageText = it },
-            sending = sending,
-            focusRequester = focusRequester,
-            showEmojiPicker = showEmojiPicker,
-            onToggleEmojiPicker = {
-                if (showEmojiPicker) {
-                    showEmojiPicker = false
-                } else {
-                    // The emoji panel and the system keyboard are mutually exclusive.
-                    focusManager.clearFocus()
-                    showEmojiPicker = true
-                }
-            },
-            onFieldFocused = { if (showEmojiPicker) showEmojiPicker = false },
-            onSend = {
-                if (messageText.text.isNotBlank()) {
-                    onSend(messageText.text)
-                    messageText = TextFieldValue("")
-                }
-            },
-        )
+        KeepScreenOn(recording != null)
+        AnimatedVisibility(visible = hint != null) {
+            Text(
+                stringResource(hint ?: R.string.chat_voice_hold_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+                textAlign = TextAlign.End,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = TmSpacing.gutter, end = TmSpacing.gutter, top = TmSpacing.sm),
+            )
+        }
+
+        val preview = (voiceState as? VoiceComposerState.Preview)?.recording
+        if (editingMessage == null && preview != null) {
+            val playback by voice.playback.collectAsState()
+            VoicePreviewBar(
+                recording = preview,
+                playbackKey = voice.previewKey(preview),
+                playback = playback,
+                onDiscard = voice::discard,
+                onToggle = { voice.togglePreview(preview) },
+                onSeek = { voice.seekPreview(preview, it) },
+                onSend = sendVoice,
+            )
+        } else if (recording?.locked == true) {
+            LockedRecordingBar(
+                recording = recording,
+                onDiscard = voice::discard,
+                onStop = voice::stopToPreview,
+                onSend = sendVoice,
+            )
+        } else {
+            InputBar(
+                allowVoice = editingMessage == null,
+                recording = recording,
+                micActions = MicGestureActions(
+                    onStart = { startRecording(false) },
+                    onRelease = sendVoice,
+                    onCancel = voice::discard,
+                    onLock = voice::lock,
+                    onInterrupted = voice::stopToPreview,
+                    onTap = { hint = R.string.chat_voice_hold_hint },
+                    onAccessibilityClick = { startRecording(true) },
+                ),
+                text = messageText,
+                onTextChange = { messageText = it },
+                sending = sending,
+                focusRequester = focusRequester,
+                showEmojiPicker = showEmojiPicker,
+                onToggleEmojiPicker = {
+                    if (showEmojiPicker) {
+                        showEmojiPicker = false
+                    } else {
+                        // The emoji panel and the system keyboard are mutually exclusive.
+                        focusManager.clearFocus()
+                        showEmojiPicker = true
+                    }
+                },
+                onFieldFocused = { if (showEmojiPicker) showEmojiPicker = false },
+                onSend = {
+                    if (messageText.text.isNotBlank()) {
+                        onSend(messageText.text)
+                        messageText = TextFieldValue("")
+                    }
+                },
+            )
+        }
 
         AnimatedVisibility(
             visible = showEmojiPicker,
@@ -193,6 +279,12 @@ internal fun ChatComposer(
             )
         }
     }
+}
+
+/** Focuses the text field, if it's there: a voice recording or preview takes its place, and
+ * focusing a requester that isn't attached throws. */
+internal fun FocusRequester.requestFocusIfShown() {
+    runCatching { requestFocus() }
 }
 
 /** An `@query` being typed: [start] is the `@`, [end] the caret, [text] what follows the `@`. */

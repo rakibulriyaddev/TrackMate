@@ -61,7 +61,7 @@ catch (Exception) { return BadRequest(...); }
 
 **Linting** — no ktlint/detekt configured. `./gradlew assembleDebug` (compile only) is the current bar for "frontend work done" and what CI/the pre-commit hook run — there's no lint-level gate yet, unlike the old `flutter analyze`. Android Lint (`./gradlew :app:lintDebug`) can be run by hand but currently fails on a pre-existing `NewApi` error (`LocationAvailabilityMonitor.isLocationEnabled`, API 28 vs minSdk 26) — fix that before making lint a gate.
 
-**Tests** — `build.gradle.kts` has JUnit4/Espresso/Compose-UI-test dependencies declared. The only tests so far are JVM unit tests under `src/test/` (`RelativeTimeTest`, `ChatMessageOpsTest` — mention extraction, live-message merge, update application; run with `./gradlew :app:testDebugUnitTest`), and there are no `src/androidTest` files. Pure formatting/logic helpers should get a unit test alongside them. Coverage is otherwise near zero, so don't assume tests protect a change (same caution as the backend, above).
+**Tests** — `build.gradle.kts` has JUnit4/Espresso/Compose-UI-test dependencies declared. The only tests so far are JVM unit tests under `src/test/` (`RelativeTimeTest`; `ChatMessageOpsTest` — mention extraction, live-message merge, update application, voice run and listened rules; `WaveformTest`, `VoiceClipTest`, `PendingSendTest`; run with `./gradlew :app:testDebugUnitTest`), and there are no `src/androidTest` files. Pure formatting/logic helpers should get a unit test alongside them. Coverage is otherwise near zero, so don't assume tests protect a change (same caution as the backend, above).
 
 ## Cross-cutting
 

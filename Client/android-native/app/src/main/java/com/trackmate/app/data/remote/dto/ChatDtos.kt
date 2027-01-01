@@ -30,6 +30,16 @@ data class MessageDto(
     /** On a thread root: reply count and the latest reply's time. */
     @SerialName("threadReplyCount") val threadReplyCount: Int = 0,
     @SerialName("lastThreadReplyAt") val lastThreadReplyAt: String? = null,
+    /** Set on voice messages only. */
+    @SerialName("voice") val voice: VoiceDto? = null,
+)
+
+/** Mirrors `TrackMate.Domain.DTOs.VoiceDto`. */
+@Serializable
+data class VoiceDto(
+    @SerialName("durationMs") val durationMs: Int = 0,
+    @SerialName("waveform") val waveform: List<Int> = emptyList(),
+    @SerialName("playedBy") val playedBy: List<String> = emptyList(),
 )
 
 /** Mirrors `TrackMate.Domain.DTOs.ReactionDto` — everyone who reacted with one emoji. */

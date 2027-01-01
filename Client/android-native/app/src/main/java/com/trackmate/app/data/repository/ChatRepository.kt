@@ -7,6 +7,11 @@ import com.trackmate.app.data.remote.dto.ReactionRequest
 import com.trackmate.app.data.remote.dto.SendMessageRequest
 import com.trackmate.app.domain.model.ChatMessage
 import com.trackmate.app.domain.model.MessageReaction
+import com.trackmate.app.domain.model.VoiceClip
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.asRequestBody
+import java.io.File
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -100,6 +105,32 @@ class ChatRepository @Inject constructor(
         return dto.toDomain()
     }
 
+    /** Sends the recording in [file] as a voice message; the other arguments work as in
+     * [sendMessage]. */
+    suspend fun sendVoiceMessage(
+        conversationId: String,
+        file: File,
+        durationMs: Int,
+        waveform: List<Int>,
+        replyToMessageId: String?,
+        clientMessageId: String,
+        threadRootId: String?,
+    ): ChatMessage {
+        val fields = listOfNotNull(
+            "durationMs" to durationMs.toString(),
+            "waveform" to waveform.joinToString(","),
+            "clientMessageId" to clientMessageId,
+            replyToMessageId?.let { "replyToMessageId" to it },
+            threadRootId?.let { "threadRootId" to it },
+        ).map { (name, value) -> MultipartBody.Part.createFormData(name, value) }
+        val audio = MultipartBody.Part.createFormData("audio", "voice.m4a", file.asRequestBody(VoiceMediaType))
+        return chatApi.sendVoiceMessage(conversationId, fields + audio).toDomain()
+    }
+
+    suspend fun markVoicePlayed(conversationId: String, messageId: String) {
+        chatApi.markVoicePlayed(conversationId, messageId)
+    }
+
     suspend fun editMessage(
         conversationId: String,
         messageId: String,
@@ -118,6 +149,10 @@ class ChatRepository @Inject constructor(
     }
 
     private fun MessageDto.toDomain(): ChatMessage = toDomainMessage()
+
+    private companion object {
+        val VoiceMediaType = "audio/mp4".toMediaType()
+    }
 }
 
 /**
@@ -145,6 +180,7 @@ fun MessageDto.toDomainMessage(): ChatMessage = ChatMessage(
     threadRootId = threadRootId,
     threadReplyCount = threadReplyCount,
     lastThreadReplyAt = lastThreadReplyAt?.let(::parseInstantOrNull),
+    voice = voice?.let { VoiceClip(it.durationMs, it.waveform, it.playedBy) },
 )
 
 private fun parseInstantOrNull(raw: String): Instant? = try {

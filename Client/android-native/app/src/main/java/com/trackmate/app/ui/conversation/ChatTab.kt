@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.trackmate.app.R
 import com.trackmate.app.domain.model.ChatMessage
+import com.trackmate.app.ui.components.KeepScreenOn
 import com.trackmate.app.ui.components.TmEmpty
 import com.trackmate.app.ui.components.TmError
 import com.trackmate.app.ui.components.TmLoading
@@ -59,7 +60,8 @@ private val OlderPageSpinnerSize = 18.dp
  * ticks (sent/delivered/seen fed by live SignalR events — see
  * `ConversationViewModel.observeLiveEvents`), long-press for the message actions sheet (react,
  * reply, reply in thread, copy, edit, delete), reactions and thread chips under bubbles, and
- * @mentions in groups. [onOpenThread] navigates to a message's thread.
+ * @mentions in groups, and voice messages (recorded in the composer, played in the bubble).
+ * [onOpenThread] navigates to a message's thread.
  *
  * Owns its own insets: `imePadding` for the keyboard and the composer pads for gesture nav,
  * so the parent must not pad the bottom (ConversationScreen zeroes its Scaffold insets).
@@ -83,6 +85,7 @@ fun ChatTab(
     val copiedLabel = stringResource(R.string.chat_copied)
     var actionsFor by remember { mutableStateOf<ChatMessage?>(null) }
     val memberNames = remember(header.members) { header.members.associate { it.userId to it.name } }
+    val voiceControls = rememberVoiceControls(uiState.messages)
 
     // Fire the older-page fetch a bit before the user actually hits the top — reversed list,
     // so "near the top" means near the end of the backing list (oldest loaded message).
@@ -127,7 +130,7 @@ fun ChatTab(
             onReact = { emoji -> viewModel.toggleReaction(target, emoji) },
             onReply = {
                 viewModel.setReplyTarget(target)
-                inputFocusRequester.requestFocus()
+                inputFocusRequester.requestFocusIfShown()
             },
             onReplyInThread = { onOpenThread(target) },
             onCopy = { text -> copyToClipboard(text, clipboard, scope, snackbarHostState, copiedLabel) },
@@ -178,14 +181,16 @@ fun ChatTab(
                         onSwipeReply = { message ->
                             viewModel.setReplyTarget(message)
                             // Focus + raise the keyboard the instant a swipe-to-reply triggers.
-                            inputFocusRequester.requestFocus()
+                            inputFocusRequester.requestFocusIfShown()
                         },
                         onLongPress = { message -> actionsFor = message },
                         onToggleReaction = viewModel::toggleReaction,
                         onOpenThread = onOpenThread,
+                        voiceControls = voiceControls,
                     )
                 }
             }
+            KeepScreenOn(voiceControls.isPlaying)
             TmSnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = TmSpacing.gutter),
@@ -202,6 +207,7 @@ fun ChatTab(
             onCancelReply = viewModel::cancelReply,
             onCancelEdit = viewModel::cancelEdit,
             onSend = viewModel::sendMessage,
+            onSendVoice = viewModel::sendVoice,
         )
     }
 }
@@ -279,6 +285,7 @@ internal fun MessageList(
     onLongPress: (ChatMessage) -> Unit,
     onToggleReaction: (ChatMessage, String) -> Unit,
     onOpenThread: ((ChatMessage) -> Unit)?,
+    voiceControls: VoiceControls,
     modifier: Modifier = Modifier,
     header: (LazyListScope.() -> Unit)? = null,
 ) {
@@ -343,6 +350,8 @@ internal fun MessageList(
                             showTime = isRevealed,
                             currentUserId = currentUserId,
                             memberNames = memberNames,
+                            isListened = isListened(message, currentUserId, isGroup, memberNames.keys),
+                            voiceControls = voiceControls,
                             onTap = {
                                 if (status == MsgStatus.FAILED) onRetryFailed(message) else onToggleReveal(message.id)
                             },
