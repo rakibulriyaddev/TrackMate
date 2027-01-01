@@ -4,6 +4,17 @@ Why things are the way they are — architecture/process choices that aren't obv
 
 ---
 
+### 2027-01-01 — Release signing key replaced from 2.18.0
+**Decision**: releases from 2.18.0 on are signed with a new key (cert SHA-1 `6A:5F:48:FC:76:6E:3A:1D:64:D3:22:C3:03:4A:0D:3E:BE:27:C6:4C`). `applicationId` stays `com.trackmate.app`.
+**Why**: the previous key (SHA-1 `1C:EE:2C:DA:6E:64:75:BC:FC:0F:EC:60:33:BB:61:21:7C:FC:26:49`) existed only on a computer that was lost, and was in no backup. The app isn't on Play Store, so there is no Play key reset to use.
+**Consequences**:
+- Android refuses to install 2.18.0 over an older version. Existing users uninstall and reinstall once; their data is on the server.
+- The in-app updater can't carry 2.17.x users across, so the API shouldn't report 2.18 or higher until they've been told — they would be offered an update that fails to install.
+- The new SHA-1 has to be registered for Google Sign-In.
+- Keep the key backed up in at least two places ([WORKFLOWS.md](WORKFLOWS.md)).
+
+---
+
 ### 2027-01-01 — Voice messages: GridFS storage, AAC audio, text label
 **Decision**:
 - **Storage**: audio is kept in MongoDB GridFS behind `IVoiceStore` (owner's choice), not on the VM's disk or in object storage.
